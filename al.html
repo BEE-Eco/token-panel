@@ -95,6 +95,9 @@ async function load() {
         mint = mint || d.keys.account.pubkey;
         const nm = { MintTokens: 'Mint yetkisi (yeni token basma)', FreezeAccount: 'Freeze yetkisi (dondurma)', MetadataPointer: 'Metadata adresi yetkisi' }[AT[d.data.authorityType]];
         if (!nm || !d.data.newAuthority?.equals(buyer)) unknown = true; else items.push(nm);
+      } else if (ix.data[0] === 11) {
+        const acct = ix.keys[0].pubkey, mt = ix.keys[1].pubkey;
+        if (!acct.equals(L.getAssociatedTokenAddressSync(mt, buyer, true, P))) unknown = true;
       } else if (ix.data[0] === 12) {
         const d = L.decodeTransferCheckedInstruction(ix, P);
         mint = mint || d.keys.mint.pubkey;
