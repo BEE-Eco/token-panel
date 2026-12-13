@@ -56,8 +56,10 @@ const fromUnits = (v, dec) => { const b = BigInt(v), d = 10n ** BigInt(dec); con
 const NETS = { 'sol-devnet': { rpc: 'https://api.devnet.solana.com', ex: 'devnet', name: 'Solana Devnet (test ağı)' }, 'sol-mainnet': { rpc: 'https://api.mainnet-beta.solana.com', ex: '', name: 'Solana Mainnet' } };
 const exq = ex => ex ? '?cluster=' + ex : '';
 
+const EVM_MODE = location.hash.startsWith('#evm.');
 let L, conn, tx, info, wallet, ready = false;
-try {
+if (EVM_MODE) await evmInit();
+else try {
   const DEPS = '?deps=@solana/web3.js@1.98.0,@solana/buffer-layout@4.0.1';
   const [B, W, T] = await Promise.all([import('https://esm.sh/buffer@6.0.3'), import('https://esm.sh/@solana/web3.js@1.98.0'), import('https://esm.sh/@solana/spl-token@0.4.14' + DEPS)]);
   window.Buffer = window.Buffer || B.Buffer;
@@ -140,7 +142,7 @@ async function load() {
   ready = true;
 }
 
-$('#bconn').onclick = async () => {
+if (!EVM_MODE) $('#bconn').onclick = async () => {
   if (!info) return;
   const p = window.phantom?.solana || (window.solana?.isPhantom ? window.solana : null);
   if (!p) { say('Phantom bulunamadı. <a href="https://phantom.com">phantom.com</a> adresinden eklentiyi kur, sonra sayfayı yenile.'); return; }
@@ -155,7 +157,7 @@ $('#bconn').onclick = async () => {
   } catch { say('Bağlantı iptal edildi.'); }
 };
 
-$('#bbuy').onclick = async () => {
+if (!EVM_MODE) $('#bbuy').onclick = async () => {
   $('#bbuy').disabled = true;
   try {
     say('Phantom\'da onay bekleniyor...');
@@ -177,6 +179,79 @@ $('#bbuy').onclick = async () => {
     $('#bbuy').disabled = false;
   }
 };
+
+/* ---------- EVM satış (emanet kontratı) ---------- */
+async function evmInit() {
+  const ENETS = {
+    'eth-sepolia': { id: 11155111, name: 'Ethereum Sepolia (test ağı)', cur: 'ETH', rpc: 'https://ethereum-sepolia-rpc.publicnode.com', ex: 'https://sepolia.etherscan.io' },
+    'base-sepolia': { id: 84532, name: 'Base Sepolia (test ağı)', cur: 'ETH', rpc: 'https://sepolia.base.org', ex: 'https://sepolia.basescan.org' },
+    'bsc-testnet': { id: 97, name: 'BNB Testnet (test ağı)', cur: 'tBNB', rpc: 'https://data-seed-prebsc-1-s1.bnbchain.org:8545', ex: 'https://testnet.bscscan.com' },
+    'eth-main': { id: 1, name: 'Ethereum Mainnet', cur: 'ETH', rpc: 'https://ethereum-rpc.publicnode.com', ex: 'https://etherscan.io' },
+    'base-main': { id: 8453, name: 'Base Mainnet', cur: 'ETH', rpc: 'https://mainnet.base.org', ex: 'https://basescan.org' },
+    'bsc-main': { id: 56, name: 'BNB Chain Mainnet', cur: 'BNB', rpc: 'https://bsc-dataseed.bnbchain.org', ex: 'https://bscscan.com' }
+  };
+  let E, N, addr, S, prov, me;
+  try {
+    const [, net, a] = location.hash.slice(1).split('.');
+    N = ENETS[net]; if (!N) throw new Error('Bilinmeyen ağ.');
+    E = await import('https://esm.sh/ethers@6.13.4');
+    addr = E.getAddress(a);
+    const rp = new E.JsonRpcProvider(N.rpc);
+    const SA = ['function panelSaleVersion() view returns (uint256)', 'function seller() view returns (address)', 'function buyer() view returns (address)', 'function token() view returns (address)', 'function price() view returns (uint256)', 'function amount() view returns (uint256)', 'function withOwnership() view returns (bool)', 'function expiry() view returns (uint256)', 'function state() view returns (uint8)', 'function ready() view returns (bool)'];
+    const sc = new E.Contract(addr, SA, rp);
+    if (Number(await sc.panelSaleVersion()) !== 1) throw new Error('Bu bir Token Paneli satış kontratı değil.');
+    const [seller, buyer, token, price, amount, own, expiry, state, ready2] = await Promise.all([sc.seller(), sc.buyer(), sc.token(), sc.price(), sc.amount(), sc.withOwnership(), sc.expiry(), sc.state(), sc.ready()]);
+    const tc = new E.Contract(token, ['function name() view returns (string)', 'function symbol() view returns (string)', 'function decimals() view returns (uint8)'], rp);
+    const [nm, sy, dec] = await Promise.all([tc.name(), tc.symbol(), tc.decimals()]);
+    S = { seller, buyer, token, price, amount, own, expiry: Number(expiry), state: Number(state), ready: ready2 };
+    $('#net').textContent = N.name;
+    $('#tname').textContent = `${nm} (${sy})`;
+    $('#tmint').innerHTML = `<a href="${N.ex}/token/${token}" style="color:inherit">${esc(token)}</a>`;
+    $('#price').textContent = E.formatEther(price) + ' ' + N.cur;
+    $('#items').innerHTML = [amount > 0n && `${esc(E.formatUnits(amount, dec))} adet ${esc(sy)}`, own && 'Token\'ın sahipliği (yönetim yetkisi)'].filter(Boolean).map(x => `<li>${x}</li>`).join('');
+    $('#seller').textContent = seller; $('#buyer').textContent = buyer;
+    document.querySelector('main .card p.hint:nth-of-type(2)')?.insertAdjacentHTML('afterend', `<p class="hint">Satış kontratı: <a href="${N.ex}/address/${addr}#code">${esc(short(addr))}</a> (kodu explorer'da inceleyebilirsin). Son geçerlilik: ${esc(new Date(S.expiry * 1000).toLocaleString('tr-TR'))}</p>`);
+    if (S.state === 1) { say('Bu satış zaten tamamlanmış.'); return; }
+    if (S.state === 2) { say('Bu satış satıcı tarafından iptal edilmiş.'); return; }
+    if (Date.now() / 1000 > S.expiry) { say('Bu satış linkinin süresi dolmuş.'); return; }
+    if (!S.ready) { say('Satış henüz hazır değil (satıcı token\'ları ya da sahipliği emanete koymamış).'); return; }
+  } catch (e) { $('#tname').textContent = 'Link açılamadı'; say(esc(e.shortMessage || e.message || e)); return; }
+
+  const pickMM = () => new Promise(res => {
+    const l = []; const f = e => l.push(e.detail); addEventListener('eip6963:announceProvider', f); dispatchEvent(new Event('eip6963:requestProvider'));
+    setTimeout(() => { removeEventListener('eip6963:announceProvider', f); res(l.find(d => d.info?.rdns === 'io.metamask')?.provider || l[0]?.provider || window.ethereum || null); }, 300);
+  });
+  const errMsg = e => (e?.code === 'ACTION_REJECTED' || e?.code === 4001) ? 'İşlem iptal edildi.' : 'Hata: ' + esc(e?.reason || e?.shortMessage || e?.message || e);
+  $('#bconn').textContent = 'Cüzdanı Bağla (MetaMask)';
+  $('#bconn').onclick = async () => {
+    try {
+      prov = await pickMM();
+      if (!prov) { say('MetaMask bulunamadı. <a href="https://metamask.io">metamask.io</a> adresinden kur, sonra sayfayı yenile.'); return; }
+      const acc = await prov.request({ method: 'eth_requestAccounts' });
+      me = E.getAddress(acc[0]);
+      const hex = '0x' + N.id.toString(16);
+      try { await prov.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex }] }); }
+      catch (e) { if (e?.code === 4902) await prov.request({ method: 'wallet_addEthereumChain', params: [{ chainId: hex, chainName: N.name, nativeCurrency: { name: N.cur, symbol: N.cur, decimals: 18 }, rpcUrls: [N.rpc], blockExplorerUrls: [N.ex] }] }); else throw e; }
+      if (me !== S.buyer) { say(`Bağlı cüzdan bu satışın alıcısı değil. MetaMask'te <b>${esc(short(S.buyer))}</b> hesabını seç ve tekrar bağlan.`); return; }
+      const bal = await new E.JsonRpcProvider(N.rpc).getBalance(me);
+      $('#bconn').textContent = 'Bağlı: ' + short(me);
+      if (bal < S.price) { say(`Bakiyen yetersiz. Gerekli: ${E.formatEther(S.price)} ${N.cur} + işlem ücreti, sende: ${E.formatEther(bal)} ${N.cur}.`); return; }
+      $('#msg').hidden = true; $('#bbuy').disabled = false;
+    } catch (e) { say(errMsg(e)); }
+  };
+  $('#bbuy').onclick = async () => {
+    $('#bbuy').disabled = true;
+    try {
+      const signer = await new E.BrowserProvider(prov).getSigner();
+      const c = new E.Contract(addr, ['function buy() payable'], signer);
+      say('MetaMask\'te onay bekleniyor...');
+      const tx2 = await c.buy({ value: S.price });
+      say(`Gönderildi, onaylanıyor... <a href="${N.ex}/tx/${tx2.hash}">İşlemi gör</a>`);
+      await tx2.wait();
+      say(`Satın alma tamamlandı. Token'lar${S.own ? ' ve sahiplik' : ''} artık senin. <a href="${N.ex}/tx/${tx2.hash}">İşlemi gör</a>`, true);
+    } catch (e) { say(errMsg(e)); $('#bbuy').disabled = false; }
+  };
+}
 }
 </script>
 </body>
