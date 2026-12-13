@@ -82,7 +82,10 @@ async function load() {
   tx = L.Transaction.from(bytes);
   const P = L.TOKEN_2022_PROGRAM_ID, SYS = L.SystemProgram.programId, ATA = L.ASSOCIATED_TOKEN_PROGRAM_ID;
   const AT = Object.fromEntries(Object.entries(L.AuthorityType).map(([k, v]) => [v, k]));
-  const items = []; let price = 0n, seller = null, nonceAcc = null, mint = null, unknown = false;
+  const items = []; let price = 0n, seller = null, nonceAcc = null, mint = null, unknown = false, cuPrice = 0n, cuLimit = 200000n;
+  const CB = L.ComputeBudgetProgram.programId;
+  const first = tx.instructions[0];
+  if (!first || !first.programId.equals(SYS) || L.SystemInstruction.decodeInstructionType(first) !== 'AdvanceNonceAccount') throw new Error('Bu link bozuk (işlem sırası hatalı). Satıcıdan yeni link iste.');
   const buyer = tx.feePayer;
   for (const ix of tx.instructions) {
     if (ix.programId.equals(SYS)) {
@@ -108,9 +111,15 @@ async function load() {
         if (!nw.equals(buyer)) unknown = true; else items.push('Metadata yetkisi (isim ve logo değiştirme)');
       } else unknown = true;
     } else if (ix.programId.equals(ATA)) { /* alıcının token hesabı */ }
+    else if (ix.programId.equals(CB)) {
+      const t = ix.data[0], dv = new DataView(ix.data.buffer, ix.data.byteOffset, ix.data.length);
+      if (t === 2) cuLimit = BigInt(dv.getUint32(1, true)); else if (t === 3) cuPrice = dv.getBigUint64(1, true); else unknown = true;
+    }
     else unknown = true;
   }
   if (!seller || !nonceAcc || !mint) throw new Error('Bu link geçerli bir satış linki değil.');
+  const prio = cuPrice * cuLimit / 1000000n;
+  if (prio > 1000000n) unknown = true;
   const sellerSig = tx.signatures.find(s => s.publicKey.equals(seller));
   if (!sellerSig?.signature) throw new Error('Satıcı imzası eksik.');
   info = { buyer, seller, nonceAcc, mint, price, ex: N.ex };
