@@ -53,7 +53,8 @@ const say = (t, ok) => { const m = $('#msg'); m.innerHTML = t; m.className = 'ms
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const short = a => a ? a.slice(0, 4) + '…' + a.slice(-4) : '';
 const fromUnits = (v, dec) => { const b = BigInt(v), d = 10n ** BigInt(dec); const f = (b % d).toString().padStart(dec, '0').replace(/0+$/, ''); return (b / d).toLocaleString('tr-TR') + (f ? ',' + f : ''); };
-const NETS = { 'sol-devnet': { rpc: 'https://api.devnet.solana.com', ex: 'devnet', name: 'Solana Devnet (test ağı)' } };
+const NETS = { 'sol-devnet': { rpc: 'https://api.devnet.solana.com', ex: 'devnet', name: 'Solana Devnet (test ağı)' }, 'sol-mainnet': { rpc: 'https://api.mainnet-beta.solana.com', ex: '', name: 'Solana Mainnet' } };
+const exq = ex => ex ? '?cluster=' + ex : '';
 
 let L, conn, tx, info, wallet, ready = false;
 try {
@@ -158,10 +159,10 @@ $('#bbuy').onclick = async () => {
       const s = (await conn.getSignatureStatuses([sig])).value[0];
       if (s?.err) throw new Error('İşlem başarısız oldu, paran çekilmedi.');
       if (s && (s.confirmationStatus === 'confirmed' || s.confirmationStatus === 'finalized')) {
-        say(`Satın alma tamamlandı. Yetkiler ve token'lar artık senin. <a href="https://explorer.solana.com/tx/${sig}?cluster=${info.ex}">İşlemi gör</a>`, true); return;
+        say(`Satın alma tamamlandı. Yetkiler ve token'lar artık senin. <a href="https://explorer.solana.com/tx/${sig}${exq(info.ex)}">İşlemi gör</a>`, true); return;
       }
     }
-    say(`İşlem gönderildi, onay biraz gecikiyor. <a href="https://explorer.solana.com/tx/${sig}?cluster=${info.ex}">Buradan takip et</a>`);
+    say(`İşlem gönderildi, onay biraz gecikiyor. <a href="https://explorer.solana.com/tx/${sig}${exq(info.ex)}">Buradan takip et</a>`);
   } catch (e) {
     say(/reject|cancel/i.test(e?.message || '') ? 'İşlem iptal edildi.' : 'Hata: ' + esc(e?.message || e));
     $('#bbuy').disabled = false;
