@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Token Satın Al</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--card:light-dark(#fff,#0f1b3d);--ink:light-dark(#0b1f4b,#e8ecf7);--mut:light-dark(#5a6788,#9aa6c6);--line:light-dark(#d8deeb,#22305a);--band:#0b1f4b;--acc:#e0115f;--ok:#0f8a5f;--warn:#b45309}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif}
+header{background:var(--band);color:#fff;padding:16px 20px}header h1{margin:0;font:700 22px "Red Hat Display",system-ui,sans-serif}
+main{max-width:620px;margin:0 auto;padding:24px 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px}
+.top{display:flex;gap:16px;align-items:center}.top img{width:72px;height:72px;border-radius:50%;object-fit:cover;flex:none}
+h2{margin:0;font:700 30px/1.1 "Red Hat Display",system-ui,sans-serif}
+.price{font:700 40px/1.1 "Red Hat Display",system-ui,sans-serif;color:var(--acc);margin:18px 0 4px}
+ul{padding-left:20px;margin:10px 0}li{margin:4px 0}
+.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;overflow-wrap:anywhere}
+.hint{color:var(--mut);font-size:14px}
+.msg{margin-top:14px;padding:12px 14px;border-radius:12px;background:light-dark(#fdf2f6,#2a1030);font-size:15px}
+.msg.ok{background:light-dark(#e9f7f0,#0c2a20)}
+button{width:100%;min-height:50px;margin-top:16px;border-radius:12px;border:0;background:var(--acc);color:#fff;font:600 17px "Red Hat Text",system-ui,sans-serif;cursor:pointer}
+button.sec{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+a{color:var(--acc)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header><h1>Token Satın Al</h1></header>
+<main>
+  <div class="card">
+    <div class="top"><img id="logo" alt="" hidden><div><h2 id="tname">Yükleniyor...</h2><div class="hint mono" id="tmint"></div></div></div>
+    <div class="price" id="price"></div>
+    <div class="hint" id="net"></div>
+    <h3 style="margin:20px 0 0;font-family:'Red Hat Display'">Ödeme yapınca alacakların</h3>
+    <ul id="items"></ul>
+    <p class="hint">Satıcı: <span class="mono" id="seller"></span><br>Bu link sadece şu cüzdanla ödenebilir: <span class="mono" id="buyer"></span></p>
+    <p class="hint">Ödeme ve devir tek bir işlemde, aynı anda gerçekleşir. İşlem başarısız olursa paran çekilmez. Token hesabı açılışı ve ağ ücreti için yaklaşık 0.003 SOL ek ücret ödersin.</p>
+    <button id="bconn" class="sec">Phantom'u Bağla</button>
+    <button id="bbuy" disabled>Satın Al</button>
+    <div class="msg" id="msg" hidden role="status"></div>
+  </div>
+</main>
+<script type="module">
+{
+const $ = s => document.querySelector(s);
+const say = (t, ok) => { const m = $('#msg'); m.innerHTML = t; m.className = 'msg' + (ok ? ' ok' : ''); m.hidden = false; };
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const short = a => a ? a.slice(0, 4) + '…' + a.slice(-4) : '';
+const fromUnits = (v, dec) => { const b = BigInt(v), d = 10n ** BigInt(dec); const f = (b % d).toString().padStart(dec, '0').replace(/0+$/, ''); return (b / d).toLocaleString('tr-TR') + (f ? ',' + f : ''); };
+const NETS = { 'sol-devnet': { rpc: 'https://api.devnet.solana.com', ex: 'devnet', name: 'Solana Devnet (test ağı)' } };
+
+let L, conn, tx, info, wallet, ready = false;
+try {
+  const DEPS = '?deps=@solana/web3.js@1.98.0,@solana/buffer-layout@4.0.1';
+  const [B, W, T] = await Promise.all([import('https://esm.sh/buffer@6.0.3'), import('https://esm.sh/@solana/web3.js@1.98.0'), import('https://esm.sh/@solana/spl-token@0.4.9' + DEPS)]);
+  window.Buffer = window.Buffer || B.Buffer;
+  L = { ...W, ...T };
+  const M = await import('https://esm.sh/@solana/spl-token-metadata@0.1.6' + DEPS); L.meta = M;
+  await load();
+} catch (e) { $('#tname').textContent = 'Link açılamadı'; say(esc(e.message || e)); }
+
+function readLink() {
+  const h = location.hash.slice(1), i = h.indexOf('.');
+  if (i < 0) throw new Error('Link eksik ya da bozuk.');
+  const net = h.slice(0, i); if (!NETS[net]) throw new Error('Bilinmeyen ağ.');
+  const s = h.slice(i + 1).replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(s + '='.repeat((4 - s.length % 4) % 4));
+  return { net, bytes: Uint8Array.from(bin, c => c.charCodeAt(0)) };
+}
+
+async function load() {
+  const { net, bytes } = readLink();
+  const N = NETS[net]; $('#net').textContent = N.name;
+  conn = new L.Connection(N.rpc, 'confirmed');
+  tx = L.Transaction.from(bytes);
+  const P = L.TOKEN_2022_PROGRAM_ID, SYS = L.SystemProgram.programId, ATA = L.ASSOCIATED_TOKEN_PROGRAM_ID;
+  const AT = Object.fromEntries(Object.entries(L.AuthorityType).map(([k, v]) => [v, k]));
+  const items = []; let price = 0n, seller = null, nonceAcc = null, mint = null, unknown = false;
+  const buyer = tx.feePayer;
+  for (const ix of tx.instructions) {
+    if (ix.programId.equals(SYS)) {
+      const t = L.SystemInstruction.decodeInstructionType(ix);
+      if (t === 'AdvanceNonceAccount') { const d = L.SystemInstruction.decodeNonceAdvance(ix); nonceAcc = d.noncePubkey; seller = d.authorizedPubkey; }
+      else if (t === 'Transfer') { const d = L.SystemInstruction.decodeTransfer(ix); if (!d.fromPubkey.equals(buyer)) unknown = true; price += BigInt(d.lamports); }
+      else unknown = true;
+    } else if (ix.programId.equals(P)) {
+      if (ix.data[0] === 6) {
+        const d = L.decodeSetAuthorityInstruction(ix, P);
+        mint = mint || d.keys.account.pubkey;
+        const nm = { MintTokens: 'Mint yetkisi (yeni token basma)', FreezeAccount: 'Freeze yetkisi (dondurma)', MetadataPointer: 'Metadata adresi yetkisi' }[AT[d.data.authorityType]];
+        if (!nm || !d.data.newAuthority?.equals(buyer)) unknown = true; else items.push(nm);
+      } else if (ix.data[0] === 12) {
+        const d = L.decodeTransferCheckedInstruction(ix, P);
+        mint = mint || d.keys.mint.pubkey;
+        items.push(`${fromUnits(d.data.amount, d.data.decimals)} adet token`);
+      } else if (ix.data.length === 40 && ix.keys.length === 2) {
+        const nw = new L.PublicKey(ix.data.slice(8, 40));
+        if (!nw.equals(buyer)) unknown = true; else items.push('Metadata yetkisi (isim ve logo değiştirme)');
+      } else unknown = true;
+    } else if (ix.programId.equals(ATA)) { /* alıcının token hesabı */ }
+    else unknown = true;
+  }
+  if (!seller || !nonceAcc || !mint) throw new Error('Bu link geçerli bir satış linki değil.');
+  const sellerSig = tx.signatures.find(s => s.publicKey.equals(seller));
+  if (!sellerSig?.signature) throw new Error('Satıcı imzası eksik.');
+  info = { buyer, seller, nonceAcc, mint, price, ex: N.ex };
+  $('#tmint').textContent = mint.toString();
+  $('#price').textContent = fromUnits(price, 9) + ' SOL';
+  $('#seller').textContent = seller.toString();
+  $('#buyer').textContent = buyer.toString();
+  $('#items').innerHTML = items.map(i => `<li>${esc(i)}</li>`).join('');
+  try {
+    const md = await L.getTokenMetadata(conn, mint, 'confirmed', P);
+    $('#tname').textContent = `${md.name} (${md.symbol})`;
+    if (/^https:\/\//.test(md.uri)) { const j = await (await fetch(md.uri)).json(); if (/^https:\/\//.test(j.image)) { const im = $('#logo'); im.src = j.image; im.onload = () => im.hidden = false; } }
+  } catch { $('#tname').textContent = short(mint.toString()); }
+  if (unknown) { say('Bu linkte tanınmayan bir işlem var. Güvenliğin için ödeme kapatıldı.'); return; }
+  const na = await conn.getAccountInfo(nonceAcc, 'confirmed');
+  if (!na) { say('Bu satış linki satıcı tarafından iptal edilmiş.'); return; }
+  if (L.NonceAccount.fromAccountData(na.data).nonce !== tx.recentBlockhash) { say('Bu satış linki zaten kullanılmış.'); return; }
+  ready = true;
+}
+
+$('#bconn').onclick = async () => {
+  if (!info) return;
+  const p = window.phantom?.solana || (window.solana?.isPhantom ? window.solana : null);
+  if (!p) { say('Phantom bulunamadı. <a href="https://phantom.com">phantom.com</a> adresinden eklentiyi kur, sonra sayfayı yenile.'); return; }
+  try {
+    const r = await p.connect(); wallet = p;
+    if (!r.publicKey.equals(info.buyer)) { say(`Bağlı cüzdan bu linkin alıcısı değil. Phantom'da <b>${esc(short(info.buyer.toString()))}</b> hesabını seç ve tekrar bağlan.`); $('#bbuy').disabled = true; return; }
+    const bal = await conn.getBalance(info.buyer);
+    $('#bconn').textContent = 'Bağlı: ' + short(info.buyer.toString());
+    if (BigInt(bal) < info.price + 5000000n) { say(`Bakiyen yetersiz. Gerekli: yaklaşık ${fromUnits(info.price + 5000000n, 9)} SOL, sende: ${fromUnits(bal, 9)} SOL.`); return; }
+    $('#msg').hidden = true;
+    $('#bbuy').disabled = !ready;
+  } catch { say('Bağlantı iptal edildi.'); }
+};
+
+$('#bbuy').onclick = async () => {
+  $('#bbuy').disabled = true;
+  try {
+    say('Phantom\'da onay bekleniyor...');
+    const signed = await wallet.signTransaction(tx);
+    if (!signed.verifySignatures()) throw new Error('İmzalar doğrulanamadı. Satıcıdan yeni link iste.');
+    say('Ağa gönderiliyor...');
+    const sig = await conn.sendRawTransaction(signed.serialize());
+    for (let i = 0; i < 40; i++) {
+      await new Promise(r => setTimeout(r, 1500));
+      const s = (await conn.getSignatureStatuses([sig])).value[0];
+      if (s?.err) throw new Error('İşlem başarısız oldu, paran çekilmedi.');
+      if (s && (s.confirmationStatus === 'confirmed' || s.confirmationStatus === 'finalized')) {
+        say(`Satın alma tamamlandı. Yetkiler ve token'lar artık senin. <a href="https://explorer.solana.com/tx/${sig}?cluster=${info.ex}">İşlemi gör</a>`, true); return;
+      }
+    }
+    say(`İşlem gönderildi, onay biraz gecikiyor. <a href="https://explorer.solana.com/tx/${sig}?cluster=${info.ex}">Buradan takip et</a>`);
+  } catch (e) {
+    say(/reject|cancel/i.test(e?.message || '') ? 'İşlem iptal edildi.' : 'Hata: ' + esc(e?.message || e));
+    $('#bbuy').disabled = false;
+  }
+};
+}
+</script>
+</body>
+</html>
