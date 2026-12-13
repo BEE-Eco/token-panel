@@ -58,7 +58,7 @@ const NETS = { 'sol-devnet': { rpc: 'https://api.devnet.solana.com', ex: 'devnet
 let L, conn, tx, info, wallet, ready = false;
 try {
   const DEPS = '?deps=@solana/web3.js@1.98.0,@solana/buffer-layout@4.0.1';
-  const [B, W, T] = await Promise.all([import('https://esm.sh/buffer@6.0.3'), import('https://esm.sh/@solana/web3.js@1.98.0'), import('https://esm.sh/@solana/spl-token@0.4.9' + DEPS)]);
+  const [B, W, T] = await Promise.all([import('https://esm.sh/buffer@6.0.3'), import('https://esm.sh/@solana/web3.js@1.98.0'), import('https://esm.sh/@solana/spl-token@0.4.14' + DEPS)]);
   window.Buffer = window.Buffer || B.Buffer;
   L = { ...W, ...T };
   const M = await import('https://esm.sh/@solana/spl-token-metadata@0.1.6' + DEPS); L.meta = M;
