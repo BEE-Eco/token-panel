@@ -227,8 +227,13 @@ async function evmInit() {
     try {
       prov = await pickMM();
       if (!prov) { say('MetaMask bulunamadı. <a href="https://metamask.io">metamask.io</a> adresinden kur, sonra sayfayı yenile.'); return; }
-      const acc = await prov.request({ method: 'eth_requestAccounts' });
-      me = E.getAddress(acc[0]);
+      let acc = (await prov.request({ method: 'eth_requestAccounts' })).map(x => E.getAddress(x));
+      if (!acc.includes(S.buyer)) {
+        say(`MetaMask hesap seçme penceresi açılıyor: <b>${esc(short(S.buyer))}</b> hesabını işaretleyip onayla.`);
+        await prov.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] });
+        acc = (await prov.request({ method: 'eth_accounts' })).map(x => E.getAddress(x));
+      }
+      me = acc.includes(S.buyer) ? S.buyer : acc[0];
       const hex = '0x' + N.id.toString(16);
       try { await prov.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex }] }); }
       catch (e) { if (e?.code === 4902) await prov.request({ method: 'wallet_addEthereumChain', params: [{ chainId: hex, chainName: N.name, nativeCurrency: { name: N.cur, symbol: N.cur, decimals: 18 }, rpcUrls: [N.rpc], blockExplorerUrls: [N.ex] }] }); else throw e; }
@@ -242,7 +247,7 @@ async function evmInit() {
   $('#bbuy').onclick = async () => {
     $('#bbuy').disabled = true;
     try {
-      const signer = await new E.BrowserProvider(prov).getSigner();
+      const signer = await new E.BrowserProvider(prov).getSigner(me);
       const c = new E.Contract(addr, ['function buy() payable'], signer);
       say('MetaMask\'te onay bekleniyor...');
       const tx2 = await c.buy({ value: S.price });
