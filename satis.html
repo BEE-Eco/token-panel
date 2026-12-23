@@ -79,8 +79,7 @@ fieldset legend{float:left;width:100%;font-size:16px}fieldset legend+*{clear:bot
     <p class="hint" id="od" role="status"></p>
   </div>
   <div class="two">
-    <div><label for="kayip">Satışta en fazla kayıp (yüzde)</label><input id="kayip" inputmode="decimal" value="10"><p class="hint">Havuz etkisi, komisyon ve token vergisi toplamı bunu aşarsa satmaz.</p></div>
-    <div><label for="kayma">Fiyat kayması (yüzde)</label><input id="kayma" inputmode="decimal" value="3"><p class="hint">Satış anında fiyat bundan fazla düşerse işlem iptal olur.</p></div>
+    <div><label for="kayma">Fiyat kayması (yüzde)</label><input id="kayma" inputmode="decimal" value="3"><p class="hint">Satış anında fiyat bundan fazla düşerse işlem iptal olur. Havuz küçükse az alırsın, bot yine de satar.</p></div>
   </div>
   <button class="main" id="basla">Testi başlat</button>
 </section>
@@ -362,9 +361,7 @@ const FN = s => s.neye === 'BNB' ? 'swapExactTokensForETHSupportingFeeOnTransfer
 async function sell(s, run) {
   const amt = s.max && s.queue > s.max ? s.max : s.queue;
   const x = await read(() => quote(s, amt));
-  let loss = lossOf(x);
-  const wait = l => { if (s.note !== 'kayip') log(`${s.t.sym}: satış bekliyor. Kayıp yüzde ${yz(l)}, sınırın yüzde ${yz(run.loss)}.`, 'err'); s.note = 'kayip'; };
-  if (loss > run.loss) return wait(loss);
+  const loss = lossOf(x);   // sadece bilgi: kayıp sınırı yok
   if (!run.live) { s.note = ''; log(`TEST: ${tokN(amt, s.t)} satılırdı, yaklaşık ${outN(x.out, s)} gelirdi. Sebep: ${s.why}. Kayıp yüzde ${yz(loss)}.`, 'ok'); done(s, amt); return; }
   await wallet(async () => {
     if (running !== run) return;
@@ -385,10 +382,10 @@ async function sell(s, run) {
       if (!await read(() => tryMin(0n))) throw userErr('ağ bu satışı reddediyor. Token satılamıyor olabilir.');
       while (hi - lo > 20n) { const mid = (lo + hi) / 2n; if (await read(() => tryMin(y.out * mid / BPS))) lo = mid; else hi = mid; }
     }
-    loss = lossOf(y, lo); if (loss > run.loss) return wait(loss);
+    if (!lo) throw userErr('satıştan neredeyse hiç para gelmiyor. Token vergisi çok yüksek olabilir.');
     if (running !== run) return;
     const min = y.out * lo / BPS * (BPS - run.slip) / BPS;
-    log(`${s.t.sym}: ${tokN(amt, s.t)} ${run.oto ? 'satılıyor' : 'için MetaMask onayı bekleniyor'}. En az ${outN(min, s)} gelecek. Sebep: ${s.why}.`);
+    log(`${s.t.sym}: ${tokN(amt, s.t)} ${run.oto ? 'satılıyor' : 'için MetaMask onayı bekleniyor'}. En az ${outN(min, s)} gelecek. Kayıp yüzde ${yz(lossOf(y, lo))}. Sebep: ${s.why}.`);
     const fail = m => { s.fail = (s.fail || 0) + 1; if (!run.oto || s.fail > 2) throw userErr(m); s.sent = null; log(`${s.t.sym}: ${m} Yeniden denenecek.`, 'err'); };
     let hash;
     try { hash = await send(run, s, new E.Contract(CFG.router, R_ABI, await signer(run))[FN(s)], amt, min, route(s), run.me, dl()); }
@@ -506,7 +503,7 @@ function stop(msg) { running = null; freeLock?.(); freeLock = null; $('#hal').te
 async function start() {
   if (!list.length) throw userErr('Önce listeye bir token ekle.');
   await q;                                    // önceki satış sürüyorsa bitmesini bekler
-  const run = { live: live(), oto: mode() === 'oto', loss: pct($('#kayip').value, 'En fazla kayıp', 99), slip: pct($('#kayma').value, 'Fiyat kayması', 50), plans: list.map(plan) };
+  const run = { live: live(), oto: mode() === 'oto', slip: pct($('#kayma').value, 'Fiyat kayması', 50), plans: list.map(plan) };
   if (run.live) {
     if (run.oto) { await unlock(); run.me = W.address; await oneTab(); }
     else { if (!me) await connect(); run.me = me; }
