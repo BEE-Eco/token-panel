@@ -140,6 +140,34 @@ const YAMA=[
 [
 "    hazirla()\n    ceza = 0",
 "    try:\n        hazirla()\n        if GERCEK and cuzdan.bakiye() < 0.0005:\n            haber(f\"Dikkat: {cuzdan.ADRES[:6]}...{cuzdan.ADRES[-4:]} cüzdanında ağ ücreti için SOL yok, satış başarısız olabilir. Doğru hesabı bağladığından emin ol.\")\n    except (requests.RequestException, cuzdan.CuzdanHatasi, KeyError, ValueError, TypeError) as e:\n        raise SystemExit(f\"Başlatılamadı, satış yapılmadı. {e if isinstance(e, cuzdan.CuzdanHatasi) else 'Solana ağına ulaşılamadı.'} Biraz sonra yeniden başlat.\")\n    ceza = 0"
+],
+[
+"async function bcAc(sifre) {\n  const { Keypair } = await web3();\n",
+"// \"Kilidi açık tut\": şifre ve gizli anahtar yazılmaz; dışarı çıkarılamayan çözme anahtarı bu tarayıcının deposunda durur.\nconst kasa = (mod, is) => new Promise((tamam, ret) => {\n  const r = indexedDB.open('satis_kilit', 1);\n  r.onupgradeneeded = () => r.result.createObjectStore('k');\n  r.onerror = () => ret(r.error);\n  r.onsuccess = () => {\n    const db = r.result, t = db.transaction('k', mod), q = is(t.objectStore('k'));\n    t.oncomplete = () => { db.close(); tamam(q.result); };\n    t.onerror = t.onabort = () => { db.close(); ret(t.error); };\n  };\n});\nlet kilitAcik = false;\nasync function bcAc(sifre, tut) {\n  const k = await bcSifre(sifre, u8(bc.s));\n  await bcCoz(k);\n  if (tut) try { await kasa('readwrite', d => d.put({ adres: bc.adres, k }, 'k')); kilitAcik = true; } catch { return 'Kilit açıldı ama bu tarayıcı saklamaya izin vermiyor, yenileyince yine sorar.'; }\n}\nasync function kilitHatirla() {\n  try {\n    const x = bc.adres && await kasa('readonly', d => d.get('k'));\n    if (!x || x.adres !== bc.adres || botAnahtar) return;\n    await bcCoz(x.k);\n    kilitAcik = true;\n    botCiz();\n  } catch {}\n}\nasync function bcCoz(anahtar) {\n  const { Keypair } = await web3();\n"
+],
+[
+"name: 'AES-GCM', iv: u8(bc.i) }, await bcSifre(sifre, u8(bc.s)), u8(bc.c))",
+"name: 'AES-GCM', iv: u8(bc.i) }, anahtar, u8(bc.c))"
+],
+[
+"form(kutu('bcs1', 'Bot cüzdanı şifresi', { type: 'password', autocomplete: 'current-password' }), 'Kilidi aç'",
+"form([...kutu('bcs1', 'Bot cüzdanı şifresi', { type: 'password', autocomplete: 'current-password' }), el('label', { className: 'tik' }, el('input', { type: 'checkbox', id: 'bctut' }), ' Bu tarayıcıda kilidi açık tut'), el('small', { textContent: 'İşaretlersen bu bilgisayarı kullanan biri şifresiz satış yapabilir ve cüzdanı boşaltabilir. İçinde az para tut.' })], 'Kilidi aç'"
+],
+[
+"      await bcAc($('bcs1').value);\n      botCiz();",
+"      botCiz(await bcAc($('bcs1').value, $('bctut').checked));"
+],
+[
+"dug('Kilitle', () => { botAnahtar = null; botCiz(); })",
+"dug('Kilitle', async () => { botAnahtar = null; kilitAcik = false; await kasa('readwrite', d => d.delete('k')).catch(() => {}); botCiz(); })"
+],
+[
+"      if (!bc.yedek) ic.push(el('p', { className: 'uyar', textContent: 'Önce anahtarı yedekle.",
+"      if (kilitAcik) ic.push(el('p', { textContent: 'Kilit bu tarayıcıda açık tutuluyor. Vazgeçmek için Kilitle\\'ye bas.' }));\n      if (!bc.yedek) ic.push(el('p', { className: 'uyar', textContent: 'Önce anahtarı yedekle."
+],
+[
+"satisCiz();\nbotCiz();\nsatisBakiye();\n",
+"satisCiz();\nbotCiz();\nkilitHatirla();\nsatisBakiye();\n"
 ]
 ];
 const u=s=>Uint8Array.from(atob(s),ch=>ch.charCodeAt(0));
