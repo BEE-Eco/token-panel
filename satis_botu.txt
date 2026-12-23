@@ -1,0 +1,1592 @@
+##########  SATIS BOTU (Python) - satiskod  ##########
+
+import os, time, json, requests
+
+try:
+    import cuzdan
+except ImportError:
+    raise SystemExit("Bu bot yalnızca Token Satış Botu sayfasında çalışır.")
+
+# Liste ve ayarlar sayfadan gelir.
+LISTE = json.loads(os.getenv("LISTE", "[]"))
+MOD = os.getenv("MOD", "test")                          # test, onay (Phantom) ya da oto (bot cüzdanı, onaysız)
+GERCEK = MOD in ("onay", "oto")
+KAYMA = float(os.getenv("KAYMA", "3"))                  # Kabul edilen en fazla fiyat kayması yüzdesi
+# Bot durmadan bakar. Fiyat kaynağı dakikada 300 sorguya izin verir, bu pay engellenmeyi önler (dakikada en çok 240).
+EN_AZ = 0.25
+YARIM_BEKLE = 180                                       # Yarıda kalan satışın sonucu için en çok beklenen saniye
+HAVUZ_ARASI = 3                                         # Havuz beklenirken token başına deneme arası saniye (Jupiter dakikada 30 isteğe izin verir)
+PARCA_ARASI = 20                                        # Büyük satış bölünürse parçalar arası saniye
+PARA = {"SOL": None,
+        "USDC": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "USDT": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"}
+WSOL = "So11111111111111111111111111111111111111112"
+ETIKET = "" if GERCEK else "TEST "
+
+
+class Uygunsuz(Exception):
+    """Satış güvenlik sınırına takıldı."""
+
+
+def yaz(m):
+    print(time.strftime("%H:%M:%S"), m, flush=True)
+
+
+def say(x):
+    return f"{x:,.0f}" if x >= 1000 else f"{x:,.6g}"
+
+
+def haber(m):
+    yaz(">> " + m)
+
+
+def getir(url, **p):
+    r = requests.get(url, params=p, timeout=10)
+    r.raise_for_status()
+    return r.json()
+
+
+def sakla(t):
+    """Sayfa yenilenirse kaldığı yerden sürsün diye durumu sayfaya bildirir. Test modunda saklanmaz."""
+    if GERCEK:
+        cuzdan.sakla(t["adres"], None if t["bitti"] else {k: t[k] for k in ("adet", "kalan", "ref", "tepe", "yapilan", "emir", "ucusta", "onceki", "ucusta_an")})
+        t["saklandi"] = time.time()
+
+
+def fiyatlar():
+    """Her token için en likit havuzun (dolar fiyatı, likidite) bilgisi ve en likitten başlayarak havuz adresleri."""
+    s = {}
+    adresler = [t["adres"] for t in LISTE if not t["bitti"]]
+    for n in range(0, len(adresler), 30):
+        for c in getir("https://api.dexscreener.com/latest/dex/tokens/" + ",".join(adresler[n:n + 30])).get("pairs") or []:
+            a, lik = c["baseToken"]["address"], float((c.get("liquidity") or {}).get("usd") or 0)
+            if c["chainId"] == "solana" and float(c.get("priceUsd") or 0) > 0:
+                s.setdefault(a, []).append((lik, float(c["priceUsd"]), c["pairAddress"]))
+    for a, h in s.items():
+        h.sort(key=lambda x: -x[0])
+        s[a] = (h[0][1], h[0][0], [x[2] for x in h])
+    return s
+
+
+def sol_kuru():
+    return float(getir("https://data-api.binance.vision/api/v3/ticker/price", symbol="SOLUSDT")["price"])
+
+
+ag_bekle, ag_ceza = 0, 0
+
+
+def alim_degeri(x, adres, usd, kur):
+    """İşlemi yapan kişi bir havuzdan token aldıysa alımın dolar tutarı, alım değilse None.
+    usd: tokenın fiyatı. 0 ise (henüz bilinmiyorsa) tutar, ödenen SOL, USDC ya da USDT'den hesaplanır."""
+    m = x["meta"]
+    hesap = x["transaction"]["message"]["accountKeys"]
+    kisi = {h["pubkey"] for h in hesap if h["signer"]}
+    if m.get("err") or cuzdan.ADRES in kisi:
+        return None
+    fark, diger = {}, {}
+    for liste, yon in ((m.get("preTokenBalances") or [], -1), (m.get("postTokenBalances") or [], 1)):
+        for b in liste:
+            miktar = yon * float(b["uiTokenAmount"].get("uiAmountString") or 0)
+            if b.get("owner") in kisi:
+                fark[b["mint"]] = fark.get(b["mint"], 0) + miktar
+            else:
+                k = (b.get("owner"), b["mint"])
+                diger[k] = diger.get(k, 0) + miktar
+    gelen = fark.pop(adres, 0)
+    lam = {h["pubkey"]: m["postBalances"][n] - m["preBalances"][n] for n, h in enumerate(hesap)}
+    sol = sum(lam[k] for k in kisi)
+    # Havuzdan likidite çekmek alım sayılmaz: orada karşı para da cüzdana gelir.
+    odedi = any(v < 0 for v in fark.values()) or (not any(v > 0 for v in fark.values()) and sol < 0)
+    # Token basma, airdrop ve transfer alım sayılmaz: tokenı veren bir havuz ve ödemeyi alan biri olmalı.
+    veren = {sahip for (sahip, mint), v in diger.items() if mint == adres and v < 0}
+    odeme = any(mint != adres and v > 0 for (sahip, mint), v in diger.items()) or any(lam.get(k, 0) > 0 for k in veren)
+    if gelen <= 0 or not odedi or not veren or not odeme:
+        return None
+    if usd:
+        return gelen * usd
+    dolar = -min(0, fark.get(PARA["USDC"], 0)) - min(0, fark.get(PARA["USDT"], 0))
+    return dolar - (min(0, sol / 1e9) + min(0, fark.get(WSOL, 0))) * kur if dolar < 0.01 else dolar
+
+
+def buyuk_alim(t, havuzlar, usd):
+    """Bot başladıktan sonra gelen, istenen büyüklükteki ilk alımın dolar tutarı (yoksa None). Solana ağından anlık okur.
+    Tokenın kendi adresi de izlenir, böylece havuz fiyat sitesinde görünmeden önceki alımlar da yakalanır."""
+    global ag_bekle, ag_ceza
+    if time.time() < ag_bekle:
+        return None
+    sonra = []
+    try:
+        # Her bakışta sıradaki adres sorulur: token, ardından en likit havuzlar.
+        kaynak = [t["adres"]] + havuzlar[:3]
+        t["sorgu"] += 1
+        k = kaynak[t["sorgu"] % len(kaynak)]
+        s = cuzdan._rpc("getSignaturesForAddress", k, {"limit": 100, "commitment": "confirmed"})
+        t["pencere"][k] = [x["signature"] for x in s]
+        for x in reversed(s):
+            if x["slot"] > t["slot"] and x["signature"] not in t["gorulen"]:
+                t["gorulen"][x["signature"]] = 0
+                if not x.get("err"):
+                    t["islem"].append(x["signature"])
+        # Çok hareketli tokenda geride kalmamak için en yeni işlemlere bakılır.
+        t["islem"] = t["islem"][-100:]
+        if len(t["gorulen"]) > 2000:
+            # Listelerde hâlâ duran işlemler unutulmaz, yoksa eski bir alım yeni sanılır.
+            dur = {i for p in t["pencere"].values() for i in p}
+            son = set(list(t["gorulen"])[-1000:])
+            t["gorulen"] = {i: v for i, v in t["gorulen"].items() if i in dur or i in son}
+        kur = sol_kuru() if t["islem"] and not usd and t["deger"] else 0
+        for _ in range(min(6, len(t["islem"]))):
+            i = t["islem"][0]
+            x = cuzdan._rpc("getTransaction", i, {"encoding": "jsonParsed", "commitment": "confirmed", "maxSupportedTransactionVersion": 1})
+            t["islem"].pop(0)
+            if x is None:
+                # İşlem listede görünür ama ayrıntısı bir an geç gelebilir.
+                t["gorulen"][i] = t["gorulen"].get(i, 0) + 1
+                if t["gorulen"][i] < 10:
+                    sonra.append(i)
+                continue
+            a = alim_degeri(x, t["adres"], usd, kur)
+            if a is not None and a >= t["deger"]:
+                return a
+        t["islem"] += sonra
+        ag_ceza = 0
+    except (requests.RequestException, cuzdan.CuzdanHatasi, KeyError, ValueError, TypeError):
+        if sonra:
+            t["islem"] += sonra                         # Ayrıntısı geciken alımlar hata olunca kaybolmasın
+        # Yalnızca ağ hata verirse beklenir: 1, 2, 4... en çok 30 saniye.
+        ag_ceza = min(30, ag_ceza * 2 or 1)
+        ag_bekle = time.time() + ag_ceza
+        yaz(f"{t['ad']}: Solana ağı yanıt vermedi, {ag_ceza} saniye sonra yeniden bakacağım.")
+    return None
+
+
+def dus(t, miktar):
+    """Satılan miktarı kalandan ve bekleyen emirden düşer."""
+    pay = t["adet"] * 1e-9
+    t["kalan"] = t["kalan"] - miktar if t["kalan"] - miktar > pay else 0
+    e = t["emir"]
+    if e:
+        e["miktar"] -= miktar
+        e["basladi"] = True
+        if e["miktar"] <= pay or not t["kalan"]:
+            t["emir"] = None
+
+
+def sat(t, miktar, neden, usd):
+    cikti = t["cikti"]
+    gelen = cuzdan.teklif(t["adres"], PARA[cikti], miktar)
+    deger = gelen * (sol_kuru() if cikti == "SOL" else 1)
+    # Yeni havuzun görünen fiyatı henüz olmayabilir (usd 0), o zaman karşılaştırma yapılamaz.
+    kayip = (1 - deger / (miktar * usd)) * 100 if usd else None
+    yaz(f"{t['ad']}: {neden}. {say(miktar)} token yaklaşık {say(gelen)} {cikti} eder ({deger:,.2f} dolar, {'görünen fiyat henüz yok' if kayip is None else f'görünen değere göre %{-kayip:+.0f}'})")
+    # Kayıp sınırı yok. Yalnızca düşüşte satış, eski kalmış düşük fiyat yüzünden yanlışlıkla yapılmasın.
+    if t["emir"] and t["emir"]["son"] and kayip is not None and kayip < -10:
+        raise Uygunsuz(f"satılmadı. Görünen fiyat ile gerçek teklif birbirini tutmuyor (%{-kayip:.0f} fark), fiyat verisi hatalı olabilir")
+    if GERCEK:
+        if MOD == "onay":
+            yaz("Cüzdanında onay bekleniyor...")
+        # Yarıda kalırsa satılıp satılmadığı, satıştan önceki bakiyeyle karşılaştırılarak anlaşılır.
+        t["onceki"] = cuzdan.bakiye(t["adres"])
+        t["ucusta"], t["ucusta_an"] = miktar, time.time()
+        sakla(t)
+        gelen = cuzdan.takas(t["adres"], PARA[cikti], miktar, KAYMA)["alinan"]
+        t["ucusta"] = 0
+    dus(t, miktar)
+    haber(f"{ETIKET}SATIŞ {t['ad']}: {say(miktar)} token, {say(gelen)} {cikti}")
+
+
+def durum(t, m, iz):
+    """Durum satırını yalnızca fiyat değişince ya da 30 saniyede bir yazar."""
+    if iz != t["iz_satir"] or time.time() - t["yazildi"] >= 30:
+        t["iz_satir"], t["yazildi"] = iz, time.time()
+        yaz(m)
+
+
+def alim_metni(a):
+    return f"{a:,.2f} dolarlık alım geldi" if a else "alım geldi"
+
+
+def kademeler(t):
+    return [(t["deger"], t["yuzde"])] + [(k["deger"], k["yuzde"]) for k in t["ek"]] if t["sart"] == "fiyat" else [(0, t["yuzde"])]
+
+
+def emir_bak(t, usd, d, havuzlar):
+    """Şart geldiyse satış emrini hazırlar."""
+    e = t["emir"]
+    if not (e and e["son"]):
+        neden = ""
+        if t["zarar"] and d <= -t["zarar"]:
+            neden = f"%{d:.1f} düştü, zararda çıkış"
+        elif t["iz"] and usd <= t["tepe"] * (1 - t["iz"] / 100):
+            neden = f"en yüksek noktadan %{(1 - usd / t['tepe']) * 100:.1f} düştü, kalan satılıyor"
+        if neden:
+            t["emir"] = {"miktar": t["kalan"], "neden": neden, "son": True, "hedef": None, "sira": [], "basladi": False}
+            return
+    # Hedefe değip hiç satılamadan geri düşen kademe yeniden beklenir.
+    if e and not e["son"] and not e["basladi"] and e["hedef"] is not None and d < e["hedef"]:
+        t["yapilan"] = [n for n in t["yapilan"] if n not in e["sira"]]
+        t["emir"] = e = None
+    if e:
+        return
+    k = kademeler(t)
+    sira, neden = [n for n in range(len(k)) if n not in t["yapilan"]], ""
+    if not sira:
+        return
+    if t["sart"] == "simdi":
+        neden = "şimdi sat seçili"
+    elif t["sart"] == "fiyat":
+        sira = [n for n in sira if d >= k[n][0]]
+        if sira:
+            neden = f"fiyat %{d:+.1f}, hedef %{max(k[n][0] for n in sira):g}"
+    else:
+        a = buyuk_alim(t, havuzlar, usd)
+        if a is not None:
+            neden = alim_metni(a)
+    if neden:
+        t["yapilan"] = t["yapilan"] + sira
+        t["emir"] = {"miktar": min(t["kalan"], t["adet"] * sum(k[n][1] for n in sira) / 100), "neden": neden, "son": False,
+                     "hedef": min(k[n][0] for n in sira) if t["sart"] == "fiyat" else None, "sira": sira, "basladi": False}
+
+
+def bakiye_esitle(t):
+    """Satıştan önce kalanı cüzdandaki gerçek miktara indirir (elle satış yapılmış olabilir). Satılacak token varsa True döner."""
+    var = cuzdan.bakiye(t["adres"])
+    if var <= 0:
+        # Ağ bir an yanlış okuyabilir: üst üste iki kez boş görülmeden bitmiş sayılmaz.
+        t["bos"] += 1
+        if t["bos"] < 2:
+            t["bekle"] = time.time() + 15
+            yaz(f"{t['ad']}: cüzdanda token görünmüyor, 15 saniye sonra yeniden bakacağım.")
+            return False
+        t["kalan"], t["emir"], t["bitti"] = 0, None, True
+        haber(f"{t['ad']}: cüzdanda satılacak token kalmamış, izleme bitti.")
+        sakla(t)
+        return False
+    t["bos"] = 0
+    if var < t["kalan"]:
+        if t["kalan"] - var > t["kalan"] * 1e-6:
+            yaz(f"{t['ad']}: cüzdanda {say(var)} token kalmış, satış buna göre yapılacak.")
+        t["kalan"] = var
+        sakla(t)
+    return True
+
+
+def emri_uygula(t, usd):
+    """Hazır emri satar."""
+    e = t["emir"]
+    if GERCEK and not bakiye_esitle(t):
+        return
+    sat(t, min(e["miktar"], t["kalan"], t["tavan"] or t["kalan"]), e["neden"], usd)
+    if t["emir"]:
+        t["bekle"] = time.time() + PARCA_ARASI
+    # Kalan, kademe ya da koruma varsa izlemeye devam eder.
+    elif not t["kalan"] or (len(t["yapilan"]) == len(kademeler(t)) and not t["zarar"] and not t["iz"]):
+        t["bitti"] = True
+    sakla(t)
+
+
+def bak(t, f):
+    if t["adres"] not in f:
+        if t["sart"] != "fiyat" and (t["emir"] or not t["yapilan"]):
+            # "Şimdi" seçiliyse havuz açılır açılmaz satılır. "İlk alım" seçiliyse alım beklenir.
+            # Yeni havuz fiyat sitesinde ilk alımdan sonra görünür, bu yüzden fiyat beklenmeden alıma bakılır.
+            if time.time() < t["bekle"]:
+                return
+            if not t["emir"]:
+                a = buyuk_alim(t, [], 0) if t["sart"] == "alim" else 0
+                if a is None:
+                    durum(t, f"{t['ad']}: fiyatı henüz görünmüyor, ilk alım Solana ağından izleniyor.", None)
+                    return
+                t["yapilan"] = [0]
+                t["emir"] = {"miktar": min(t["kalan"], t["adet"] * t["yuzde"] / 100), "neden": alim_metni(a) if t["sart"] == "alim" else "şimdi sat seçili", "son": False,
+                             "hedef": None, "sira": [0], "basladi": False}
+            emri_uygula(t, 0)
+            return
+        durum(t, f"{t['ad']}: fiyat bulunamadı, havuzu olmayabilir.", None)
+        return
+    usd, lik, havuzlar = f[t["adres"]]
+    ilk = not t["ref"]
+    if ilk:
+        t["ref"] = t["alis"] or usd
+    if usd > t["tepe"]:
+        t["tepe"] = usd
+        if time.time() - t["saklandi"] > 5:
+            ilk = True
+    if ilk:
+        sakla(t)
+    d = (usd / t["ref"] - 1) * 100
+    if time.time() < t["bekle"]:
+        return
+    emir_bak(t, usd, d, havuzlar)
+    if t["emir"]:
+        emri_uygula(t, usd)
+        return
+    durum(t, f"{t['ad']} {usd:.6g} dolar (%{d:+.2f}) | kalan {say(t['kalan'])} | likidite {lik:,.0f} dolar", usd)
+
+
+def yarim_satis(t, var):
+    """Yarıda kalan satışın gerçekleşip gerçekleşmediğini bakiyeden anlar, güncel bakiyeyi döner."""
+    if t["onceki"] is None:
+        # Eski sürümün kaydında satış öncesi bakiye yok: iki kez satmamak için satılmış sayılır.
+        satilan = t["ucusta"]
+        yaz(f"{t['ad']}: eski kayıtta satışın sonucu yok, {say(satilan)} token satılmış sayıldı. Satılmadıysa sayfada Baştan başlat'a bas.")
+    else:
+        # Gönderilmiş işlem hâlâ gerçekleşebilir. Süresi dolup bakiye kesinleşene kadar beklenir.
+        sure = min(YARIM_BEKLE, t["ucusta_an"] + YARIM_BEKLE - time.time())
+        if sure > 0:
+            yaz(f"{t['ad']}: son satış yarıda kalmış. Sonucu kesinleşsin diye {sure:.0f} saniye bekleniyor.")
+            time.sleep(sure)
+            var = cuzdan.bakiye(t["adres"])
+        satilan = min(t["ucusta"], max(0, t["onceki"] - var))
+        if satilan <= t["ucusta"] * 1e-6:
+            satilan = 0
+        yaz(f"{t['ad']}: yarıda kalan satış " + (f"gerçekleşmiş, {say(satilan)} token düşüldü." if satilan else "gerçekleşmemiş, token satılmış sayılmadı."))
+    if satilan:
+        dus(t, satilan)
+    t["ucusta"] = 0
+    sakla(t)
+    return var
+
+
+def hazirla():
+    simdi = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    for t in LISTE:
+        eski = t.get("durum") if GERCEK else None
+        var = cuzdan.bakiye(t["adres"]) if cuzdan.ADRES and (GERCEK or not t["adet"]) else None
+        if not eski and var is not None and (not t["adet"] or t["adet"] > var):
+            if t["adet"]:
+                yaz(f"{t['ad']}: cüzdanında {say(var)} var, o kadarı kullanılacak.")
+            t["adet"] = var
+        t.update(kalan=t["adet"], ref=0, tepe=0, yapilan=[], emir=None, ucusta=0, onceki=None, ucusta_an=0)
+        t.update(basla=simdi, bekle=0, sorgu=0, iz_satir="", yazildi=0, saklandi=0, bos=0, bitti=False)
+        t.update(slot=0, gorulen={}, islem=[], pencere={})
+        if t["sart"] == "alim":
+            # Bu andan sonraki her alım sayılır, havuz sonradan bulunsa bile.
+            t["slot"] = cuzdan._rpc("getSlot", {"commitment": "confirmed"})
+            yaz(f"{t['ad']}: alımlar bu andan itibaren Solana ağından izleniyor.")
+        if eski:
+            t.update({k: eski[k] for k in ("adet", "kalan", "ref", "tepe", "yapilan", "emir", "ucusta")})
+            t.update(onceki=eski.get("onceki"), ucusta_an=eski.get("ucusta_an") or 0)
+            if t["ucusta"]:
+                var = yarim_satis(t, var)
+            t["kalan"] = min(t["kalan"], var)
+            yaz(f"{t['ad']}: kaldığı yerden devam, kalan {say(t['kalan'])}, başlangıç fiyatı {t['ref']:.6g} dolar.")
+        if not t["kalan"]:
+            t["bitti"] = True
+            sakla(t)
+            yaz(f"{t['ad']}: satılacak token yok, atlandı.")
+
+
+if __name__ == "__main__":
+    if not LISTE:
+        raise SystemExit("Liste boş. Önce token ekle.")
+    yaz(f"{ {'test': 'TEST', 'onay': 'GERÇEK', 'oto': 'ONAYSIZ GERÇEK'}[MOD]} modu, {len(LISTE)} token izleniyor")
+    try:
+        hazirla()
+        if GERCEK and cuzdan.bakiye() < 0.0005:
+            haber(f"Dikkat: {cuzdan.ADRES[:6]}...{cuzdan.ADRES[-4:]} cüzdanında ağ ücreti için SOL yok, satış başarısız olabilir. Doğru hesabı bağladığından emin ol.")
+    except (requests.RequestException, cuzdan.CuzdanHatasi, KeyError, ValueError, TypeError) as e:
+        raise SystemExit(f"Başlatılamadı, satış yapılmadı. {e if isinstance(e, cuzdan.CuzdanHatasi) else 'Solana ağına ulaşılamadı.'} Biraz sonra yeniden başlat.")
+    ceza = 0
+    while not all(t["bitti"] for t in LISTE):
+        tur = time.time()
+        sorgu = -(-sum(not t["bitti"] for t in LISTE) // 30)
+        try:
+            f = fiyatlar()
+            ceza = 0
+        except (requests.RequestException, KeyError, ValueError, TypeError):
+            # Üst üste hata olursa bekleme uzar: 2, 4, 8... en çok 60 saniye.
+            ceza = min(60, ceza * 2 or 2)
+            yaz(f"Fiyat alınamadı, {ceza} saniye sonra tekrar denenecek.")
+            time.sleep(ceza)
+            continue
+        for t in LISTE:
+            if t["bitti"]:
+                continue
+            try:
+                bak(t, f)
+            except Uygunsuz as e:
+                t["bekle"] = time.time() + 30
+                haber(f"{t['ad']}: {e}. 30 saniye sonra yeniden bakacağım.")
+            except cuzdan.CuzdanHatasi as e:
+                if e.kod == "havuz":
+                    # Havuz açılınca sıraya hemen girmek için sık denenir. Bildirim gönderilmez.
+                    t["ucusta"] = 0
+                    t["bekle"] = time.time() + HAVUZ_ARASI * sum(not x["bitti"] for x in LISTE)
+                    durum(t, f"{t['ad']}: satılacak havuz henüz yok, açılır açılmaz satılacak.", "havuz")
+                    continue
+                haber(f"{t['ad']}: {e}")
+                if e.kod == "belirsiz":
+                    # "ucusta" kayıtlı kalır, yeniden başlatınca satılıp satılmadığına bakiyeden bakılır.
+                    raise SystemExit("Aynı satışı iki kez yapmamak için durdum. İşlemi solscan.io'da kontrol et.")
+                t["ucusta"] = 0
+                sakla(t)
+                sure = 300 if e.kod == "red" else 15 if MOD == "oto" else 60
+                t["bekle"] = time.time() + sure
+                yaz(f"{t['ad']}: {'onaylamadın, ' if e.kod == 'red' else ''}{sure} saniye sonra yeniden bakacağım.")
+            except (requests.RequestException, KeyError, ValueError, TypeError, ZeroDivisionError):
+                if t["ucusta"]:
+                    raise SystemExit(f"{t['ad']}: satışın sonucu okunamadı. Aynı satışı iki kez yapmamak için durdum. solscan.io'da kontrol et.")
+                t["bekle"] = time.time() + 10
+                yaz(f"{t['ad']}: veri alınamadı, 10 saniye sonra tekrar denenecek.")
+        if not all(t["bitti"] for t in LISTE):
+            time.sleep(max(0.01, EN_AZ * sorgu - (time.time() - tur)))
+    yaz("Listedeki bütün satışlar tamamlandı.")
+
+
+##########  CUZDAN MODULU (Python) - cuzdankod  ##########
+
+"""Bağlı cüzdanla okuma ve takas. Özel anahtar burada yoktur, her işlemi cüzdan onaylar."""
+import hashlib, json, re, time, requests, _kopru
+from decimal import Decimal
+from pyodide.ffi import run_sync, can_run_sync
+
+_a = json.loads(_kopru.bilgi)
+ADRES, AG, PARA = _a["adres"], _a["ad"], _a["para"]
+_RPC, _YON, _SOL, _TRON, _OND = _a["rpc"], _a.get("router") or "", _a["tur"] == "sol", _a["tur"] == "tron", _a["ond"]
+_WSOL = "So11111111111111111111111111111111111111112"
+_B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+_on = {}
+
+
+class CuzdanHatasi(Exception):
+    """kod: 'red' (onaylanmadı), 'havuz' (satılacak havuz henüz yok), 'belirsiz' (gönderildi, sonucu bilinmiyor) ya da 'hata'."""
+    def __init__(self, m, kod="hata"):
+        super().__init__(m)
+        self.kod = kod
+
+
+def sakla(adres, durum):
+    """Satışın kaldığı yeri sayfaya bildirir."""
+    _kopru.sakla(json.dumps({"adres": adres, "durum": durum}))
+
+
+def _turkce(m):
+    k = m.lower()
+    if "insufficient funds" in k:
+        return f"Cüzdanda yeterli {PARA} yok. Ağ ücreti için de {PARA} gerekir."
+    if "output_amount" in k:
+        return "Fiyat onay beklerken değişti. Kayma ayarını artır ya da tekrar dene."
+    if "revert" in k:
+        return f"Bu token için {AG} ağında kullanılabilir V2 havuzu bulunamadı. Token adresini ve botun altındaki ağı kontrol et."
+    if "limit" in k or "too many" in k:
+        return "Ağ çok sık istek aldığını söylüyor, bakma süresini artır."
+    return "Ağ isteği kabul etmedi: " + (m or "neden bildirmedi")
+
+
+def _coz58(a):
+    n = 0
+    for c in a:
+        n = n * 58 + _B58.index(c)
+    return n.to_bytes(32, "big")
+
+
+def _ata(sahip, mint, program):
+    """Cüzdanın bu token için standart hesap adresi. Ağa sormadan hesaplanır."""
+    p = 2 ** 255 - 19
+    d = -121665 * pow(121666, -1, p) % p
+    b = _coz58(sahip) + _coz58(program) + _coz58(mint)
+    son = _coz58("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL") + b"ProgramDerivedAddress"
+    for n in range(255, -1, -1):
+        h = hashlib.sha256(b + bytes([n]) + son).digest()
+        y = int.from_bytes(h, "little") % 2 ** 255
+        x2 = (y * y - 1) * pow(d * y * y + 1, -1, p) % p
+        if x2 and pow(x2, (p - 1) // 2, p) != 1:      # eğri üstünde olmayan ilk adres
+            k, a = int.from_bytes(h, "big"), ""
+            while k:
+                k, r = divmod(k, 58)
+                a = _B58[r] + a
+            return "1" * (32 - len(h.lstrip(b"\0"))) + a
+    raise CuzdanHatasi("Token hesabı hesaplanamadı.")
+
+
+def _hesaplar(sahip, suzgec, secenek):
+    """Ana sunucu token hesabı aramasını ücretsiz vermiyor: önce standart hesap okunur, yoksa yedek sunuculara sorulur."""
+    a = [_ata(sahip, suzgec["mint"], p) for p in ("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb")]
+    v = _sor(_RPC, "getMultipleAccounts", a, secenek)["value"]
+    v = [{"pubkey": k, "account": h} for k, h in zip(a, v) if h and h["data"]["parsed"]["info"].get("owner") == sahip]
+    if v:
+        return {"value": v}
+    for u in ("https://solana-rpc.web.helium.io", "https://solana.api.pocket.network"):
+        try:
+            return _sor(u, "getTokenAccountsByOwner", sahip, suzgec, secenek)
+        except (requests.RequestException, ValueError, KeyError, CuzdanHatasi):
+            pass
+    raise CuzdanHatasi("Token bakiyesi okunamadı, Solana sunucuları yanıt vermiyor.")
+
+
+def _rpc(yontem, *p):
+    if yontem == "getTokenAccountsByOwner":
+        return _hesaplar(*p)
+    return _sor(_RPC, yontem, *p)
+
+
+def _sor(adres, yontem, *p):
+    r = requests.post(adres, json={"jsonrpc": "2.0", "id": 1, "method": yontem, "params": list(p)}, timeout=15)
+    j = r.json()
+    if j.get("error"):
+        raise CuzdanHatasi(_turkce(j["error"].get("message", "")))
+    return j["result"]
+
+
+def _n(a):
+    """Tron adresini (T...) ağın kullandığı 0x biçimine çevirir, diğerlerini değiştirmez."""
+    if not (_TRON and re.fullmatch(r"T[1-9A-HJ-NP-Za-km-z]{33}", a or "")):
+        return a
+    n = 0
+    for c in a:
+        n = n * 58 + _B58.index(c)
+    b = n.to_bytes(25, "big")
+    if hashlib.sha256(hashlib.sha256(b[:21]).digest()).digest()[:4] != b[21:]:
+        raise CuzdanHatasi("Tron adresinde yazım hatası var: " + a)
+    return "0x" + b[1:21].hex()
+
+
+def _goster(a):
+    if not _TRON:
+        return a
+    b = b"\x41" + bytes.fromhex(a[2:])
+    b += hashlib.sha256(hashlib.sha256(b).digest()).digest()[:4]
+    n, s = int.from_bytes(b, "big"), ""
+    while n:
+        n, r = divmod(n, 58)
+        s = _B58[r] + s
+    return s
+
+
+def _adr(a):
+    a = _n(a)
+    if not re.fullmatch(r"0x[0-9a-fA-F]{40}", a or ""):
+        raise CuzdanHatasi("Adres geçersiz: " + str(a))
+    return a[2:].lower().rjust(64, "0")
+
+
+def _oku(kime, veri):
+    c = _rpc("eth_call", {"to": _n(kime), "data": "0x" + veri}, "latest")
+    if len(c) < 66:
+        raise CuzdanHatasi(f"{kime} adresinde {AG} ağında token yok. Ağı ya da adresi kontrol et.")
+    return c[2:]
+
+
+def _s(n):
+    return f"{int(n):064x}"
+
+
+def _evm():
+    if _SOL or not _YON:
+        raise CuzdanHatasi(f"{AG} ağında takas desteklenmiyor.")
+
+
+def ondalik(token):
+    if token is None:
+        return _OND
+    if token not in _on and _SOL:
+        h = _rpc("getAccountInfo", token, {"encoding": "jsonParsed"})["value"]
+        try:
+            _on[token] = h["data"]["parsed"]["info"]["decimals"]
+        except (TypeError, KeyError):
+            raise CuzdanHatasi(f"{token} adresinde {AG} ağında token yok. Ağı ya da adresi kontrol et.")
+    if token not in _on:
+        _on[token] = int(_oku(token, "313ce567")[:64], 16)
+    return _on[token]
+
+
+def _ham(miktar, token):
+    return int(Decimal(str(miktar)) * 10 ** ondalik(token))
+
+
+def _ham_bakiye(token):
+    if token is None:
+        return int(_rpc("eth_getBalance", _n(ADRES), "latest"), 16)
+    return int(_oku(token, "70a08231" + _adr(ADRES))[:64], 16)
+
+
+def bakiye(token=None):
+    """Cüzdandaki miktar. token=None ağın kendi parasıdır (BNB, ETH, SOL)."""
+    if not ADRES:
+        raise CuzdanHatasi("Cüzdan bağlı değil. Botun altındaki Cüzdan bağla'ya bas.")
+    if _SOL:
+        if token is None:
+            return _rpc("getBalance", ADRES)["value"] / 1e9
+        h = _rpc("getTokenAccountsByOwner", ADRES, {"mint": token}, {"encoding": "jsonParsed"})["value"]
+        return sum(float(x["account"]["data"]["parsed"]["info"]["tokenAmount"]["uiAmountString"]) for x in h)
+    return _ham_bakiye(token) / 10 ** ondalik(token)
+
+
+def _yol(satilan, alinan):
+    _evm()
+    if (satilan is None) == (alinan is None):
+        raise CuzdanHatasi(f"Takasın bir tarafı {PARA} (None), diğer tarafı token adresi olmalı.")
+    if "w" not in _on:
+        _on["w"] = "0x" + _oku(_YON, "ad5c4648")[24:64]
+    return _adr(satilan or _on["w"]) + _adr(alinan or _on["w"])
+
+
+def _sol_teklif(satilan, alinan, ham):
+    if AG != "Solana":
+        raise CuzdanHatasi("Takas yalnızca Solana ana ağında var, test ağında yok.")
+    g, c = satilan or _WSOL, alinan or _WSOL
+    # Önce bütün borsalara bakan Jupiter, olmazsa Raydium.
+    try:
+        j = requests.get("https://api.jup.ag/swap/v2/order", timeout=15, params={"inputMint": g, "outputMint": c, "amount": ham}).json()
+        if int(j.get("outAmount") or 0) > 0:
+            return int(j["outAmount"])
+    except (requests.RequestException, ValueError):
+        pass
+    j = requests.get("https://transaction-v1.raydium.io/compute/swap-base-in", timeout=15, params={
+        "inputMint": g, "outputMint": c, "amount": ham, "slippageBps": 100, "txVersion": "V0"}).json()
+    if not j.get("success"):
+        raise CuzdanHatasi("Bu token için havuz ya da yeterli likidite bulunamadı.", "havuz")
+    return int(j["data"]["outputAmount"])
+
+
+def _teklif(satilan, alinan, ham):
+    c = _oku(_YON, "d06ca61f" + _s(ham) + _s(64) + _s(2) + _yol(satilan, alinan))
+    return int(c[-64:], 16)
+
+
+def teklif(satilan, alinan, miktar):
+    """Havuzda şu an bu miktarın karşılığında ne kadar alınır (V2 havuzu, Solana'da Jupiter; ücret dahil)."""
+    return (_sol_teklif if _SOL else _teklif)(satilan, alinan, _ham(miktar, satilan)) / 10 ** ondalik(alinan)
+
+
+def _gonder(kime, veri, deger=0):
+    if not can_run_sync():
+        raise CuzdanHatasi("Bu tarayıcı cüzdan onayını bekleyemiyor. Güncel Chrome kullan.")
+    c = json.loads(run_sync(_kopru.iste(json.dumps({"to": _n(kime), "data": "0x" + veri, "value": hex(deger)}))))
+    if "hash" not in c:
+        raise CuzdanHatasi(c["hata"], c.get("kod", "hata"))
+    for _ in range(60):
+        time.sleep(3)
+        try:
+            m = _rpc("eth_getTransactionReceipt", "0x" + c["hash"].removeprefix("0x"))
+        except (requests.RequestException, ValueError, CuzdanHatasi):
+            continue
+        if m:
+            if int(m["status"], 16) != 1:
+                raise CuzdanHatasi("İşlem ağda başarısız oldu: " + c["hash"])
+            return c["hash"]
+    raise CuzdanHatasi("İşlem gönderildi ama sonucu henüz belli değil: " + c["hash"], "belirsiz")
+
+
+def gonder(kime, miktar=0, veri=""):
+    """Takas dışı işlem: para gönderme ya da kontrat çağrısı. Sayfa ve cüzdan ayrı ayrı onay sorar."""
+    if _SOL or not ADRES:
+        raise CuzdanHatasi("Bu işlem için EVM ya da Tron ağında bağlı cüzdan gerekli.")
+    _adr(kime)
+    return _gonder(kime, veri.removeprefix("0x"), _ham(miktar, None))
+
+
+def takas(satilan, alinan, miktar, kayma=2, en_az=0):
+    """Cüzdandan onay isteyerek takas eder. kayma: kabul edilen en fazla yüzde kayıp.
+    en_az: gelmesi gereken en az miktar, altında satış yapılmaz (Solana).
+    Döner: {'islem': işlem no, 'alinan': gelen miktar}"""
+    if not ADRES:
+        raise CuzdanHatasi("Cüzdan bağlı değil. Botun altındaki Cüzdan bağla'ya bas.")
+    if not 0 <= kayma < 50:
+        raise CuzdanHatasi("Kayma 0 ile 50 arasında olmalı.")
+    if _SOL:
+        try:
+            if satilan:
+                h = _rpc("getTokenAccountsByOwner", ADRES, {"mint": satilan}, {"encoding": "jsonParsed"})["value"]
+                var = sum(int(x["account"]["data"]["parsed"]["info"]["tokenAmount"]["amount"]) for x in h)
+            else:
+                var = _rpc("getBalance", ADRES)["value"]
+            ham = _ham(miktar, satilan)
+            # Ondalık yuvarlaması bakiyeyi kıl payı aşabilir.
+            if var < ham <= var * 1.000001:
+                ham = var
+            if ham <= 0 or var < ham:
+                raise CuzdanHatasi("Cüzdanda bu işlem için yeterli bakiye yok.")
+            beklenen = _sol_teklif(satilan, alinan, ham)
+            taban = int(en_az * 10 ** ondalik(alinan))
+            if beklenen < taban:
+                raise CuzdanHatasi("Fiyat bu arada düştü, satış en fazla kayıp sınırına takıldı.")
+            bps = min(int(kayma * 100), (beklenen - taban) * 10000 // beklenen)
+            en_az_ham = max(taban, beklenen * (10000 - bps) // 10000)
+            once = bakiye(alinan) if alinan else 0
+        except (requests.RequestException, KeyError, ValueError, TypeError):
+            raise CuzdanHatasi("Satış hazırlanırken veri alınamadı, işlem gönderilmedi.")
+        if not can_run_sync():
+            raise CuzdanHatasi("Bu tarayıcı cüzdan onayını bekleyemiyor. Güncel Chrome kullan.")
+        c = json.loads(run_sync(_kopru.iste(json.dumps({"sol": {"giris": satilan or _WSOL, "cikis": alinan or _WSOL, "ham": str(ham), "bps": bps, "enaz": str(en_az_ham)}}))))
+        if "hash" not in c:
+            raise CuzdanHatasi(c["hata"], c.get("kod", "hata"))
+        try:
+            gelen = max(0, bakiye(alinan) - once) if alinan else 0
+        except (requests.RequestException, KeyError, ValueError, TypeError, CuzdanHatasi):
+            gelen = 0
+        return {"islem": c["hash"], "alinan": gelen or beklenen / 10 ** ondalik(alinan)}
+    yol, ham = _yol(satilan, alinan), _ham(miktar, satilan)
+    if ham <= 0 or _ham_bakiye(satilan) < ham:
+        raise CuzdanHatasi("Cüzdanda bu işlem için yeterli bakiye yok.")
+    if satilan and int(_oku(satilan, "dd62ed3e" + _adr(ADRES) + _adr(_YON))[:64], 16) < ham:
+        _gonder(satilan, "095ea7b3" + _adr(_YON) + _s(ham))
+    beklenen = _teklif(satilan, alinan, ham)
+    en_az = int(beklenen * (100 - kayma) / 100)
+    son = _s(time.time() + 1200)
+    if satilan is None:
+        once = _ham_bakiye(alinan)
+        h = _gonder(_YON, "b6f9de95" + _s(en_az) + _s(128) + _adr(ADRES) + son + _s(2) + yol, ham)
+        gelen = max(0, _ham_bakiye(alinan) - once) or beklenen
+    else:
+        h = _gonder(_YON, "791ac947" + _s(ham) + _s(en_az) + _s(160) + _adr(ADRES) + son + _s(2) + yol)
+        gelen = beklenen
+    return {"islem": h, "alinan": gelen / 10 ** ondalik(alinan)}
+
+
+def _izin(token, ham):
+    if int(_oku(token, "dd62ed3e" + _adr(ADRES) + _adr(_YON))[:64], 16) < ham:
+        _gonder(token, "095ea7b3" + _adr(_YON) + _s(ham))
+
+
+def havuz(token, karsi=None):
+    """V2 havuzunun durumu ve cüzdanın payı. karsi=None ağın parasıdır, değilse karşı token adresi."""
+    if _SOL:
+        raise CuzdanHatasi("Solana havuzundan buradan çekilemiyor. raydium.io'da Portfolio bölümünü aç, havuzunu seçip Remove'a bas.")
+    yol = _yol(token, None)
+    a, b = yol[:64], _adr(karsi) if karsi else yol[64:]
+    fab = "0x" + _oku(_YON, "c45a0155")[24:64]
+    cift = "0x" + _oku(fab, "e6a43905" + a + b)[24:64]
+    if int(cift, 16) == 0:
+        raise CuzdanHatasi(f"{AG} ağında bu ikili için V2 havuzu yok. Ağı, adresi ve karşı tokenı kontrol et. Havuzun V3 ise bu bot çekemez.")
+    r = _oku(cift, "0902f1ac")
+    r0, r1 = int(r[:64], 16), int(r[64:128], 16)
+    if _oku(cift, "0dfe1681")[24:64] != a[24:]:
+        r0, r1 = r1, r0
+    toplam = int(_oku(cift, "18160ddd")[:64], 16)
+    lp = int(_oku(cift, "70a08231" + _adr(ADRES))[:64], 16) if ADRES else 0
+    ta, tb = 10 ** ondalik(token), 10 ** ondalik(karsi)
+    pay = lp / toplam if toplam else 0
+    return {"adres": _goster(cift), "token": r0 / ta, "karsi": r1 / tb, "pay": pay * 100,
+            "payin_token": r0 / ta * pay, "payin_karsi": r1 / tb * pay, "_h": (r0, r1, toplam, lp)}
+
+
+def likidite_cek(token, yuzde=100, kayma=2, karsi=None):
+    """Cüzdandaki payın yüzdesini V2 havuzundan çeker, gelenler yalnızca bağlı cüzdana gider."""
+    if not ADRES:
+        raise CuzdanHatasi("Cüzdan bağlı değil. Botun altındaki Cüzdan bağla'ya bas.")
+    if not 0 < yuzde <= 100 or not 0 <= kayma < 50:
+        raise CuzdanHatasi("Yüzde 0 ile 100, kayma 0 ile 50 arasında olmalı.")
+    h = havuz(token, karsi)
+    lp = h["_h"][3] * int(yuzde * 100) // 10000
+    if lp <= 0:
+        raise CuzdanHatasi("Bu cüzdanda havuz payı (LP) yok. Likidite kilitli, yakılmış, başka cüzdanda ya da V3 havuzunda olabilir.")
+    _izin(h["adres"], lp)
+    r0, r1, toplam, _ = havuz(token, karsi)["_h"]
+    en0, en1 = (int(x * lp // toplam * (100 - kayma) / 100) for x in (r0, r1))
+    son = _s(time.time() + 1200)
+    if karsi:
+        veri = "baa2abde" + _adr(token) + _adr(karsi) + _s(lp) + _s(en0) + _s(en1) + _adr(ADRES) + son
+    else:
+        veri = "af2979eb" + _adr(token) + _s(lp) + _s(en0) + _s(en1) + _adr(ADRES) + son
+    # Göndermeden önce ağda dener; başarısız olacaksa ücret ödetmez.
+    _rpc("eth_call", {"from": _n(ADRES), "to": _n(_YON), "data": "0x" + veri}, "latest")
+    return {"islem": _gonder(_YON, veri), "token": r0 * lp / toplam / 10 ** ondalik(token), "karsi": r1 * lp / toplam / 10 ** ondalik(karsi)}
+
+
+##########  ISCI KODU - iscikod  ##########
+
+const yolla = (tur, metin) => postMessage({ tur, metin: String(metin) });
+const bekleyen = new Map();
+let sira = 0;
+onmessage = async ({ data }) => {
+  if (data.cevap) { bekleyen.get(data.cevap.no)?.(data.cevap.metin); bekleyen.delete(data.cevap.no); return; }
+  try {
+    yolla('bilgi', 'Python hazırlanıyor...');
+    const { loadPyodide } = await import('https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.mjs');
+    const py = await loadPyodide({ env: { ...data.env, HOME: '/home/pyodide', PYTHONUNBUFFERED: '1' } });
+    py.setStdout({ batched: m => yolla('cikti', m) });
+    py.setStderr({ batched: m => yolla('hata', m) });
+    py.setStdin({ stdin: () => null });
+    for (const [ad, icerik] of Object.entries(data.dosyalar)) py.FS.writeFile(ad, icerik);
+    py.FS.writeFile('bot.py', data.kod);
+    py.FS.writeFile('cuzdan.py', data.cuzdankod);
+    py.registerJsModule('_kopru', {
+      bilgi: JSON.stringify(data.cuzdan),
+      sakla: m => postMessage({ tur: 'sakla', metin: String(m) }),
+      iste: tx => new Promise(tamam => { bekleyen.set(++sira, tamam); postMessage({ tur: 'islem', no: sira, metin: tx }); })
+    });
+    py.globals.set('_adres', data.cuzdan.adres);
+    py.globals.set('_argv', py.toPy(data.argv));
+    await py.loadPackagesFromImports(data.kod + (/\bcuzdan\b/.test(data.kod) || data.cuzdan.adres ? '\nimport requests' : ''), { messageCallback() {}, errorCallback: m => yolla('hata', m) });
+    // Pyodide'da hazır olmayan kütüphaneleri PyPI'dan dener.
+    py.globals.set('_kod', data.kod);
+    const eksik = py.runPython(`
+import importlib.util
+from pyodide.code import find_imports
+_ad = {'binance': 'python-binance', 'telegram': 'python-telegram-bot', 'bs4': 'beautifulsoup4', 'dotenv': 'python-dotenv'}
+[_ad.get(m, m) for m in dict.fromkeys(x.split('.')[0] for x in find_imports(_kod)) if m != 'cuzdan' and importlib.util.find_spec(m) is None]`).toJs();
+    if (eksik.length) {
+      yolla('bilgi', 'Kütüphane kuruluyor: ' + eksik.join(', '));
+      await py.loadPackage('micropip', { messageCallback() {} });
+      const mp = py.pyimport('micropip');
+      for (const e of eksik) {
+        try { await mp.install(e); }
+        catch { yolla('hata', `${e} tarayıcıda kurulamadı. "Hatayı düzelttir"e bas ya da botu bilgisayarında çalıştır.`); }
+      }
+    }
+    yolla('basladi', '');
+    // Beklerken işlemciyi yormasın diye time.sleep tarayıcıya devredilir.
+    const kodu = await py.runPythonAsync(`
+import sys, time, asyncio, runpy, traceback
+from pyodide.ffi import run_sync, can_run_sync
+_uyu = time.sleep
+def _bekle(s):
+    sys.stdout.flush()
+    run_sync(asyncio.sleep(s)) if can_run_sync() else _uyu(s)
+time.sleep = _bekle
+sys.argv = list(_argv)
+sys.path.insert(0, '')
+if _adres:
+    try:
+        import cuzdan
+        print(f"Cüzdan {cuzdan.ADRES[:6]}...{cuzdan.ADRES[-4:]}, {cuzdan.AG}, bakiye {cuzdan.bakiye():.6g} {cuzdan.PARA}")
+    except Exception as e:
+        print("Cüzdan bakiyesi okunamadı:", type(e).__name__)
+_sonuc = 0
+try:
+    runpy.run_path('bot.py', run_name='__main__')
+except SystemExit as e:
+    if e.code not in (None, 0):
+        _sonuc = 1
+        if not isinstance(e.code, int): print(e.code, file=sys.stderr)
+except BaseException:
+    _sonuc = 1
+    traceback.print_exc()
+sys.stdout.flush(); sys.stderr.flush()
+_sonuc`);
+    yolla('bitti', kodu);
+  } catch (e) {
+    yolla('hata', e.message || e);
+    yolla('bitti', 1);
+  }
+};
+
+
+##########  SAYFA KODU (JavaScript)  ##########
+
+const $ = i => document.getElementById(i);
+const AGLAR = {
+  sol: { ad: 'Solana', tur: 'sol', para: 'SOL', ond: 9, rpc: 'https://solana-rpc.publicnode.com', ex: 'https://solscan.io/tx/' }
+};
+// Adresin hangi tür ağa ait olduğunu biçiminden anlar.
+const adresTuru = a => /^0x[0-9a-f]{40}$/i.test(a) ? 'evm' : /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a) ? 'tron' : /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a) ? 'sol' : '';
+const solAl = () => window.phantom?.solana || (window.solana?.isPhantom ? window.solana : null);
+// Cüzdan seçimi Bot Ustası ile aynı yerde, bu botun adıyla saklanır.
+let cuzdanlar = {};
+try { cuzdanlar = JSON.parse(localStorage.getItem('usta_cuzdan') || '{}') || {}; } catch {}
+const cz = () => {
+  const c = cuzdanlar.satis || {};
+  return c.ag === 'sol' ? { adres: c.adres || '', saglayici: c.saglayici || '' } : { adres: '', saglayici: '' };
+};
+const czYaz = yeni => {
+  cuzdanlar.satis = { ...cz(), ...yeni, ag: 'sol' };
+  try { localStorage.setItem('usta_cuzdan', JSON.stringify(cuzdanlar)); } catch {}
+};
+async function cuzdanBagla() {
+  const p = solAl(), yaz = m => { $('satdurum').textContent = m; };
+  if (!p) return yaz('Phantom bulunamadı. Bilgisayarda eklentisini kur ve sayfayı yenile, telefonda bu sayfayı Phantom uygulamasının içindeki tarayıcıdan aç.');
+  try {
+    const c = await p.connect();
+    czYaz({ adres: (c?.publicKey || p.publicKey).toString(), saglayici: 'phantom' });
+    yaz('Cüzdan bağlandı.');
+  } catch (e) { yaz(e.code === 4001 ? 'Bağlantıyı onaylamadın.' : 'Cüzdan bağlanamadı: ' + (e.message || e)); }
+}
+// ---- Token satış botunun penceresi ----
+let satisListe = [];
+try { satisListe = JSON.parse(localStorage.getItem('usta_satis') || '[]'); } catch {}
+if (!Array.isArray(satisListe)) satisListe = [];
+// Bot cüzdanı: adres açık, anahtar şifreli durur. Açılınca anahtar yalnızca bu sekmenin belleğindedir.
+let bc = { adres: '' }, botAnahtar = null;
+try { bc = JSON.parse(localStorage.getItem('satis_botcuzdan') || 'null') || bc; } catch {}
+const satisSakla = () => { try { localStorage.setItem('usta_satis', JSON.stringify(satisListe)); } catch {} };
+const solRpc = (method, ...params) => method === 'getTokenAccountsByOwner' ? tokenHesapSor(...params) : solSor(AGLAR.sol.rpc, method, ...params);
+// Ana sunucu token hesabı aramasını ücretsiz vermiyor: tek token için standart hesap okunur, gerisi yedek sunuculara sorulur.
+const tokenHesapSor = async (adres, suzgec, secenek) => {
+  if (suzgec.mint) {
+    const { PublicKey } = await web3(), a = TOKENP.map(p => ataBul(PublicKey, adres, suzgec.mint, p).toString());
+    const v = (await solSor(AGLAR.sol.rpc, 'getMultipleAccounts', a, secenek)).value.map((account, n) => ({ pubkey: a[n], account })).filter(x => x.account?.data?.parsed?.info?.owner === adres);
+    if (v.length) return { value: v };
+  }
+  for (const u of ['https://solana-rpc.web.helium.io', 'https://solana.api.pocket.network', 'https://solana-rpc.web.helium.io'])
+    try { return await solSor(u, 'getTokenAccountsByOwner', adres, suzgec, secenek); } catch {}
+  throw new Error('Token bakiyesi okunamadı, Solana sunucuları yanıt vermiyor');
+};
+const solSor = async (adres, method, ...params) => {
+  const j = await (await fetch(adres, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json();
+  if (j.error || j.result === undefined) throw new Error('ağ yanıt vermedi');
+  return j.result;
+};
+async function tokenBak(adres) {
+  const p = (await solRpc('getAccountInfo', adres, { encoding: 'jsonParsed' })).value;
+  if (p?.data?.parsed?.type !== 'mint') return { hata: p ? 'bu bir token adresi değil, cüzdan ya da havuz adresi olabilir' : 'Solana\'da böyle bir token yok' };
+  const m = p.data.parsed.info;
+  let ad = `${adres.slice(0, 4)}…${adres.slice(-4)}`, bilgi = 'Havuzu henüz görünmüyor. Şimdi ya da İlk alım gelince seçiliyse bot açılmasını bekler';
+  try {
+    const c = ((await (await fetch('https://api.dexscreener.com/latest/dex/tokens/' + adres)).json()).pairs || []).filter(x => x.chainId === 'solana' && x.baseToken.address === adres).sort((x, y) => (y.liquidity?.usd || 0) - (x.liquidity?.usd || 0))[0];
+    if (c) {
+      ad = c.baseToken.symbol;
+      bilgi = `Fiyat ${Number(c.priceUsd).toPrecision(4)} dolar, likidite ${Math.round(c.liquidity?.usd || 0).toLocaleString('tr-TR')} dolar`;
+    }
+  } catch {}
+  return { ad, bilgi, uyari: m.freezeAuthority ? 'Dikkat: kurucusu bu tokenı cüzdanında dondurabilir, satamayabilirsin.' : '' };
+}
+async function satisBakiye() {
+  const { adres } = satisCuzdan();
+  if (!adres) return;
+  for (const x of satisListe) {
+    try {
+      const v = (await solRpc('getTokenAccountsByOwner', adres, { mint: x.adres }, { encoding: 'jsonParsed' })).value;
+      x.bakiye = v.reduce((a, y) => a + Number(y.account.data.parsed.info.tokenAmount.uiAmountString), 0);
+    } catch {}
+  }
+  if (adres !== satisCuzdan().adres) return;
+  satisSakla();
+  satisCiz();
+}
+async function satisEkle(metin) {
+  const liste = [...new Set(metin.split(/[\s,;]+/).filter(Boolean))], sonuc = [], kalan = [];
+  if (!liste.length) { $('satdurum').textContent = 'Önce token adresini yapıştır.'; return; }
+  if (liste.some(x => /^[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(x)) || (liste.length >= 12 && liste.every(x => /^[a-z]+$/.test(x)))) {
+    $('satadres').value = '';
+    $('satdurum').textContent = 'Bu token adresi değil, özel anahtara benziyor. Kutudan silindi, kaydedilmedi. Özel anahtarını hiçbir yere yapıştırma.';
+    return;
+  }
+  $('satdurum').textContent = 'Kontrol ediliyor...';
+  for (const adres of liste) {
+    const tur = adresTuru(adres), kisa = adres.length > 14 ? `${adres.slice(0, 6)}…${adres.slice(-4)}` : adres;
+    let b = {};
+    if (tur !== 'sol') b.hata = tur ? `bu ${tur === 'tron' ? 'Tron' : 'BNB, Ethereum ya da Base'} adresi, Solana adresi gerekli` : 'adres hatalı ya da eksik kopyalanmış';
+    else if (['So11111111111111111111111111111111111111112', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'].includes(adres)) b.hata = 'SOL, USDC ve USDT satışın karşılığıdır, listeye eklenmez';
+    else if (satisListe.some(x => x.adres === adres)) b.hata = 'zaten listede';
+    else try { b = await tokenBak(adres); } catch { b = { ad: kisa, bilgi: '', uyari: 'Bağlantı kurulamadı, adres doğrulanmadı.' }; }
+    if (b.hata) { sonuc.push(`${kisa}: ${b.hata}.`); kalan.push(adres); continue; }
+    satisListe.push({ adres, ...b, adet: '', sart: 'fiyat', deger: '30', yuzde: 100, ek: [], cikti: 'USDC', zarar: '', iz: '', alis: '', tavan: '' });
+    sonuc.push(`${b.ad} eklendi.`);
+    satisSakla();
+    satisCiz();
+  }
+  $('satadres').value = kalan.join('\n');
+  $('satdurum').textContent = sonuc.join('\n');
+  satisBakiye();
+}
+const satMod = () => ({ evet: 'onay', oto: 'oto' })[$('satpen').querySelector('[name=satmod]:checked').value] || 'test';
+const satisCuzdan = () => satMod() === 'oto' ? { adres: bc.adres, saglayici: 'bot' } : cz();
+// Kaldığı yer: ayarlar aynıysa satış, sayfa yenilense de kaldığı yerden sürer.
+let satisDurum = {};
+try { satisDurum = JSON.parse(localStorage.getItem('satis_durum') || '{}') || {}; } catch {}
+const durumSakla = () => { try { localStorage.setItem('satis_durum', JSON.stringify(satisDurum)); } catch {} };
+const satisIs = x => ({ adres: x.adres, ad: x.ad, adet: Number(x.adet) || 0, sart: x.sart, deger: Number(x.deger) || 0, yuzde: x.yuzde, ek: x.sart === 'fiyat' ? (x.ek || []).map(k => ({ deger: Number(k.deger) || 0, yuzde: Number(k.yuzde) || 0 })) : [], cikti: x.cikti, zarar: Number(x.zarar) || 0, iz: Number(x.iz) || 0, alis: Number(x.alis) || 0, tavan: Number(x.tavan) || 0 });
+const durumAnahtar = x => `${satMod()}:${satisCuzdan().adres}:${x.adres}`;
+const durumImza = x => { const { ad, tavan, cikti, ...k } = satisIs(x); return JSON.stringify(k); };
+const eskiDurum = x => { const d = satMod() !== 'test' && satisDurum[durumAnahtar(x)]; return d && d.imza === durumImza(x) ? d.durum : null; };
+const satisCiz = () => {
+  const el = (ad, ozellik = {}, ...cocuk) => { const e = Object.assign(document.createElement(ad), ozellik); e.append(...cocuk); return e; };
+  const acik = document.activeElement?.id;
+  $('satlar').replaceChildren(...satisListe.map((x, n) => {
+    const alan = (ad, alt, g) => { g.id = `sat${n}${alt}`; return el('div', { className: 'alan' }, el('label', { htmlFor: g.id, textContent: ad }), g); };
+    const kutu = (alt, ek = {}, h = x) => {
+      const g = el('input', { inputMode: 'decimal', autocomplete: 'off', value: h[alt] ?? '', ...ek });
+      g.addEventListener('input', () => { h[alt] = g.value.trim().replace(',', '.'); g.classList.remove('eksik'); satisSakla(); });
+      return g;
+    };
+    const sec = (alt, liste) => {
+      const g = el('select');
+      for (const [d2, m] of liste) g.add(new Option(m, d2));
+      g.value = x[alt];
+      g.addEventListener('change', () => { x[alt] = g.value; if (alt === 'sart') x.deger = { fiyat: '30', alim: '', simdi: '' }[g.value]; satisSakla(); satisCiz(); });
+      return g;
+    };
+    const yuzde = el('div', { className: 'yuzde', role: 'group' }, ...[25, 50, 100].map(y => {
+      const b = el('button', { type: 'button', textContent: '%' + y, id: `sat${n}y${y}` });
+      b.setAttribute('aria-pressed', x.yuzde === y);
+      b.addEventListener('click', () => { x.yuzde = y; satisSakla(); satisCiz(); });
+      return b;
+    }));
+    yuzde.setAttribute('aria-label', 'Ne kadarını satsın');
+    x.ek ||= [];
+    const kademe = x.sart !== 'fiyat' ? [] : x.ek.map((k, i) => {
+      const s = el('button', { type: 'button', textContent: 'Kaldır' });
+      s.setAttribute('aria-label', `${i + 2}. kademeyi kaldır`);
+      s.addEventListener('click', () => { x.ek.splice(i, 1); satisSakla(); satisCiz(); });
+      return el('div', { className: 'kademe' }, alan(`${i + 2}. kademe: yüzde kaç artınca`, `kd${i}`, kutu('deger', {}, k)), alan('Yüzde kaçını satsın', `ky${i}`, kutu('yuzde', {}, k)), s);
+    });
+    const kekle = el('button', { type: 'button', className: 'ekle', textContent: 'Kademe ekle' });
+    kekle.addEventListener('click', () => {
+      if (x.yuzde === 100) x.yuzde = 25;
+      const son = x.ek.at(-1) || x, top = x.yuzde + x.ek.reduce((a, k) => a + (Number(k.yuzde) || 0), 0);
+      x.ek.push({ deger: String((Number(son.deger) || 30) * 2), yuzde: String(Math.max(0, Math.min(25, 100 - top)) || '') });
+      satisSakla(); satisCiz();
+    });
+    const eski = eskiDurum(x), bastan = el('button', { type: 'button', className: 'ekle', textContent: 'Baştan başlat' });
+    bastan.addEventListener('click', () => { delete satisDurum[durumAnahtar(x)]; durumSakla(); satisCiz(); });
+    const sil = el('button', { type: 'button', textContent: 'Sil' });
+    sil.setAttribute('aria-label', `${x.ad} tokenını listeden sil`);
+    sil.addEventListener('click', () => { satisListe = satisListe.filter(y => y !== x); satisSakla(); satisCiz(); });
+    return el('div', { className: 'satir' }, el('b', { textContent: x.ad }), sil,
+      el('small', { className: 'adres', textContent: x.adres }), el('small', { textContent: x.bilgi || '' }),
+      ...(x.uyari ? [el('small', { className: 'dikkat', textContent: x.uyari })] : []),
+      ...(eski ? [el('small', { className: 'dikkat', textContent: `Yarım kalan satış var: kalan ${eski.kalan.toLocaleString('tr-TR')}, başlangıç fiyatı ${Number(eski.ref).toPrecision(4)} dolar. Başlatınca kaldığı yerden sürer.` }), bastan] : []),
+      el('div', { className: 'alanlar' },
+        alan('Kaç token', 'adet', kutu('adet', { placeholder: x.bakiye !== undefined ? `Hepsi: ${x.bakiye.toLocaleString('tr-TR')}` : 'örnek 10000' })),
+        alan('Ne zaman satsın', 'sart', sec('sart', [['fiyat', 'Fiyat artınca'], ['alim', 'İlk alım gelince'], ['simdi', 'Şimdi']])),
+        ...(x.sart === 'simdi' ? [] : [alan(x.sart === 'fiyat' ? 'Yüzde kaç artınca' : 'En az kaç dolarlık alım', 'deger', kutu('deger', x.sart === 'alim' ? { placeholder: 'boş = her alım' } : {}))]),
+        el('div', { className: 'alan' }, el('span', { className: 'ad', textContent: 'Ne kadarını satsın' }), yuzde),
+        ...kademe, ...(x.sart === 'fiyat' && x.ek.length < 4 ? [kekle] : []),
+        alan('Neye çevirsin', 'cikti', sec('cikti', [['USDC', 'USDC'], ['USDT', 'USDT'], ['SOL', 'SOL']])),
+        alan('Yüzde kaç düşerse kalanı satsın', 'zarar', kutu('zarar', { placeholder: 'boş = satmaz' })),
+        alan('Tepeden yüzde kaç düşerse kalanı satsın', 'iz', kutu('iz', { placeholder: 'boş = satmaz' })),
+        alan('Tek seferde en çok kaç token', 'tavan', kutu('tavan', { placeholder: satMod() === 'oto' ? 'yazman gerekir' : 'boş = sınır yok' })),
+        alan('Alış fiyatın (dolar)', 'alis', kutu('alis', { placeholder: 'boş = şu anki fiyat' }))));
+  }));
+  const c = cz(), mod = satMod(), dug = el('button', { type: 'button', textContent: 'Cüzdan bağla' });
+  dug.addEventListener('click', async () => { $('satdurum').textContent = 'Cüzdanında bağlantıyı onayla...'; await cuzdanBagla(); satisCiz(); satisBakiye(); });
+  const ayir = el('button', { type: 'button', textContent: 'Cüzdanı ayır' });
+  ayir.addEventListener('click', () => { czYaz({ adres: '', saglayici: '' }); for (const x of satisListe) delete x.bakiye; satisSakla(); $('satdurum').textContent = 'Cüzdan ayrıldı.'; satisCiz(); });
+  $('satbos').hidden = !!satisListe.length;
+  $('satcuzdan').replaceChildren(...(c.adres ? [`Cüzdan: ${c.adres.slice(0, 6)}…${c.adres.slice(-4)}`, ayir] : [mod === 'onay' ? 'Onaylı satış için cüzdanını bağla.' : 'Test için cüzdan gerekmez.', dug]));
+  $('satcuzdan').hidden = mod === 'oto';
+  $('satbasla').textContent = { test: 'Testi başlat', onay: 'Onaylı satışı başlat', oto: 'Onaysız satışı başlat' }[mod];
+  $('botcuz').hidden = mod !== 'oto';
+  if (acik) $(acik)?.focus();
+};
+const satisBasla = async () => {
+  if (bot?.f) return;
+  const mod = satMod(), c = satisCuzdan(), sayi = v => /^\d+(\.\d+)?$/.test(v);
+  let sorun = '';
+  const ver = (n, alt, m) => { if (sorun) return; sorun = m; const g = $(`sat${n}${alt}`); g?.classList.add('eksik'); g?.focus(); };
+  if (!satisListe.length) sorun = 'Liste boş. Yukarıya bir token adresi yapıştırıp ekle.';
+  satisListe.forEach((x, n) => {
+    if (x.adet ? !sayi(x.adet) || !Number(x.adet) : !c.adres) ver(n, 'adet', `${x.ad}: kaç token satılacağını sayı olarak yaz, örnek 10000.`);
+    if (x.sart === 'fiyat' ? !sayi(x.deger) || !Number(x.deger) : x.sart === 'alim' && x.deger && !sayi(x.deger)) ver(n, 'deger', `${x.ad}: ${x.sart === 'fiyat' ? 'yüzde kaç artınca satılacağını' : 'en az kaç dolarlık alım beklendiğini'} yaz.`);
+    if (x.zarar && !sayi(x.zarar)) ver(n, 'zarar', `${x.ad}: zarar yüzdesini sayı olarak yaz ya da boş bırak.`);
+    if (x.sart === 'fiyat') {
+      (x.ek || []).forEach((k, i) => {
+        if (!sayi(k.deger) || !Number(k.deger)) ver(n, `kd${i}`, `${x.ad}: ${i + 2}. kademede yüzde kaç artınca satılacağını yaz.`);
+        if (!sayi(k.yuzde) || !Number(k.yuzde)) ver(n, `ky${i}`, `${x.ad}: ${i + 2}. kademede yüzde kaçının satılacağını yaz.`);
+      });
+      if (x.yuzde + (x.ek || []).reduce((a, k) => a + Number(k.yuzde), 0) > 100) ver(n, 'ky0', `${x.ad}: kademelerin toplamı yüzde 100'ü geçiyor.`);
+    }
+    if (x.iz && (!sayi(x.iz) || Number(x.iz) >= 100)) ver(n, 'iz', `${x.ad}: tepeden düşüş yüzdesini 100'den küçük bir sayı yaz ya da boş bırak.`);
+    if (x.tavan ? !sayi(x.tavan) || !Number(x.tavan) : mod === 'oto') ver(n, 'tavan', `${x.ad}: tek seferde en çok kaç token satılacağını yaz.`);
+    if (x.alis && !sayi(x.alis)) ver(n, 'alis', `${x.ad}: alış fiyatını sayı olarak yaz ya da boş bırak.`);
+  });
+  if (!sorun && mod === 'onay' && !c.adres) sorun = 'Onaylı satış için önce cüzdanını bağla.';
+  if (!sorun && mod === 'oto') sorun = await botHazir();
+  if (mod !== satMod() || bot?.f) return;
+  $('satdurum').textContent = sorun;
+  if (sorun) return;
+  baslat({
+    kod: $('satiskod').textContent, dosyalar: {}, argv: ['bot.py'],
+    env: { MOD: mod, KAYMA: '49', LISTE: JSON.stringify(satisListe.map(x => ({ ...satisIs(x), durum: eskiDurum(x) }))) },
+    anahtarlar: Object.fromEntries(satisListe.map(x => [x.adres, { k: durumAnahtar(x), imza: durumImza(x) }])),
+    cuzdan: { ...AGLAR.sol, adres: c.adres, saglayici: c.saglayici }
+  });
+};
+// ---- Satış işlemi: sayfa hazırlatır, cüzdan onaylar ----
+let web3Yuk;
+const web3 = () => web3Yuk ||= new Promise((tamam, ret) => {
+  const e = document.createElement('script');
+  e.src = 'https://cdn.jsdelivr.net/npm/@solana/web3.js@1.98.4/lib/index.iife.min.js';
+  e.integrity = 'sha384-I45YF+S0YGWIolUyTksLk9TNtTqaDgZg8e6T1OoBoJvvFmphqYNIPZw3Kl0TkZNN';
+  e.crossOrigin = 'anonymous';
+  e.onload = () => tamam(window.solanaWeb3);
+  e.onerror = () => { web3Yuk = null; ret(new Error('Solana bileşeni yüklenemedi, internetini kontrol et')); };
+  document.head.append(e);
+});
+async function solTakas(o, f, c, is) {
+  const oto = c.saglayici === 'bot', p = oto ? botSaglayici(o, f, is) : solAl(), WSOL = 'So11111111111111111111111111111111111111112';
+  if (!p) throw new Error('Phantom bulunamadı, yeniden bağla');
+  if (c.ad !== 'Solana') throw new Error('Takas yalnızca Solana ana ağında var');
+  if (!is || !/^\d+$/.test(is.ham) || adresTuru(is.giris) !== 'sol' || adresTuru(is.cikis) !== 'sol' || !(is.bps >= 0 && is.bps < 5000) || !/^[1-9]\d*$/.test(is.enaz)) throw new Error('İşlem bozuk');
+  if (!p.isConnected) await p.connect();
+  if (p.publicKey.toString() !== c.adres) throw new Error(oto ? 'Bot cüzdanı değişmiş, botu yeniden başlat' : 'Phantom\'da başka hesap seçili, yeniden bağla');
+  const rpc = async (method, ...params) => (await (await fetch(c.rpc, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
+  let girisHesap;
+  if (is.giris !== WSOL) {
+    const h = (await solRpc('getTokenAccountsByOwner', c.adres, { mint: is.giris }, { encoding: 'jsonParsed' })).value
+      .sort((x, y) => Number(y.account.data.parsed.info.tokenAmount.amount) - Number(x.account.data.parsed.info.tokenAmount.amount))[0];
+    if (!h) throw new Error('Cüzdanda bu token yok');
+    girisHesap = h.pubkey;
+  }
+  const isim = x => x === WSOL ? 'SOL' : { EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'USDC', Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: 'USDT' }[x] || satisListe.find(y => y.adres === x)?.ad || x;
+  const acik = is.giris === WSOL ? `${is.ham / 1e9} SOL verip ${isim(is.cikis)} alma` : `${isim(is.giris)} satıp ${isim(is.cikis)} alma`;
+  // Önce Jupiter (bütün borsalara bakar), işlem hazırlayamazsa Raydium.
+  const J = 'https://api.jup.ag/swap/v2';
+  const s0 = await fetch(`${J}/order?inputMint=${is.giris}&outputMint=${is.cikis}&amount=${is.ham}&taker=${c.adres}&slippageBps=${is.bps}`).then(r => r.json()).catch(() => null);
+  if (s0?.transaction) {
+    if (s0.inputMint !== is.giris || s0.outputMint !== is.cikis || s0.inAmount !== is.ham) throw new Error('Hazırlanan işlem istenenle aynı değil, durduruldu');
+    const { VersionedTransaction } = await web3();
+    const tx = VersionedTransaction.deserialize(Uint8Array.from(atob(s0.transaction), q => q.charCodeAt(0)));
+    if (!tx.message.staticAccountKeys.some(k => k.toString() === c.adres)) throw new Error('Hazırlanan işlem bu cüzdana ait değil, durduruldu');
+    if (o.f !== f) throw new Error('Bot durduruldu');
+    if (BigInt(s0.outAmount || 0) < BigInt(is.enaz)) throw new Error('Fiyat bu arada düştü, satış yapılmadı');
+    satirYaz(o, `${oto ? 'Bot cüzdanıyla satılıyor' : 'Cüzdanından onay isteniyor (Solana)'}: ${acik}`, 'b');
+    const imzali = await p.signTransaction(tx);
+    // Onay beklerken bot durdurulduysa imzalanan işlem gönderilmez.
+    if (o.f !== f) throw new Error('Bot durduruldu');
+    const gov = JSON.stringify({ signedTransaction: btoa(Array.from(imzali.serialize(), q => String.fromCharCode(q)).join('')), requestId: s0.requestId });
+    let sonuc = null;
+    // Aynı imzalı işlem iki kez gerçekleşemez; bağlantı koparsa tekrar sormak güvenlidir.
+    for (let n = 0; n < 4 && !sonuc?.status; n++) {
+      if (n) await new Promise(q => setTimeout(q, 3000));
+      sonuc = await fetch(`${J}/execute`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: gov }).then(r => r.json()).catch(() => null);
+    }
+    if (sonuc?.status === 'Success') {
+      satirYaz(o, `İşlem tamamlandı: ${c.ex}${sonuc.signature}`, 'b');
+      return { hash: sonuc.signature };
+    }
+    if (sonuc?.status === 'Failed') throw new Error(/slippage/i.test(sonuc.error || '') ? 'Fiyat onay beklerken değişti, satış yapılmadı' : `İşlem gerçekleşmedi${sonuc.error ? ': ' + sonuc.error : ''}`);
+    throw Object.assign(new Error('İşlem gönderildi ama sonucu henüz belli değil'), { belirsiz: true });
+  }
+  if (/insufficient/i.test(s0?.errorMessage || s0?.error || '')) throw new Error('Cüzdanda yeterli bakiye yok. Ağ ücreti için biraz SOL da gerekir');
+  const R = 'https://transaction-v1.raydium.io';
+  const teklif = await (await fetch(`${R}/compute/swap-base-in?inputMint=${is.giris}&outputMint=${is.cikis}&amount=${is.ham}&slippageBps=${is.bps}&txVersion=V0`)).json();
+  if (!teklif.success) throw new Error('Raydium bu takas için yol bulamadı');
+  const y = await (await fetch(`${R}/transaction/swap-base-in`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+    computeUnitPriceMicroLamports: '50000', swapResponse: teklif, txVersion: 'V0', wallet: c.adres,
+    wrapSol: is.giris === WSOL, unwrapSol: is.cikis === WSOL, ...(girisHesap ? { inputAccount: girisHesap } : {}) }) })).json();
+  if (!y.success || !y.data?.length) throw new Error('Raydium işlemi hazırlayamadı' + (y.msg ? `: ${y.msg}` : ''));
+  if (BigInt(teklif.data?.outputAmount || 0) < BigInt(is.enaz)) throw new Error('Fiyat bu arada düştü, satış yapılmadı');
+  if (oto && y.data.length > 1) throw new Error('Bu satış tek işleme sığmıyor, onaysız yapılamaz');
+  const { VersionedTransaction } = await web3();
+  let hash;
+  for (const [n, x] of y.data.entries()) {
+    const tx = VersionedTransaction.deserialize(Uint8Array.from(atob(x.transaction), q => q.charCodeAt(0)));
+    if (tx.message.staticAccountKeys[0].toString() !== c.adres) throw new Error('Hazırlanan işlem bu cüzdana ait değil, durduruldu');
+    if (o.f !== f) throw new Error('Bot durduruldu');
+    satirYaz(o, `${oto ? 'Bot cüzdanıyla satılıyor' : 'Cüzdanından onay isteniyor'} (Solana${y.data.length > 1 ? `, ${n + 1} / ${y.data.length}` : ''}): ${acik}`, 'b');
+    hash = (await p.signAndSendTransaction(tx)).signature;
+    satirYaz(o, `İşlem gönderildi: ${c.ex}${hash}`, 'b');
+    let tamam = false;
+    for (let d2 = 0; d2 < 40 && !tamam; d2++) {
+      await new Promise(q => setTimeout(q, 2000));
+      const s1 = (await rpc('getSignatureStatuses', [hash]).catch(() => null))?.value?.[0];
+      if (s1?.err) throw new Error('İşlem ağda başarısız oldu: ' + hash);
+      tamam = ['confirmed', 'finalized'].includes(s1?.confirmationStatus);
+    }
+    if (!tamam) throw Object.assign(new Error('İşlem gönderildi ama sonucu henüz belli değil: ' + hash), { belirsiz: true });
+  }
+  return { hash };
+}
+// ---- Bot cüzdanı: onaysız satış bu cüzdandan yapılır ----
+const TOKENP = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
+const ATAP = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
+const b64 = a => { let s = ''; for (const x of a) s += String.fromCharCode(x); return btoa(s); };
+const u8 = s => Uint8Array.from(atob(s), q => q.charCodeAt(0));
+const b58 = a => {
+  const H = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  let n = 0n, s = '';
+  for (const x of a) n = n * 256n + BigInt(x);
+  for (; n; n /= 58n) s = H[Number(n % 58n)] + s;
+  for (const x of a) { if (x) break; s = '1' + s; }
+  return s;
+};
+const bcSifre = async (sifre, tuz) => crypto.subtle.deriveKey({ name: 'PBKDF2', salt: tuz, iterations: 1000000, hash: 'SHA-256' },
+  await crypto.subtle.importKey('raw', new TextEncoder().encode(sifre.normalize('NFC')), 'PBKDF2', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+async function bcOlustur(sifre) {
+  if (localStorage.getItem('satis_botcuzdan')) throw new Error('Bot cüzdanı zaten var, sayfayı yenile');
+  const { Keypair } = await web3(), kp = Keypair.generate();
+  const s = crypto.getRandomValues(new Uint8Array(16)), i = crypto.getRandomValues(new Uint8Array(12));
+  const c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: i }, await bcSifre(sifre, s), kp.secretKey));
+  const yeni = { adres: kp.publicKey.toString(), s: b64(s), i: b64(i), c: b64(c), yedek: false };
+  localStorage.setItem('satis_botcuzdan', JSON.stringify(yeni));
+  bc = yeni;
+  botAnahtar = kp;
+}
+// "Kilidi açık tut": şifre ve gizli anahtar yazılmaz; dışarı çıkarılamayan çözme anahtarı bu tarayıcının deposunda durur.
+const kasa = (mod, is) => new Promise((tamam, ret) => {
+  const r = indexedDB.open('satis_kilit', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('k');
+  r.onerror = () => ret(r.error);
+  r.onsuccess = () => {
+    const db = r.result, t = db.transaction('k', mod), q = is(t.objectStore('k'));
+    t.oncomplete = () => { db.close(); tamam(q.result); };
+    t.onerror = t.onabort = () => { db.close(); ret(t.error); };
+  };
+});
+let kilitAcik = false;
+async function bcAc(sifre, tut) {
+  const k = await bcSifre(sifre, u8(bc.s));
+  await bcCoz(k);
+  if (tut) try { await kasa('readwrite', d => d.put({ adres: bc.adres, k }, 'k')); kilitAcik = true; } catch { return 'Kilit açıldı ama bu tarayıcı saklamaya izin vermiyor, yenileyince yine sorar.'; }
+}
+async function kilitHatirla() {
+  try {
+    const x = bc.adres && await kasa('readonly', d => d.get('k'));
+    if (!x || x.adres !== bc.adres || botAnahtar) return;
+    await bcCoz(x.k);
+    kilitAcik = true;
+    botCiz();
+  } catch {}
+}
+async function bcCoz(anahtar) {
+  const { Keypair } = await web3();
+  let ham;
+  try { ham = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8(bc.i) }, anahtar, u8(bc.c))); } catch { throw new Error('Şifre yanlış'); }
+  const kp = Keypair.fromSecretKey(ham);
+  if (kp.publicKey.toString() !== bc.adres) throw new Error('Kayıtlı cüzdan bozuk, yedeğini kullan');
+  botAnahtar = kp;
+}
+// Cüzdandaki bütün token hesapları (iki token programı da).
+const tokenHesap = async adres => (await Promise.all(TOKENP.map(programId => solRpc('getTokenAccountsByOwner', adres, { programId }, { encoding: 'jsonParsed', commitment: 'confirmed' })))).flatMap((v, n) => v.value.map(x => {
+  const m = x.account.data.parsed.info;
+  return { hesap: x.pubkey, program: TOKENP[n], lamport: x.account.lamports, mint: m.mint, ham: BigInt(m.tokenAmount.amount), ond: m.tokenAmount.decimals };
+}));
+const ataBul = (P, sahip, mint, program) => P.findProgramAddressSync([new P(sahip).toBytes(), new P(program).toBytes(), new P(mint).toBytes()], new P(ATAP))[0];
+// Onaysız modda Phantom'un yaptığı denetimin yerine geçer: işlem ağda denenir, istenen satıştan başka bir şey yapıyorsa imzalanmaz.
+async function islemDenetle(tx, is) {
+  const { PublicKey } = await web3(), WSOL = 'So11111111111111111111111111111111111111112';
+  const sahip = bc.adres, once = await tokenHesap(sahip), lam = BigInt((await solRpc('getBalance', sahip, { commitment: 'confirmed' })).value);
+  const solMu = is.cikis === WSOL, ata = solMu ? null : ataBul(PublicKey, sahip, is.cikis, TOKENP[0]).toString();
+  const adresler = [sahip, ...new Set([...once.map(x => x.hesap), ...(ata ? [ata] : [])])];
+  const r = await solRpc('simulateTransaction', b64(tx.serialize()), { encoding: 'base64', sigVerify: false, replaceRecentBlockhash: true, commitment: 'confirmed', accounts: { encoding: 'base64', addresses: adresler } });
+  const v = r.value;
+  if (v.err) throw new Error('Satış denemede başarısız oldu, gönderilmedi. Fiyat oynamış ya da ağ ücreti için SOL yetersiz olabilir');
+  if (v.accounts?.length !== adresler.length) throw new Error('İşlem denetlenemedi, gönderilmedi');
+  const oku = h => { // SPL hesap düzeni: mint 32, sahip 32, miktar 8, vekil 4
+    if (!h) return null;
+    const d = u8(h.data[0]), g = new DataView(d.buffer);
+    if (!TOKENP.includes(h.owner) || d.length < 165) throw new Error('İşlem cüzdandaki bir hesabı bozuyor, imzalanmadı');
+    return { mint: new PublicKey(d.slice(0, 32)).toString(), sahip: new PublicKey(d.slice(32, 64)).toString(), ham: g.getBigUint64(64, true), vekil: g.getUint32(72, true), kapatan: g.getUint32(129, true) };
+  };
+  const toplam = {};
+  for (const x of once) toplam[x.mint] = (toplam[x.mint] || 0n) - x.ham;
+  adresler.slice(1).forEach((a, n) => {
+    const y = oku(v.accounts[n + 1]);
+    if (!y) return;
+    if (y.sahip !== sahip || y.vekil || y.kapatan) throw new Error('İşlem cüzdandaki bir hesabın yetkisini değiştiriyor, imzalanmadı');
+    toplam[y.mint] = (toplam[y.mint] || 0n) + y.ham;
+  });
+  for (const [m, fark] of Object.entries(toplam)) if (fark < (m === is.giris ? -BigInt(is.ham) : 0n)) throw new Error('İşlem istenenden fazla token çıkarıyor, imzalanmadı');
+  if (!solMu && (toplam[is.cikis] || 0n) < BigInt(is.enaz)) throw new Error('İşlem beklenenden az getiriyor, imzalanmadı');
+  // Ağ ücreti ve hesap açılışı için en çok 0,01 SOL pay.
+  const c = v.accounts[0];
+  if (!c || c.owner !== '11111111111111111111111111111111' || BigInt(c.lamports) < lam + (solMu ? BigInt(is.enaz) : 0n) - 10000000n) throw new Error('İşlem beklenenden fazla SOL harcıyor, imzalanmadı');
+}
+function botSaglayici(o, f, is) {
+  if (!botAnahtar) throw new Error('Bot cüzdanı kilitli');
+  const x = satisListe.find(y => y.adres === is?.giris), CIK = { SOL: 'So11111111111111111111111111111111111111112', USDC: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', USDT: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB' };
+  if (!x || CIK[x.cikti] !== is.cikis) throw new Error('Bu satış listede yok, imzalanmadı');
+  const imzala = async tx => {
+    await islemDenetle(tx, is);
+    if (o.f !== f || !botAnahtar) throw new Error('Bot durduruldu');
+    tx.sign([botAnahtar]);
+    return tx;
+  };
+  return { isConnected: true, publicKey: botAnahtar.publicKey, signTransaction: imzala, signAndSendTransaction: async tx => {
+    await imzala(tx);
+    const signature = b58(tx.signatures[0]);
+    // Yanıt kaybolsa da işlem gitmiş olabilir; sonucu aşağıda imzadan izlenir.
+    await solRpc('sendTransaction', b64(tx.serialize()), { encoding: 'base64', skipPreflight: true, maxRetries: 5 }).catch(() => {});
+    return { signature };
+  } };
+}
+// Başlatmadan önceki denetim: sorun varsa metnini döner.
+async function botHazir() {
+  if (!bc.adres) return 'Önce bot cüzdanını oluştur.';
+  if (!botAnahtar) return 'Bot cüzdanının kilidini aç.';
+  if (!bc.yedek) return 'Önce bot cüzdanının anahtarını yedekle.';
+  try {
+    if ((await solRpc('getBalance', bc.adres)).value < 5000000) return 'Bot cüzdanında ağ ücreti için en az 0,005 SOL olmalı.';
+  } catch { return 'Bot cüzdanının bakiyesi okunamadı, biraz sonra tekrar dene.'; }
+  return '';
+}
+async function bcGonder(yonerge) {
+  const { Transaction } = await web3(), { value } = await solRpc('getLatestBlockhash', { commitment: 'confirmed' });
+  const tx = new Transaction({ feePayer: botAnahtar.publicKey, blockhash: value.blockhash, lastValidBlockHeight: value.lastValidBlockHeight }).add(...yonerge);
+  tx.sign(botAnahtar);
+  const imza = b58(tx.signature);
+  await solRpc('sendTransaction', b64(tx.serialize()), { encoding: 'base64', maxRetries: 5, preflightCommitment: 'confirmed' });
+  for (let n = 0; n < 40; n++) {
+    await new Promise(q => setTimeout(q, 1500));
+    const d = (await solRpc('getSignatureStatuses', [imza]).catch(() => null))?.value?.[0];
+    if (d?.err) throw new Error('işlem ağda başarısız oldu');
+    if (['confirmed', 'finalized'].includes(d?.confirmationStatus)) return imza;
+  }
+  throw new Error('sonucu henüz belli değil, solscan.io\'da kontrol et: ' + imza);
+}
+async function bcBosalt(hedef, yaz) {
+  const { PublicKey, SystemProgram, TransactionInstruction } = await web3(), ben = botAnahtar.publicKey, H = new PublicKey(hedef), sorun = [];
+  const yon = (program, keys, data) => new TransactionInstruction({ programId: new PublicKey(program), keys: keys.map(([k, w, s]) => ({ pubkey: new PublicKey(k), isWritable: !!w, isSigner: !!s })), data });
+  for (const x of await tokenHesap(bc.adres)) {
+    const ata = ataBul(PublicKey, hedef, x.mint, x.program), is = [];
+    if (x.ham) {
+      const d = new Uint8Array(10);
+      d[0] = 12; new DataView(d.buffer).setBigUint64(1, x.ham, true); d[9] = x.ond; // TransferChecked
+      is.push(yon(ATAP, [[ben, 1, 1], [ata, 1], [H], [x.mint], [SystemProgram.programId], [x.program]], new Uint8Array([1])), // hesap yoksa açar
+        yon(x.program, [[x.hesap, 1], [x.mint], [ata, 1], [ben, 0, 1]], d));
+    }
+    if (x.program === TOKENP[0]) is.push(yon(x.program, [[x.hesap, 1], [ben, 1], [ben, 0, 1]], new Uint8Array([9]))); // boş hesabı kapatır, kirası geri gelir
+    if (!is.length) continue;
+    yaz(`${x.mint.slice(0, 4)}…${x.mint.slice(-4)} gönderiliyor...`);
+    try { await bcGonder(is); } catch (e) { sorun.push(`${x.mint.slice(0, 4)}…${x.mint.slice(-4)}: ${e.message}`); }
+  }
+  if (sorun.length) throw new Error(`Bazı tokenlar gönderilemedi, SOL ağ ücreti için cüzdanda bırakıldı.\n${sorun.join('\n')}`);
+  const lam = (await solRpc('getBalance', bc.adres, { commitment: 'confirmed' })).value - 5000;
+  if (lam > 0) { yaz('SOL gönderiliyor...'); await bcGonder([SystemProgram.transfer({ fromPubkey: ben, toPubkey: H, lamports: lam })]); }
+}
+function botCiz(mesaj = '') {
+  const k = $('botcuz'), el = (ad, oz = {}, ...c) => { const e = Object.assign(document.createElement(ad), oz); e.append(...c); return e; };
+  const durum = el('p', { textContent: mesaj, className: 'uyar' });
+  durum.setAttribute('role', 'status');
+  const yaz = m => { durum.textContent = m; };
+  const dug = (ad, is) => { const b = el('button', { type: 'button', textContent: ad }); b.addEventListener('click', async () => { b.disabled = true; try { await is(b); } catch (e) { yaz(e.message || String(e)); } b.disabled = false; }); return b; };
+  const kutu = (id, ad, ek) => [el('label', { htmlFor: id, textContent: ad }), el('input', { id, autocomplete: 'off', ...ek })];
+  const form = (alanlar, dugme, is) => {
+    const b = el('button', { className: 'ana', textContent: dugme }), f = el('form', {}, ...alanlar, b);
+    f.addEventListener('submit', async e => { e.preventDefault(); b.disabled = true; try { await is(); } catch (h) { yaz(h.message || String(h)); } b.disabled = false; });
+    return f;
+  };
+  const ic = [el('h2', { textContent: 'Bot cüzdanı' })];
+  if (!bc.adres) {
+    ic.push(el('p', { textContent: 'Onaysız satış, Phantom\'dan ayrı yeni bir cüzdandan yapılır. İçine yalnızca satacağın tokenı ve biraz SOL koyarsın.' }),
+      form([...kutu('bcs1', 'Bot cüzdanı şifresi (en az 14 karakter)', { type: 'password', autocomplete: 'new-password' }), ...kutu('bcs2', 'Şifreyi tekrar yaz', { type: 'password', autocomplete: 'new-password' })], 'Bot cüzdanı oluştur', async () => {
+        if ($('bcs1').value.length < 14) throw new Error('Şifre en az 14 karakter olmalı.');
+        if ($('bcs1').value !== $('bcs2').value) throw new Error('İki şifre aynı değil.');
+        yaz('Oluşturuluyor...');
+        await bcOlustur($('bcs1').value);
+        botCiz(); satisCiz();
+      }));
+  } else {
+    ic.push(el('div', { className: 'adr', textContent: bc.adres }));
+    if (!botAnahtar) ic.push(form([...kutu('bcs1', 'Bot cüzdanı şifresi', { type: 'password', autocomplete: 'current-password' }), el('label', { className: 'tik' }, el('input', { type: 'checkbox', id: 'bctut' }), ' Bu tarayıcıda kilidi açık tut'), el('small', { textContent: 'İşaretlersen bu bilgisayarı kullanan biri şifresiz satış yapabilir ve cüzdanı boşaltabilir. İçinde az para tut.' })], 'Kilidi aç', async () => {
+      yaz('Açılıyor...');
+      botCiz(await bcAc($('bcs1').value, $('bctut').checked));
+    }));
+    else {
+      const gizli = b58(botAnahtar.secretKey), yer = el('div', { className: 'alan' });
+      const goster = dug(bc.yedek ? 'Anahtarı göster' : 'Anahtarı göster ve yedekle', () => {
+        const g = el('input', { id: 'bcgizli', readOnly: true, value: gizli, autocomplete: 'off' });
+        g.addEventListener('focus', () => g.select());
+        yer.replaceChildren(el('label', { htmlFor: 'bcgizli', textContent: 'Gizli anahtar. Kimseyle paylaşma, ekran görüntüsünü alma.' }), g,
+          el('small', { textContent: 'Kâğıda ya da şifre yöneticine kaydet. Phantom\'da "Import Private Key" ile bu cüzdanı açabilirsin.' }));
+        if (!bc.yedek) yer.append(form(kutu('bcson', 'Yedeğinden bak: anahtarın son 6 karakteri', {}), 'Yedekledim', () => {
+          if ($('bcson').value.trim() !== gizli.slice(-6)) throw new Error('Son 6 karakter uymuyor.');
+          bc.yedek = true;
+          localStorage.setItem('satis_botcuzdan', JSON.stringify(bc));
+          botCiz('Yedek tamam. Artık bu adrese token ve biraz SOL gönderebilirsin.');
+          satisBakiye();
+        }));
+      });
+      if (kilitAcik) ic.push(el('p', { textContent: 'Kilit bu tarayıcıda açık tutuluyor. Vazgeçmek için Kilitle\'ye bas.' }));
+      if (!bc.yedek) ic.push(el('p', { className: 'uyar', textContent: 'Önce anahtarı yedekle. Yedeklemeden para gönderme, tarayıcı verisi silinirse içindekilere ulaşamazsın.' }));
+      const bak = el('p', { textContent: 'Bakiye okunuyor...' });
+      const oku = async () => {
+        try {
+          const [l, t] = await Promise.all([solRpc('getBalance', bc.adres), tokenHesap(bc.adres)]);
+          bak.textContent = [`${(l.value / 1e9).toLocaleString('tr-TR', { maximumFractionDigits: 6 })} SOL`, ...t.filter(x => x.ham).map(x => `${(Number(x.ham) / 10 ** x.ond).toLocaleString('tr-TR')} ${{ EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'USDC', Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: 'USDT' }[x.mint] || satisListe.find(y => y.adres === x.mint)?.ad || x.mint.slice(0, 4) + '…' + x.mint.slice(-4)}`)].join(', ');
+        } catch { bak.textContent = 'Bakiye okunamadı.'; }
+      };
+      if (bc.yedek) {
+        ic.push(bak);
+        oku();
+      }
+      let hazir = '';
+      const geri = dug('Hepsini Phantom\'a gönder', async b => {
+        const p = solAl();
+        if (!p) throw new Error('Phantom bulunamadı.');
+        const h = (await p.connect())?.publicKey?.toString() || p.publicKey.toString();
+        if (h === bc.adres) throw new Error('Phantom\'da bot cüzdanı seçili. Başka bir hesap seç.');
+        if (hazir !== h) { hazir = h; b.textContent = 'Eminim, gönder'; return yaz(`Bot cüzdanındaki her şey şu Phantom hesabına gidecek:\n${h}\nDoğruysa düğmeye bir daha bas.`); }
+        hazir = '';
+        await bcBosalt(h, yaz);
+        botCiz('Hepsi Phantom hesabına gönderildi.');
+        satisBakiye();
+      });
+      ic.push(el('div', { className: 'row' }, ...(bc.yedek ? [dug('Adresi kopyala', async () => { await navigator.clipboard.writeText(bc.adres); yaz('Adres kopyalandı.'); }), dug('Bakiyeyi yenile', async () => { await oku(); await satisBakiye(); }), geri] : []), goster, dug('Kilitle', async () => { botAnahtar = null; kilitAcik = false; await kasa('readwrite', d => d.delete('k')).catch(() => {}); botCiz(); })), yer);
+    }
+  }
+  k.replaceChildren(...ic, durum);
+}
+async function islemYap(o, { no, metin }) {
+  const f = o.f, c = o.is.cuzdan;
+  if (!f) return;
+  const cevap = x => { if (o.f === f) f.contentWindow.postMessage({ cevap: { no, metin: JSON.stringify(x) } }, '*'); };
+  try {
+    if (!c.adres) throw new Error('Cüzdan bağlı değil');
+    cevap(await solTakas(o, f, c, JSON.parse(metin).sol));
+  } catch (e) {
+    const red = e.code === 4001 || /declined|rejected|cancel/i.test(e.message || String(e));
+    cevap({ hata: red ? 'İşlem onaylanmadı' : e.message || String(e), kod: red ? 'red' : e.belirsiz ? 'belirsiz' : 'hata' });
+  }
+}
+let kuyruk = Promise.resolve();
+const islemIste = (o, m) => { kuyruk = kuyruk.then(() => islemYap(o, m)).catch(() => {}); };
+// ---- Bot ekranı ----
+let bot = null;
+const nabizCiz = () => {
+  const c = $('nabiz'), o = bot;
+  if (c.hidden || !o) return;
+  const g = c.getContext('2d'), y = devicePixelRatio || 1, en = c.clientWidth, boy = c.clientHeight, su = Date.now();
+  c.width = en * y;
+  c.height = boy * y;
+  g.scale(y, y);
+  g.fillStyle = '#22305a';
+  g.fillRect(0, boy / 2, en, 1);
+  o.vurus = o.vurus.filter(v => su - v.t < 60000);
+  for (const v of o.vurus) {
+    const h = v.hata ? boy - 6 : 14;
+    g.fillStyle = v.hata ? '#ff4d8d' : '#8fb0ff';
+    g.fillRect(en - (su - v.t) / 60000 * en - 3, (boy - h) / 2, 2, h);
+  }
+};
+setInterval(() => { if (bot?.f && !document.hidden) nabizCiz(); }, matchMedia('(prefers-reduced-motion:reduce)').matches ? 2000 : 100);
+const satirYaz = (o, m, sinif) => {
+  if (sinif !== 'b') o.vurus.push({ t: Date.now(), hata: sinif === 'h' });
+  const k = $('kayit'), acik = o.el.parentNode === k, dipte = acik && k.scrollHeight - k.scrollTop - k.clientHeight < 40;
+  const e = document.createElement('div');
+  if (sinif) e.className = sinif;
+  e.textContent = m;
+  o.el.append(e);
+  while (o.el.childElementCount > 5000) o.el.firstElementChild.remove();
+  if (dipte) k.scrollTop = k.scrollHeight;
+};
+const ekranCiz = () => {
+  const canli = !!bot?.f;
+  $('ekrandurum').textContent = bot?.durum || 'Bot çalışmıyor';
+  $('satpen').disabled = $('satbasla').hidden = canli;
+  $('bdur').hidden = !canli;
+  $('ekranbos').hidden = !!bot;
+  $('kayit').hidden = $('nabiz').hidden = $('kaydet').hidden = !bot;
+  $('bildir').hidden = !canli || !('Notification' in window) || Notification.permission !== 'default';
+  if (bot && $('kayit').firstChild !== bot.el) $('kayit').replaceChildren(bot.el);
+  nabizCiz();
+};
+// Bot çalışırken ekran kapanmasın.
+let uyanik = null;
+const uyanikTut = async () => {
+  try {
+    if (bot?.f && (!uyanik || uyanik.released)) uyanik = await navigator.wakeLock?.request('screen');
+    else if (!bot?.f && uyanik) { uyanik.release(); uyanik = null; }
+  } catch {}
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) uyanikTut(); });
+const durdur = (o, m) => {
+  o.f?.remove();
+  o.f = null;
+  o.durum = m;
+  ekranCiz();
+  uyanikTut();
+  satisBakiye();
+};
+const baslat = is => {
+  if (bot?.f) return;
+  const o = bot = { is, el: document.createElement('div'), vurus: [], hata: '', durum: 'Hazırlanıyor (ilk sefer biraz sürer)...' };
+  const f = o.f = document.createElement('iframe');
+  f.setAttribute('sandbox', 'allow-scripts');
+  f.hidden = true;
+  f.srcdoc = `<script>
+    let w;
+    onmessage = e => {
+      if (e.data.cevap) return w?.postMessage(e.data);
+      w = new Worker('data:text/javascript;charset=utf-8,' + encodeURIComponent(e.data.isci), { type: 'module' });
+      w.onmessage = m => parent.postMessage(m.data, '*');
+      w.onerror = () => { parent.postMessage({ tur: 'hata', metin: 'Python yüklenemedi. İnternetini kontrol et, Chrome ile dene.' }, '*'); parent.postMessage({ tur: 'bitti', metin: '1' }, '*'); };
+      w.postMessage(e.data.is);
+    };<\/script>`;
+  f.onload = () => f.contentWindow.postMessage({ isci: $('iscikod').textContent, is: { ...is, anahtarlar: undefined, cuzdankod: $('cuzdankod').textContent } }, '*');
+  document.body.append(f);
+  ekranCiz();
+  uyanikTut();
+  if (matchMedia('(max-width:999px)').matches) $('ekran').scrollIntoView();
+};
+window.addEventListener('message', e => {
+  const o = bot;
+  if (!o?.f || o.f.contentWindow !== e.source) return;
+  const { tur } = e.data, metin = String(e.data.metin);
+  if (tur === 'islem') return islemIste(o, e.data);
+  if (tur === 'sakla') {
+    const { adres, durum } = JSON.parse(metin), a = o.is.anahtarlar[adres];
+    if (!a) return;
+    if (durum) satisDurum[a.k] = { imza: a.imza, durum }; else delete satisDurum[a.k];
+    return durumSakla();
+  }
+  if (tur === 'basladi') { o.durum = 'Bot çalışıyor'; ekranCiz(); }
+  else if (tur === 'bitti') {
+    if (metin !== '0' && /Traceback|yüklenemedi/.test(o.hata)) satirYaz(o, /yüklenemedi/.test(o.hata) ? 'Ne oldu: Python açılamadı. İnternetini kontrol et, sayfayı yenile, güncel Chrome kullan.' : 'Ne oldu: Bot beklenmeyen bir hatayla durdu. Gerçek modda çalışıyorsa yeniden başlatmadan önce cüzdanındaki son işlemlere bak.', 'c');
+    durdur(o, metin !== '0' ? 'Bot durdu, nedeni aşağıda' : 'Bot işini bitirdi');
+  } else {
+    if (tur === 'hata') o.hata = (o.hata + metin + '\n').slice(-2000);
+    satirYaz(o, metin, tur === 'hata' ? 'h' : tur === 'bilgi' ? 'b' : '');
+    if (/^\S* ?>> /.test(metin) && 'Notification' in window && Notification.permission === 'granted')
+      try { new Notification('Token satış botu', { body: metin.replace(/^.*?>> /, '') }); } catch {}
+  }
+});
+// ---- Yenile: fiyatı, son alımları ve bakiyeyi o an okur, bot çalışırken de kullanılır ----
+const takipKur = () => {
+  const dugme = Object.assign(document.createElement('button'), { type: 'button', id: 'yenile', textContent: 'Yenile' });
+  const yer = Object.assign(document.createElement('p'), { id: 'takip' }), kutu = document.createElement('div');
+  yer.style.whiteSpace = 'pre-line';
+  yer.setAttribute('role', 'status');
+  kutu.append(dugme, yer);
+  $('kayit').before(kutu);
+  const yaz = (n, b = 4) => Number(n).toLocaleString('tr-TR', { maximumSignificantDigits: b }), yuzde = n => `%${n > 0 ? '+' : ''}${n.toFixed(1).replace('.', ',')}`;
+  dugme.addEventListener('click', async () => {
+    if (!satisListe.length) { yer.textContent = 'Liste boş. Önce token ekle.'; return; }
+    dugme.disabled = true;
+    dugme.textContent = 'Yenileniyor...';
+    try {
+      const liste = [...satisListe], { adres } = satisCuzdan(), havuz = {};
+      let fiyatHata = false;
+      const fiyatOku = async () => {
+        try {
+          for (let n = 0; n < liste.length; n += 30) {
+            const c = await fetch('https://api.dexscreener.com/latest/dex/tokens/' + liste.slice(n, n + 30).map(x => x.adres).join(','), { cache: 'no-store' });
+            if (!c.ok) throw new Error('fiyat');
+            for (const p of (await c.json()).pairs || []) {
+              const a = p.baseToken.address;
+              if (p.chainId === 'solana' && Number(p.priceUsd) > 0 && (p.liquidity?.usd || 0) >= (havuz[a]?.liquidity?.usd || 0)) havuz[a] = p;
+            }
+          }
+        } catch { fiyatHata = true; }
+      };
+      const bakiyeOku = async x => {
+        if (!adres) return null;
+        try { return (await solRpc('getTokenAccountsByOwner', adres, { mint: x.adres }, { encoding: 'jsonParsed', commitment: 'confirmed' })).value.reduce((a, y) => a + Number(y.account.data.parsed.info.tokenAmount.uiAmountString), 0); } catch { return undefined; }
+      };
+      const [, ...bakiye] = await Promise.all([fiyatOku(), ...liste.map(bakiyeOku)]);
+      const satir = liste.map((x, n) => {
+        const p = havuz[x.adres], b = bakiye[n], ref = Number(eskiDurum(x)?.ref) || Number(x.alis) || 0, m = [];
+        if (p) {
+          m.push(`${yaz(p.priceUsd)} dolar`);
+          if (ref) m.push(`başlangıca göre ${yuzde((p.priceUsd / ref - 1) * 100)}`);
+          if (p.priceChange?.m5 !== undefined) m.push(`son 5 dakikada ${yuzde(Number(p.priceChange.m5))}`);
+          if (p.txns?.m5) m.push(`${p.txns.m5.buys} alım, ${p.txns.m5.sells} satış`);
+          m.push(`likidite ${Math.round(p.liquidity?.usd || 0).toLocaleString('tr-TR')} dolar`);
+        } else m.push(fiyatHata ? 'fiyat okunamadı' : 'fiyatı henüz görünmüyor');
+        if (b !== null) m.push(b === undefined ? 'bakiye okunamadı' : `cüzdanda ${b.toLocaleString('tr-TR')}`);
+        return `${x.ad}: ${m.join(' | ')}`;
+      });
+      yer.textContent = `Son yenileme ${new Date().toLocaleTimeString('tr-TR')}\n${satir.join('\n')}`;
+    } catch (e) { yer.textContent = 'Yenilenemedi: ' + (e.message || e); }
+    dugme.disabled = false;
+    dugme.textContent = 'Yenile';
+  });
+};
+takipKur();
+window.addEventListener('beforeunload', e => { if (bot?.f) e.preventDefault(); });
+$('satekle').addEventListener('submit', async e => {
+  e.preventDefault();
+  const b = $('satekle').querySelector('button');
+  b.disabled = true;
+  try { await satisEkle($('satadres').value); } finally { b.disabled = false; }
+});
+for (const x of $('satpen').querySelectorAll('[name=satmod]')) x.addEventListener('change', () => { for (const y of satisListe) delete y.bakiye; satisCiz(); botCiz(); satisBakiye(); });
+// Kutuya yapıştırılmış ama eklenmemiş adres varsa önce listeye ekler, kullanıcı şartları görsün diye başlatmaz.
+$('satbasla').addEventListener('click', () => { if ($('satadres').value.trim()) $('satekle').requestSubmit(); else satisBasla(); });
+$('satadres').addEventListener('paste', () => setTimeout(() => $('satekle').requestSubmit(), 0));
+$('bdur').addEventListener('click', () => { if (bot?.f) durdur(bot, 'Durduruldu'); });
+$('bildir').addEventListener('click', async () => { await Notification.requestPermission(); ekranCiz(); });
+$('kaydet').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([[...bot.el.children].map(x => x.textContent).join('\n')], { type: 'text/plain' }));
+  a.download = 'satis_kaydi.txt';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+satisCiz();
+botCiz();
+kilitHatirla();
+satisBakiye();
