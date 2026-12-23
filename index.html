@@ -34,6 +34,7 @@ document.getElementById('f').addEventListener('submit',async e=>{
     const sc=[...nb.querySelectorAll('script')].map(o=>{const s=document.createElement('script');if(o.type)s.type=o.type;s.textContent=o.textContent;o.remove();return s;});
     document.body.replaceWith(nb);
     sc.forEach(s=>document.body.appendChild(s));
+    const kx=document.createElement('script');kx.src='klasik.js?v=1';document.body.appendChild(kx);
   }catch(_){m.textContent='Şifre yanlış.';b.disabled=false;}
 });
 }
