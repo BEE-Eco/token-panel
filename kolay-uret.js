@@ -142,7 +142,12 @@ async function ucret(A, f) {
 }
 const sayiYaz = (v, h) => { const n = Number(v) / 10 ** h; return n.toLocaleString('tr-TR', { maximumSignificantDigits: 3 }); };
 const kurlar = {};
-const kur = async A => { if (!A.kur) return 0; try { return kurlar[A.kur] ||= Number((await (await fetch('https://data-api.binance.vision/api/v3/ticker/price?symbol=' + A.kur, { signal: AbortSignal.timeout(6000) })).json()).price); } catch { return 0; } };
+const kur = async A => {       // iki ayrı fiyat sitesi: biri yanıt vermezse lansman fiyat yüzünden durmasın
+  if (!A.kur) return 0; if (kurlar[A.kur]) return kurlar[A.kur];
+  for (const [u, al] of [['https://data-api.binance.vision/api/v3/ticker/price?symbol=' + A.kur, j => j.price], ['https://api.coinbase.com/v2/prices/' + A.kur.replace('USDT', '-USD') + '/spot', j => j.data.amount]])
+    try { const n = Number(al(await (await fetch(u, { signal: AbortSignal.timeout(8000) })).json())); if (n > 0) return kurlar[A.kur] = n; } catch { }
+  return 0;
+};
 
 /* ---------- kayıt: sayfa kapansa da yarım kalan üretim kaybolmaz ---------- */
 const YER = 'kolay-uret';
@@ -283,8 +288,8 @@ async function ucretYaz() {
 }
 // Satış botu: gerçek ağdaki token, adresi ve ağı dolu olarak botta açılır; bot 'tp-bot' listesinden de görür
 const BOTAG = { 'eth-main': 'eth', 'bsc-main': 'bnb', 'tron-main': 'tron' };
-const botKaydet = (bot, adr, ad) => { try { const l = JSON.parse(localStorage.getItem('tp-bot') || '[]'); if (l.some(x => x.bot === bot && x.adr === adr)) return; l.unshift({ bot, adr, ad }); localStorage.setItem('tp-bot', JSON.stringify(l.slice(0, 200))); } catch { } };
-const botDugme = (bot, adr, ad) => { botKaydet(bot, adr, ad); return el('a', { className: 'b', href: new URL(`satis.html#bot=${bot}&token=${adr}`, document.baseURI).href, target: '_blank', rel: 'noopener', textContent: 'Satış botuna gönder' }); };
+const botKaydet = (bot, adr, ad, no) => { try { const l = JSON.parse(localStorage.getItem('tp-bot') || '[]'); if (l.some(x => x.bot === bot && x.adr === adr)) return; l.unshift({ bot, adr, ad, zaman: parseInt(no) || Date.now() }); localStorage.setItem('tp-bot', JSON.stringify(l.slice(0, 200))); } catch { } };
+const botDugme = (bot, adr, ad, no) => { botKaydet(bot, adr, ad, no); return el('a', { className: 'b', href: new URL(`satis.html#bot=${bot}&token=${adr}`, document.baseURI).href, target: '_blank', rel: 'noopener', textContent: 'Satış botuna gönder' }); };
 const baglanti = k => AG[k.ag].ex + (AG[k.ag].tron ? '/token20/' + tGoster(k.adr) : '/token/' + E.getAddress(k.adr));
 function listeCiz() {
   const l = liste(); $('lk').hidden = !l.length;
@@ -299,7 +304,7 @@ function listeCiz() {
       const c = await bagla(A), par = { address: adr, symbol: k.f.sembol, decimals: k.f.ondalik, ...(k.f.logo ? { image: k.f.logo } : {}) };
       if (A.tron) await window.tronLink.request({ method: 'wallet_watchAsset', params: { type: 'trc20', options: par } }); else await c.p.request({ method: 'wallet_watchAsset', params: { type: 'ERC20', options: par } });
     } catch (e) { if (e?.code !== 4001) yaz('Cüzdana eklenemedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.', 1); } cz.disabled = false; };
-    s.append(el('div', { className: 'm', textContent: adr }), el('div', { className: 'r' }, kop, cz, el('a', { className: 'b', href: baglanti(k), target: '_blank', rel: 'noopener', textContent: 'Tarayıcıda aç' }), ...(BOTAG[k.ag] ? [botDugme(BOTAG[k.ag], adr, k.f.sembol)] : [])));
+    s.append(el('div', { className: 'm', textContent: adr }), el('div', { className: 'r' }, kop, cz, el('a', { className: 'b', href: baglanti(k), target: '_blank', rel: 'noopener', textContent: 'Tarayıcıda aç' }), ...(BOTAG[k.ag] ? [botDugme(BOTAG[k.ag], adr, k.f.sembol, k.no)] : [])));
     if (k.kaynak !== undefined) s.append(el('div', { className: 's', textContent: k.kaynak ? 'Kaynak kodu Sourcify\'da doğrulandı.' : 'Kaynak kodu otomatik doğrulanamadı. Token yine çalışır.' }));
     return s;
   }));
@@ -311,7 +316,7 @@ async function bitir(k) {
   if (sonuc === 'olmadi') { listeCiz(); yaz('İşlem ağda gerçekleşmedi, token oluşmadı. Yeniden deneyebilirsin.', 1); return; }
   let tam = false; for (let n = 0; n < 5 && !tam; n++) try { tam = await kontrol(A, k.adr, k.f); if (!tam) await bek(2000); } catch { await bek(2000); }
   listeCiz();
-  yaz([el('b', { textContent: `${k.f.ad} hazır.` }), el('div', { className: 'm', textContent: goster(A, k.adr) }), tam ? 'Kontrol edildi: ad, sembol ve arz doğru, tamamı cüzdanında.' + (k.f.logo ? ' Logo kaydı da yapıldı.' : '') : 'Token oluştu ama son kontrol yapılamadı. Tarayıcıda aç bağlantısından bak.', ...(BOTAG[k.ag] ? [el('div', { className: 'r' }, botDugme(BOTAG[k.ag], goster(A, k.adr), k.f.sembol))] : [])]);
+  yaz([el('b', { textContent: `${k.f.ad} hazır.` }), el('div', { className: 'm', textContent: goster(A, k.adr) }), tam ? 'Kontrol edildi: ad, sembol ve arz doğru, tamamı cüzdanında.' + (k.f.logo ? ' Logo kaydı da yapıldı.' : '') : 'Token oluştu ama son kontrol yapılamadı. Tarayıcıda aç bağlantısından bak.', ...(BOTAG[k.ag] ? [el('div', { className: 'r' }, botDugme(BOTAG[k.ag], goster(A, k.adr), k.f.sembol, k.no))] : [])]);
   if (!A.tron) dogrula(k).then(d => { k.kaynak = d; kaydet(k); listeCiz(); });
 }
 async function uret() {
@@ -374,7 +379,7 @@ const agDegis = () => {
   if (ag !== acikAg) { acikAg = ag; onayli = ''; const A = AG[ag]; $('b').textContent = `${A.ad} ağında token üret`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : ''; if (!mesgul) yaz(''); ucretYaz(); }
 };
 net.addEventListener('change', () => setTimeout(agDegis, 0));
-document.addEventListener('click', e => { const a = e.target.closest?.('nav a'); if (a && a.id !== 'kolayNav' && !kutu.hidden) goz(false); }, true);
+document.addEventListener('click', e => { const a = e.target.closest?.('nav a'); if (a && a.id !== 'kolayNav' && a.id !== 'botNav' && !kutu.hidden) goz(false); }, true);
 new MutationObserver(menu).observe(document.querySelector('nav') || document.body, { childList: true });
 if (agAnahtar()) agDegis();
 // Panel ağı kendisi de değiştirir (açılışta kayıtlı ağ, onayda Vazgeç): ekran her zaman seçili ağı göstersin
@@ -390,6 +395,6 @@ const solIsaretle = () => {
 new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
 window.tpKolay = { botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
-document.head.append(el('script', { src: 'egri-lansman.js?v=2' }));
+document.head.append(el('script', { src: 'entegre.js?v=1' }), el('script', { src: 'egri-lansman.js?v=3' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();

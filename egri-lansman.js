@@ -200,7 +200,7 @@ function satirCiz(k, no) {
   kop.onclick = async () => { try { await navigator.clipboard.writeText(adr); kop.textContent = 'Kopyalandı'; } catch { kop.textContent = 'Kopyalanamadı, elle seç'; } setTimeout(() => { kop.textContent = 'Adresi kopyala'; }, 2000); };
   const bag = (yazi_, href) => el('a', { className: 'b', href, target: '_blank', rel: 'noopener', textContent: yazi_ });
   const dg = el('div', { className: 'r' }, kop, bag('Tarayıcıda aç', A.ex + (A.tron ? '/token20/' : '/token/') + adr));
-  if (BOTAG[k.ag]) dg.append(botDugme(BOTAG[k.ag], adr, k.f.sembol));
+  if (BOTAG[k.ag]) dg.append(botDugme(BOTAG[k.ag], adr, k.f.sembol, k.no));
   const d = DOPPLER[k.ag];
   if (d?.[1]) dg.append(bag('Uniswap\'ta al sat', `https://app.uniswap.org/swap?chain=${d[1]}&outputCurrency=${adr}`), bag('Grafik', `https://dexscreener.com/${d[2]}/${adr}`));
   const bilgi = el('div', { textContent: 'Durum okunuyor...' });
@@ -278,7 +278,7 @@ async function bitir(k) {
   if (sonuc === 'belirsiz') { yaz('Sonuç henüz belli değil. Yeniden başlatma. Sayfayı biraz sonra yenile, kaldığı yerden bakar.', 1); return; }
   k.durum = sonuc; delete k.imzali; kaydet(k); listeCiz();
   if (sonuc === 'olmadi') yaz('İşlem ağda gerçekleşmedi, lansman oluşmadı. Yeniden deneyebilirsin.', 1);
-  else yaz([el('b', { textContent: `${k.f.ad} lansmanı başladı.` }), el('div', { className: 'm', textContent: goster(A, k.adr) }), ...(BOTAG[k.ag] ? [el('div', { className: 'r' }, botDugme(BOTAG[k.ag], goster(A, k.adr), k.f.sembol))] : [])]);
+  else yaz([el('b', { textContent: `${k.f.ad} lansmanı başladı.` }), el('div', { className: 'm', textContent: goster(A, k.adr) }), ...(BOTAG[k.ag] ? [el('div', { className: 'r' }, botDugme(BOTAG[k.ag], goster(A, k.adr), k.f.sembol, k.no))] : [])]);
 }
 async function baslat() {
   if (mesgul) return; if (agAnahtar() !== acikAg) { agDegis(); return; }
@@ -356,15 +356,17 @@ const agDegis = () => {
   if (ag !== acikAg) { acikAg = ag; onayli = ''; yaz(''); aciklamaYaz(); ucretYaz(); if (!kutu.hidden) listeCiz(); }
 };
 document.addEventListener('click', e => {
-  const a = e.target.closest?.('nav a'); if (!a) return;
+  const a = e.target.closest?.('nav a'); if (!a || a.id === 'botNav') return;
   if (a.getAttribute('href') === '#dbc' && agAnahtar()) {
     e.preventDefault(); e.stopImmediatePropagation();
     const k = document.getElementById('kolayUret'); if (k && !k.hidden) { k.hidden = true; document.querySelector('nav')?.removeAttribute('data-kolay'); const n = document.getElementById('kolayNav'); if (n) n.style.cssText = ''; }
-    agDegis(); goz(true); listeCiz();
+    agDegis(); goz(true); listeCiz(); hazirla().catch(() => {});   // düğmeye basınca bekletmesin
   } else goz(false);
 }, true);
 net.addEventListener('change', () => setTimeout(agDegis, 0));
 setInterval(() => { if (mesgul) return; if (agAnahtar() !== acikAg) agDegis(); else rozet(); }, 400);
 if (agAnahtar()) agDegis();
-hazirla().then(async () => { for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
+// Ağır lansman dosyası yalnızca gerektiğinde yüklenir: bölüm açılınca ya da yarım kalan lansman varsa
+const yarim = () => liste().filter(x => x.durum === 'bekliyor' && x.hash);
+if (yarim().length) hazirla().then(async () => { for (const k of yarim()) await bitir(k); }).catch(() => {});
 })();
