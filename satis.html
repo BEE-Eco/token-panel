@@ -204,22 +204,25 @@ const EK=[
 [
 "    if (x.zarar && !sayi(x.zarar))",
 "    if (x.sart === 'heralim' && x.oran && (!sayi(x.oran) || !Number(x.oran) || Number(x.oran) > 1000)) ver(n, 'oran', `${x.ad}: gelen alımın yüzde kaçı kadar satılacağını en çok 1000 olacak şekilde yaz.`);\n    if (x.zarar && !sayi(x.zarar))"
+]
+];
+// Yeni tokenlarda tek mantık (her alımda sat): görünüm değişiklikleri. Her biri tek başına uygulanır, oturmayan atlanır ve sayfada bildirilir.
+const SADE=[
+[
+"sart: 'fiyat',\\s*deger: '30',\\s*yuzde: 100",
+"sart: 'heralim', deger: '10', oran: '102', yuzde: 100"
 ],
 [
-"sart: 'fiyat', deger: '30', yuzde: 100, ek: []",
-"sart: 'heralim', deger: '10', oran: '102', yuzde: 100, ek: []"
+"(alan\\('Ne zaman satsın', 'sart', sec\\('sart', \\[\\[.*?\\]\\]\\)\\)),",
+"...(x.sart === 'heralim' ? [] : [$1]),"
 ],
 [
-"alan('Ne zaman satsın', 'sart', sec('sart', [['fiyat', 'Fiyat artınca'], ['alim', 'İlk alım gelince'], ['heralim', 'Her alımda (alım kadar)'], ['simdi', 'Şimdi']])),",
-"...(x.sart === 'heralim' ? [] : [alan('Ne zaman satsın', 'sart', sec('sart', [['fiyat', 'Fiyat artınca'], ['alim', 'İlk alım gelince'], ['heralim', 'Her alımda (alım kadar)'], ['simdi', 'Şimdi']]))]),"
+"alan\\('Alış fiyatın \\(dolar\\)', 'alis', kutu\\('alis'(?:, \\{[^}]*\\})?\\)\\)",
+"...(x.sart === 'heralim' ? [] : [$&])"
 ],
 [
-"alan('Alış fiyatın (dolar)', 'alis', kutu('alis', { placeholder: 'boş = şu anki fiyat' }))",
-"...(x.sart === 'heralim' ? [] : [alan('Alış fiyatın (dolar)', 'alis', kutu('alis', { placeholder: 'boş = şu anki fiyat' }))])"
-],
-[
-"Havuzu henüz görünmüyor. Şimdi ya da İlk alım gelince seçiliyse bot açılmasını bekler",
-"Havuzu henüz görünmüyor, bot ilk alımı bekler"
+"(bilgi = ')Havuzu henüz görünmüyor[^']*'",
+"$1Havuzu henüz görünmüyor, bot ilk alımı bekler'"
 ]
 ];
 // Solana bölümündeki Yenile düğmesi
@@ -239,7 +242,8 @@ document.getElementById('f').addEventListener('submit',async e=>{
   h=h.replace('const imzali = await p.signTransaction(tx);',x=>x+"\n    if (o.f !== f) throw new Error('Bot durduruldu');");
   h=h.replace('satisCiz();\nbotCiz();\nkilitHatirla();\nsatisBakiye();\n',x=>x+YENILE);
   let he=h;for(const [x,y] of EK){if(he&&he.split(x).length===2)he=he.replace(x,()=>y);else{he='';break;}}
-  if(he)h=he;else console.error('Her alımda sat seçeneği eklenemedi');
+  const eksik=[];
+  if(he){h=he;SADE.forEach(([x,y],i)=>{const r=new RegExp(x,'g');if((h.match(r)||[]).length===1)h=h.replace(r,y);else eksik.push(i+1);});}else eksik.push('temel');
   const d=new DOMParser().parseFromString(h,'text/html');
   for(const ad in YENI){const e=d.getElementById(ad);if(!e){m.textContent='Bot kodu bulunamadı ('+ad+'), sayfa açılmadı.';b.disabled=false;return;}e.textContent=YENI[ad];}
   document.head.querySelectorAll('style').forEach(x=>x.remove());
@@ -251,6 +255,7 @@ document.getElementById('f').addEventListener('submit',async e=>{
   }
   document.body.replaceWith(nb);
   sc.forEach(s=>document.body.appendChild(s));
+  if(eksik.length){const s=document.getElementById('satdurum');if(s)s.textContent='Bazı ekran yenilikleri uygulanamadı ('+eksik.join(', ')+'). Bot çalışır.';}
   try{agSecimi();}catch(e){console.error(e);}
 });
 
