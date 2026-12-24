@@ -20,7 +20,7 @@ const YER = {
 };
 const UCRET = { 'PancakeSwap V3': [[2500, 50], [10000, 200], [500, 10]], _: [[3000, 60], [10000, 200], [500, 10]] };
 // Lansman işleminin yaklaşık gazı; kontrat kurulmadan önceki bakiye denetimi için. Tron: Nile'da ölçülen 8,7 milyon enerji ve %30 pay
-const GAZ = A => A.tron ? 11500000 : 7500000;
+const GAZ = A => A.tron ? 11000000 : 7500000;
 const agBilgi = k => ({ ...AG[k], anahtar: k, ...YER[k] });
 const hazirla = async () => {
   E = await T.ethers();
