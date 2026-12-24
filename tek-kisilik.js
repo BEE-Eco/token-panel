@@ -19,8 +19,8 @@ const YER = {
   'tron-nile':    { npm: 'TPQzqHbCzQfoVdAV6bLwGDos8Lk2UjXz2R', dex: 'SunSwap V3', para: {} }
 };
 const UCRET = { 'PancakeSwap V3': [[2500, 50], [10000, 200], [500, 10]], _: [[3000, 60], [10000, 200], [500, 10]] };
-// Lansman işleminin yaklaşık gazı; kontrat kurulmadan önceki bakiye denetimi için. Tron: Nile'da ölçülen 8,7 milyon enerji ve %30 pay
-const GAZ = A => A.tron ? 11000000 : 7500000;
+// Lansman işleminin yaklaşık gazı; kontrat kurulmadan önceki bakiye denetimi için. Tron: ağda ölçülen 8,14 milyon enerji ve %30 pay, artı token kurulumu ve izin
+const GAZ = A => A.tron ? 11200000 : 7500000;
 const agBilgi = k => ({ ...AG[k], anahtar: k, ...YER[k] });
 const hazirla = async () => {
   E = await T.ethers();
@@ -201,10 +201,10 @@ async function bitir(k) {
 }
 
 // Tron: 1) tokenı cüzdan kurar  2) arz için izin  3) havuz ve alım tek işlemde. Yarıda kalırsa listeden sürdürülür.
-async function tokenKur(A, c, k) {
+async function tokenKur(A, c, k, ek) {
   const f = { ad: k.f.ad, sembol: k.f.sembol, ondalik: k.f.dt, birim: String(BigInt(k.f.arz) * 10n ** BigInt(k.f.dt)), sahip: c.adr, bilgi: k.f.bilgi };
   const tx = { data: '0x' + kurulum(f), value: 0n, ekBayt: 1600, kur: (blok, limit, an) => { const t = tronIslem(f, blok, limit, an); return { son: t.son, adres: t.adres, tx: t.tx }; } };
-  yaz('Token ağda deneniyor...'); const u = await dene(A, c.adr, tx);
+  yaz('Token ağda deneniyor...'); const u = await dene(A, c.adr, tx, ek);
   yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında onayla: ${f.ad} (${f.sembol}) tokenının kurulumu. Ağ ücreti en çok ${sayiYaz(u.ust, HANE(A))} ${A.para}.`);
   await gonder(A, c, tx, u, x => { if (x) Object.assign(k, x, { durum: 'tokenbekliyor' }); else k.durum = 'olmadi'; kaydet(k); listeCiz(); });
   yaz('Token kuruluyor, bekleniyor...'); await tokenBekle(k);
@@ -365,7 +365,7 @@ async function baslat() {
     const bilgi = await bilgiYukle(ad, sembol, logo, $('ac').value.trim());
     if (A.tron) {
       const kt = { no: Date.now() + '-' + Math.random().toString(36).slice(2, 7), ag, durum: 'tokenbekliyor', f: { ad, sembol, bilgi, arz: String(v.arzTam), dt: v.dt, sahip: c.adr, karsi: k.adr, dk: k.dk, para: k.para, ucret: v.ucret, kok: String(v.e.kok), butce: String(v.butce), hedef: String(v.hedef), al } };
-      await tokenKur(A, c, kt); await havuzKur(A, c, kt, fab); kilitle(false); return;
+      await tokenKur(A, c, kt, deger + BigInt(GAZ(A) - 600000) * birim); await havuzKur(A, c, kt, fab); kilitle(false); return;
     }
     const tx = { to: fab, value: deger, data: arayuz().encodeFunctionData('baslat', [[ad, sembol, bilgi, v.dt, v.arz, k.adr, v.ucret, v.e.alt, v.e.ust, v.e.kok, v.butce, al]]) };
     yaz('Lansman ağda deneniyor...'); const u = await dene(A, c.adr, tx);
