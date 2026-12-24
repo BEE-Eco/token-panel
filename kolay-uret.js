@@ -63,9 +63,9 @@ async function kontrol(A, adr, f) {          // ağdaki token, formdakiyle aynı
 const ozet = b => E.sha256(E.sha256(b)).slice(2, 10);
 const tGoster = a => { const x = '0x41' + a.slice(2).toLowerCase(); return E.encodeBase58(x + ozet(x)); };
 const tCoz = a => {
-  if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a || '')) throw hata('TronLink adresi okunamadı.');
+  if (!/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a || '')) throw hata('Tron cüzdanının adresi okunamadı.');
   const x = E.toBeHex(E.decodeBase58(a), 25);
-  if (x.slice(2, 4) !== '41' || ozet(x.slice(0, 44)) !== x.slice(44)) throw hata('TronLink adresi okunamadı.');
+  if (x.slice(2, 4) !== '41' || ozet(x.slice(0, 44)) !== x.slice(44)) throw hata('Tron cüzdanının adresi okunamadı.');
   return '0x' + x.slice(4, 44);
 };
 const goster = (A, a) => A.tron ? tGoster(a) : E.getAddress(a);
@@ -96,15 +96,18 @@ const evmler = new Map();
 addEventListener('eip6963:announceProvider', e => { if (e.detail?.info?.rdns) evmler.set(e.detail.info.rdns, e.detail); });
 dispatchEvent(new Event('eip6963:requestProvider'));
 const evmBul = () => (evmler.get('io.metamask') || [...evmler.values()][0])?.provider || window.ethereum;
-const tronBul = () => window.tronLink?.tronWeb || window.tronWeb;
+// TronLink yoksa Trust Wallet: eklenti trustwallet.tronLink, telefon uygulaması trustwallet.tron olarak gelir
+const tronCuzdan = () => window.tronLink || (window.tronWeb ? { tronWeb: window.tronWeb } : null) || window.trustwallet?.tronLink || window.trustwallet?.tron || null;
+const tronBul = () => tronCuzdan()?.tronWeb || window.tronWeb;
 const telefon = /Android|iPhone|iPad/i.test(navigator.userAgent);
 async function bagla(A) {
   if (A.tron) {
-    if (!window.tronLink && !window.tronWeb) throw hata(telefon ? 'TronLink bulunamadı. Bu sayfayı TronLink uygulamasının içindeki tarayıcıdan aç.' : 'TronLink bulunamadı. Tarayıcı eklentisini kur, sonra sayfayı yenile.');
-    try { await window.tronLink?.request?.({ method: 'tron_requestAccounts' }); } catch (e) { if (e?.code === 4001) throw e; }
+    const w = tronCuzdan();
+    if (!w) throw hata(telefon ? 'Tron cüzdanı bulunamadı. Bu sayfayı TronLink ya da Trust Wallet uygulamasının içindeki tarayıcıdan aç.' : 'Tron cüzdanı bulunamadı. TronLink ya da Trust Wallet eklentisini kur, sonra sayfayı yenile.');
+    try { const y = await w.request?.({ method: 'tron_requestAccounts' }); if (y?.code === 4001) throw y; if (y?.code === 4000) throw Object.assign(new Error(), { code: -32002 }); } catch (e) { if (e?.code === 4001 || e?.code === -32002) throw e; }
     for (let n = 0; n < 20 && !tronBul()?.defaultAddress?.base58; n++) await bek(150);
     const a = tronBul()?.defaultAddress?.base58;
-    if (!a) throw hata('TronLink kilitli. Kilidini açıp yeniden dene.');
+    if (!a) throw hata('Tron cüzdanın kilitli ya da bağlanmadı. Kilidini açıp yeniden dene.');
     return { adr: tCoz(a) };
   }
   const p = evmBul();
@@ -302,7 +305,7 @@ function listeCiz() {
     const cz = el('button', { type: 'button', textContent: 'Cüzdanımda göster' });
     cz.onclick = async () => { cz.disabled = true; try {
       const c = await bagla(A), par = { address: adr, symbol: k.f.sembol, decimals: k.f.ondalik, ...(k.f.logo ? { image: k.f.logo } : {}) };
-      if (A.tron) await window.tronLink.request({ method: 'wallet_watchAsset', params: { type: 'trc20', options: par } }); else await c.p.request({ method: 'wallet_watchAsset', params: { type: 'ERC20', options: par } });
+      if (A.tron) await tronCuzdan().request({ method: 'wallet_watchAsset', params: { type: 'trc20', options: par } }); else await c.p.request({ method: 'wallet_watchAsset', params: { type: 'ERC20', options: par } });
     } catch (e) { if (e?.code !== 4001) yaz('Cüzdana eklenemedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.', 1); } cz.disabled = false; };
     s.append(el('div', { className: 'm', textContent: adr }), el('div', { className: 'r' }, kop, cz, el('a', { className: 'b', href: baglanti(k), target: '_blank', rel: 'noopener', textContent: 'Tarayıcıda aç' }), ...(BOTAG[k.ag] ? [botDugme(BOTAG[k.ag], adr, k.f.sembol, k.no)] : [])));
     if (k.kaynak !== undefined) s.append(el('div', { className: 's', textContent: k.kaynak ? 'Kaynak kodu Sourcify\'da doğrulandı.' : 'Kaynak kodu otomatik doğrulanamadı. Token yine çalışır.' }));
@@ -338,7 +341,7 @@ async function uret() {
       const blok = await istek(A, '/wallet/getnowblock', {}), t = tronIslem(f, blok, u.limit, Math.max(Date.now(), blok.block_header.raw_data.timestamp));
       const im = await tronBul().trx.sign(structuredClone(t.tx));
       const s = im?.signature?.[0]?.replace(/^0x/, '');
-      if (!/^[0-9a-f]{130}$/i.test(s || '') || im.txID !== t.tx.txID) throw hata('TronLink işlemi imzalamadı. Token oluşturulmadı.');
+      if (!/^[0-9a-f]{130}$/i.test(s || '') || im.txID !== t.tx.txID) throw hata('Cüzdan işlemi imzalamadı. Token oluşturulmadı.');
       Object.assign(k, { hash: t.tx.txID, adr: t.adres, son: t.son, imzali: byt(1, t.tx.raw_data_hex) + byt(2, s.toLowerCase()) });
       kaydet(k); listeCiz(); yaz('Ağa gönderiliyor...');
       const g = await istek(A, '/wallet/broadcasthex', { transaction: k.imzali }).catch(() => null);
@@ -395,6 +398,6 @@ const solIsaretle = () => {
 new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
 window.tpKolay = { botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
-document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=3' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=1' }));
+document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=4' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=2' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();

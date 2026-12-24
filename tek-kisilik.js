@@ -112,7 +112,7 @@ async function gonder(A, c, tx, u, kayit) {
   if (A.tron) {
     const blok = await istek(A, '/wallet/getnowblock', {}), t = tronTx(c.adr, tx.to, tx.data.slice(2), Number(tx.value), blok, Number(u.limit), Math.max(Date.now(), blok.block_header.raw_data.timestamp));
     const im = await tronBul().trx.sign(structuredClone(t.tx)), s = im?.signature?.[0]?.replace(/^0x/, '');
-    if (!/^[0-9a-f]{130}$/i.test(s || '') || im.txID !== t.tx.txID) throw hata('TronLink işlemi imzalamadı. Bu adım yapılmadı.');
+    if (!/^[0-9a-f]{130}$/i.test(s || '') || im.txID !== t.tx.txID) throw hata('Cüzdan işlemi imzalamadı. Bu adım yapılmadı.');
     const k = { hash: t.tx.txID, son: t.son, imzali: byt(1, t.tx.raw_data_hex) + byt(2, s.toLowerCase()), ...(tx.to ? {} : { adr: t.adres }) };
     kayit(k);
     const y = await istek(A, '/wallet/broadcasthex', { transaction: k.imzali }).catch(() => null);

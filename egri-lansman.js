@@ -305,7 +305,7 @@ async function baslat() {
       const blok = await istek(A, '/wallet/getnowblock', {}), t = tronCagri(hex41(c.adr), hex41(tAdres(SUNPUMP[ag])), veri, deger, blok, limit, Math.max(Date.now(), blok.block_header.raw_data.timestamp));
       yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında onayla: ${f.ad} (${f.sembol}), gönderilecek ${deger / 1e6} TRX, ağ ücreti en çok ${Math.ceil(limit / 1e6)} TRX.`);
       const im = await tronBul().trx.sign(structuredClone(t.tx)), s = im?.signature?.[0]?.replace(/^0x/, '');
-      if (!/^[0-9a-f]{130}$/i.test(s || '') || im.txID !== t.tx.txID) throw hata('TronLink işlemi imzalamadı. Lansman yapılmadı.');
+      if (!/^[0-9a-f]{130}$/i.test(s || '') || im.txID !== t.tx.txID) throw hata('Cüzdan işlemi imzalamadı. Lansman yapılmadı.');
       Object.assign(k, { hash: t.tx.txID, son: t.son, imzali: byt(1, t.tx.raw_data_hex) + byt(2, s.toLowerCase()) });
       kaydet(k); listeCiz(); yaz('Ağa gönderiliyor...');
       const y = await istek(A, '/wallet/broadcasthex', { transaction: k.imzali }).catch(() => null);
