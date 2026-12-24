@@ -14,8 +14,8 @@ const AG = {
 const net = document.getElementById('net'), ana = document.querySelector('main');
 if (!net || !ana || document.getElementById('kolayUret')) return;
 // Panelin ağ seçimi, yazısından tanınır
-const agAnahtar = () => {
-  const y = net.selectedOptions[0]?.textContent || '', t = /test/i.test(y);
+const agAnahtar = (y = net.selectedOptions[0]?.textContent || '') => {
+  const t = /test/i.test(y);
   return /^Tron/.test(y) ? (t ? 'tron-nile' : 'tron-main') : /^Ethereum/.test(y) ? (t ? 'eth-sepolia' : 'eth-main') : /^Base/.test(y) ? (t ? 'base-sepolia' : 'base-main') : /^BNB/.test(y) ? (t ? 'bsc-testnet' : 'bsc-main') : '';
 };
 const bek = ms => new Promise(r => setTimeout(r, ms));
@@ -304,7 +304,7 @@ a{color:light-dark(#a30d45,#ff8ab4)}.b{color:inherit}.lo{display:flex;gap:12px;a
 <div class="k"><p style="margin:0 0 6px"><span id="gercek"></span></p><h2 id="b"></h2><p class="s">Bilgileri yaz, Kur'a bas, cüzdanında onayla. Arzın tamamı cüzdanına gelir.</p>
 <form id="f" novalidate><div class="iki"><div><label for="ad">Token adı</label><input id="ad" maxlength="50" autocomplete="off" placeholder="örnek: Mavi Token"></div><div><label for="se">Sembol</label><input id="se" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="MAVI"></div></div>
 <label for="ar">Toplam arz</label><input id="ar" inputmode="numeric" autocomplete="off" value="1.000.000.000"><p class="s" id="arb"></p>
-<label for="lo">Logo</label><div class="lo"><img id="on2" alt="" hidden><input id="lo" type="file" accept="image/png,image/jpeg"></div>
+<label for="lo">Logo</label><div class="lo"><img id="on2" alt="" hidden><input id="lo" type="file" accept="image/*"></div>
 <label for="ac">Açıklama</label><input id="ac" maxlength="500" autocomplete="off" placeholder="Boş kalabilir">
 <div id="pk" hidden><label for="pi">Pinata anahtarı (JWT, yalnızca ilk sefer)</label><input id="pi" type="text" name="pinata-jwt" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" style="-webkit-text-security:disc"><p class="s">Logo ve bilgiler internette kalıcı dursun diye gerekir. <a href="https://app.pinata.cloud/developers/api-keys" target="_blank" rel="noopener">Pinata'dan ücretsiz al</a>. Bu tarayıcıda şifreli saklanır.</p></div>
 <details><summary>Site, sosyal hesaplar ve ondalık</summary><label for="si">Web sitesi</label><input id="si" inputmode="url" autocomplete="off" placeholder="https://"><label for="xx">X (Twitter)</label><input id="xx" inputmode="url" autocomplete="off" placeholder="https://x.com/"><label for="tg">Telegram</label><input id="tg" inputmode="url" autocomplete="off" placeholder="https://t.me/"><label for="on">Ondalık (0 ile 18, genelde 18)</label><input id="on" inputmode="numeric" autocomplete="off" value="18"></details>
@@ -318,7 +318,20 @@ ana.after(kutu);
 const LOGOYER = 'tp-logo', logoOku = () => { try { return JSON.parse(localStorage.getItem(LOGOYER)); } catch { return null; } };
 // Gezgin sitelerinin istediği ölçü (TronScan ve Etherscan ailesinin kendi rehberleri)
 const logoOlcu = () => { const a = agAnahtar(); return !a ? null : AG[a].tron ? { site: 'TronScan', px: 100, ek: 'PNG ya da JPG, en çok 200 KB' } : { site: /^bsc/.test(a) ? 'BscScan' : /^base/.test(a) ? 'BaseScan' : 'Etherscan', px: 64, ek: 'PNG' }; };
-const logoKural = () => { const o = logoOlcu(); return `Panele yüklenecek logo: kare, 256×256 piksel önerilir, PNG ya da JPG, en çok 1 MB.${o ? ` ${o.site} ${o.px}×${o.px} ister (${o.ek}); seçince o ölçüyü panel hazırlar.` : ''}`; };
+const logoKural = () => { const o = logoOlcu(); return `Logo: istediğin resmi seç, panel kare yapar ve küçültür.${o ? ` ${o.site} ${o.px}×${o.px} ister (${o.ek}), onu da hazırlar.` : ''}`; };
+// Seçilen resmi kare PNG yapar. Kareye yakınsa ortadan kırpar, uzunsa kesmez: kenarı resmin kendi köşe rengiyle doldurur
+async function logoHazirla(d) {
+  if (!/^image\//.test(d.type)) return d;
+  let i; try { i = await createImageBitmap(d); } catch { return d; }
+  const kisa = Math.min(i.width, i.height), uzun = Math.max(i.width, i.height);
+  if (kisa === uzun && uzun <= 512 && d.size <= 1048576 && /^image\/(png|jpeg)$/.test(d.type)) return d;
+  const kirp = uzun <= kisa * 1.25, n = Math.min(256, kirp ? kisa : uzun), k = n / (kirp ? kisa : uzun), c = el('canvas', { width: n, height: n }), x = c.getContext('2d', { willReadFrequently: true });
+  if (!kirp) { x.drawImage(i, 0, 0, 1, 1, 0, 0, 1, 1); const [r, g, b, a] = x.getImageData(0, 0, 1, 1).data; x.clearRect(0, 0, n, n); if (a > 250) { x.fillStyle = `rgb(${r},${g},${b})`; x.fillRect(0, 0, n, n); } }
+  x.imageSmoothingQuality = 'high'; x.drawImage(i, (n - i.width * k) / 2, (n - i.height * k) / 2, i.width * k, i.height * k);
+  const b = await new Promise(r => c.toBlob(r, 'image/png')); return b ? new File([b], d.name.replace(/\.[^.]*$/, '') + '.png', { type: 'image/png', lastModified: d.lastModified }) : d;
+}
+const veriYap = d => new Promise(r => { const o = new FileReader(); o.onload = () => r(o.result); o.onerror = () => r(''); o.readAsDataURL(d); });
+const logoSakla = async d => { const veri = await veriYap(d); try { if (veri) { localStorage.setItem(LOGOYER, JSON.stringify({ ad: d.name, zaman: d.lastModified, veri })); dispatchEvent(new Event('tp-logo')); } } catch { } };
 async function logoIndir(d) {                // kareye sığdırır, kenarı saydam bırakır
   const o = logoOlcu(), i = await createImageBitmap(d), c = el('canvas', { width: o.px, height: o.px }), x = c.getContext('2d'), k = o.px / Math.max(i.width, i.height);
   x.imageSmoothingQuality = 'high'; x.drawImage(i, (o.px - i.width * k) / 2, (o.px - i.height * k) / 2, i.width * k, i.height * k);
@@ -331,17 +344,18 @@ function logoBagla(g) {                      // g: dosya kutusu. "logosuz" onay�
   const notYaz = () => { const o = logoOlcu(), y = logoKural() + (g.files[0] ? olcu : ''); if (not.textContent !== y) not.textContent = y; ind.hidden = !o; if (o) ind.textContent = `${o.site} için ${o.px}×${o.px} indir`; };
   ind.onclick = () => logoIndir(g.files[0]).catch(() => { not.textContent = 'Logo çevrilemedi, dosya bozuk olabilir.'; }); setInterval(notYaz, 1000);
   let kuruluyor = false, sorulan = '';
-  const ciz = () => { const l = logoOku(), d = g.files[0]; sat.hidden = !d; if (d) { yazi_.textContent = l && l.ad === d.name ? `${d.name} (kayıtlı, her tokenda kullanılır)` : d.name; res.src = l && l.ad === d.name ? l.veri : URL.createObjectURL(d); createImageBitmap(d).then(i => { if (g.files[0] !== d) return; olcu = ` Seçtiğin: ${i.width}×${i.height}, ${Math.max(1, Math.round(d.size / 1024))} KB${i.width === i.height ? '.' : '. Kare değil, yuvarlak gösterilirken kesilebilir.'}`; notYaz(); }).catch(() => { olcu = ' Seçtiğin dosya resim olarak açılamadı.'; notYaz(); }); } notYaz(); sorulan = ''; };
+  const ciz = () => { const l = logoOku(), d = g.files[0]; sat.hidden = !d; if (d) { yazi_.textContent = l && l.ad === d.name ? `${d.name} (kayıtlı, her tokenda kullanılır)` : d.name; res.src = l && l.ad === d.name ? l.veri : URL.createObjectURL(d); createImageBitmap(d).then(i => { if (g.files[0] !== d) return; olcu = ` Şu an: ${i.width}×${i.height}, ${Math.max(1, Math.round(d.size / 1024))} KB${i.width === i.height ? '.' : '. Kare değil.'}`; notYaz(); }).catch(() => { olcu = ' Seçtiğin dosya resim olarak açılamadı.'; notYaz(); }); } notYaz(); sorulan = ''; };
   const getir = () => {
     const l = logoOku(), t = new DataTransfer(); kuruluyor = true;
     try { if (l?.veri) { const [bas, ic] = l.veri.split(','); t.items.add(new File([Uint8Array.from(atob(ic), c => c.charCodeAt(0))], l.ad, { type: bas.slice(5, bas.indexOf(';')), lastModified: l.zaman })); } g.files = t.files; g.dispatchEvent(new Event('change')); } catch { }
     kuruluyor = false; ciz();
   };
   g.addEventListener('change', async () => {
-    if (kuruluyor) return; const d = g.files[0]; if (!d) { getir(); return; } ciz();
+    if (kuruluyor) return; let d = g.files[0]; if (!d) { getir(); return; }
+    const y = await logoHazirla(d); if (g.files[0] !== d) return;
+    if (y !== d) { const t = new DataTransfer(); t.items.add(y); g.files = t.files; d = y; } ciz();
     if (!/^image\/(png|jpeg)$/.test(d.type) || d.size > 1048576) return;
-    const veri = await new Promise(r => { const o = new FileReader(); o.onload = () => r(o.result); o.onerror = () => r(''); o.readAsDataURL(d); });
-    try { if (veri) { localStorage.setItem(LOGOYER, JSON.stringify({ ad: d.name, zaman: d.lastModified, veri })); dispatchEvent(new Event('tp-logo')); } } catch { } ciz();
+    await logoSakla(d); ciz();
   });
   sil.onclick = () => { try { localStorage.removeItem(LOGOYER); } catch { } dispatchEvent(new Event('tp-logo')); };
   addEventListener('tp-logo', getir); setTimeout(getir, 0);
@@ -529,8 +543,8 @@ const solIsaretle = () => {
 };
 new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
 const logoVar = logoBagla($('lo'));
-window.tpKolay = { GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
+window.tpKolay = { logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
-document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=7' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=18' }));
+document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=8' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=19' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();
