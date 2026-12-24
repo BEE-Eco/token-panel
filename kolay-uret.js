@@ -104,7 +104,7 @@ const telefon = /Android|iPhone|iPad/i.test(navigator.userAgent);
 async function bagla(A) {
   if (A.tron) {
     const w = tronCuzdan();
-    if (!w) throw hata(telefon ? 'Tron cüzdanı bulunamadı. Bu sayfayı TronLink ya da Trust Wallet uygulamasının içindeki tarayıcıdan aç.' : 'Tron cüzdanı bulunamadı. TronLink ya da Trust Wallet eklentisini kur, sonra sayfayı yenile.');
+    if (!w) throw hata(window.trustwallet ? 'Trust Wallet bulundu ama bu eklenti sitelere Tron bağlantısı açmıyor. Bilgisayarda TronLink kullan ya da bu sayfayı telefonda Trust Wallet uygulamasının içindeki tarayıcıdan aç.' : telefon ? 'Tron cüzdanı bulunamadı. Bu sayfayı TronLink ya da Trust Wallet uygulamasının içindeki tarayıcıdan aç.' : 'Tron cüzdanı bulunamadı. TronLink ya da Trust Wallet eklentisini kur, sonra sayfayı yenile.');
     try { const y = await w.request?.({ method: 'tron_requestAccounts' }); if (y?.code === 4001) throw y; if (y?.code === 4000) throw Object.assign(new Error(), { code: -32002 }); } catch (e) { if (e?.code === 4001 || e?.code === -32002) throw e; }
     for (let n = 0; n < 20 && !tronBul()?.defaultAddress?.base58; n++) await bek(150);
     const a = tronBul()?.defaultAddress?.base58;
@@ -399,6 +399,6 @@ const solIsaretle = () => {
 new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
 window.tpKolay = { botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
-document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=4' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=3' }));
+document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=4' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=4' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();

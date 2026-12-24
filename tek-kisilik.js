@@ -252,7 +252,7 @@ async function degerler() {
 let bagliAdr = '';
 function cuzdanYaz() {
   const A = AG[acikAg]; $('cu').hidden = !A?.tron; if (!A?.tron) return;
-  const ad = tronAdi(), y = bagliAdr ? `${ad} bağlı: ${bagliAdr.slice(0, 6)}…${bagliAdr.slice(-4)}` : ad ? `${ad} bulundu.` : 'Tron cüzdanı bu tarayıcıda görünmüyor. TronLink ya da Trust Wallet eklentisini kur, açık olduğunu kontrol et, sonra sayfayı yenile.';
+  const ad = tronAdi(), y = bagliAdr ? `${ad} bağlı: ${bagliAdr.slice(0, 6)}…${bagliAdr.slice(-4)}` : ad ? `${ad} bulundu.` : window.trustwallet ? 'Trust Wallet bulundu ama bu eklenti sitelere Tron bağlantısı açmıyor. Bilgisayarda TronLink kullan ya da bu sayfayı telefonda Trust Wallet uygulamasının içindeki tarayıcıdan aç.' : 'Tron cüzdanı bu tarayıcıda görünmüyor. TronLink ya da Trust Wallet eklentisini kur, açık olduğunu kontrol et, sonra sayfayı yenile.';
   if ($('cuY').textContent !== y) $('cuY').textContent = y;
   $('cuB').hidden = !ad || !!bagliAdr;
 }
