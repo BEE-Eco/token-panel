@@ -502,22 +502,22 @@ async function cagir(A, kim, to, data) {
 const sure = () => BigInt(Math.floor(Date.now() / 1000) + 1800);
 const karsiAdr = async (A, k) => (k.f.karsi === SIFIR ? await oku(A, adresCoz(A, A.npm, ''), 'WETH9') : k.f.karsi).toLowerCase();
 // Havuzdaki karşılık ve satış tahmini için gereken değerler
-async function havuzOku(k) {
+async function havuzOku(k, kim = k.f.sahip) {
   const A = agBilgi(k.ag), i = takasA(), karsiA = await karsiAdr(A, k), o = async ad => i.decodeFunctionResult(ad, await cagir(A, SIFIR, k.havuz, i.encodeFunctionData(ad)))[0];
-  const [q, L, para, bak] = await Promise.all([o('slot0'), o('liquidity'), oku(A, karsiA, 'balanceOf', k.havuz), oku(A, k.adr, 'balanceOf', k.f.sahip)]), s = Number(q) / 2 ** 96;
+  const [q, L, para, bak] = await Promise.all([o('slot0'), o('liquidity'), oku(A, karsiA, 'balanceOf', k.havuz), oku(A, k.adr, 'balanceOf', kim)]), s = Number(q) / 2 ** 96;
   return { kok: BigInt(k.adr) < BigInt(karsiA) ? s : 1 / s, L: Number(L), para, bak };
 }
 const satisTahmin = (k, h, miktar_) => { const net_ = Number(miktar_) * (1 - k.f.ucret / 1e6), s2 = 1 / (1 / h.kok + net_ / h.L); return h.L ? { gelir: h.L * (h.kok - s2), fiyat: s2 * s2 * 10 ** (k.f.dt - k.f.dk) } : null; };
-async function basla(k) {
+async function basla(k, herCuzdan) {
   if (agAnahtar() !== k.ag) throw hata('Önce yukarıdan bu tokenın ağını seç.');
   await hazirla(); const A = agBilgiEk(k.ag); yaz('Cüzdanında bağlantıyı onayla...'); const c = await bagla(A);
-  if (c.adr !== k.f.sahip) throw hata('Bunu yalnızca lansmanı yapan cüzdanla yapabilirsin. Cüzdanda o hesabı seç.'); return { A, c };
+  bagliYaz(A, c); if (!herCuzdan && c.adr !== k.f.sahip) throw hata('Bunu yalnızca lansmanı yapan cüzdanla yapabilirsin. Cüzdanda o hesabı seç.'); return { A, c };
 }
 const gelen = (k, r) => { const l = (r.loglar || []).filter(x => x.address.toLowerCase() === k.havuz && x.topics.length === 3 && x.data.length >= 2 + 64 * 5).pop(); if (!l) return null; const [a, b] = E.AbiCoder.defaultAbiCoder().decode(['int256', 'int256'], l.data.slice(0, 130)); return a < 0n ? -a : -b; };
 async function sat(k, tutar) {
   if (mesgul) return; kilitle(true);
   try {
-    const { A, c } = await basla(k), [ham, tur] = TAKAS[k.ag], R = adresCoz(A, ham, 'Takas kontratı'), npm = adresCoz(A, A.npm, 'Havuz kontratı'), yerel = k.f.karsi === SIFIR;
+    const { A, c } = await basla(k, true), [ham, tur] = TAKAS[k.ag], R = adresCoz(A, ham, 'Takas kontratı'), npm = adresCoz(A, A.npm, 'Havuz kontratı'), yerel = k.f.karsi === SIFIR;
     const bak = await oku(A, k.adr, 'balanceOf', c.adr); if (bak < tutar) throw hata(`Cüzdanda ${miktar(bak, k.f.dt)} ${k.f.sembol} var, ${miktar(tutar, k.f.dt)} satılamaz.`);
     const [f1, f2, w1, w2] = await Promise.all([oku(A, R, 'factory'), oku(A, npm, 'factory'), oku(A, R, 'WETH9'), oku(A, npm, 'WETH9')]);
     if (f1 !== f2 || w1 !== w2) throw hata('Takas kontratı bu ağla uyuşmuyor, satış yapılmadı.');
@@ -573,7 +573,7 @@ function satKutusu(k, h) {
     let s = a.value.trim().replace(/\s/g, ''); s = s.includes(',') || /^[1-9]\d{0,2}(\.\d{3})+$/.test(s) ? s.replace(/\./g, '').replace(',', '.') : s;
     v = 0n; if (/^\d{1,18}(\.\d+)?$/.test(s)) { const [x, y = ''] = s.split('.'); v = BigInt(x) * D + BigInt(y.slice(0, k.f.dt).padEnd(k.f.dt, '0')); }
     const e = v && v <= h.bak && satisTahmin(k, h, v); b.disabled = !v || v > h.bak;
-    t.textContent = !a.value.trim() ? `Cüzdanında ${miktar(h.bak, k.f.dt)} ${k.f.sembol} var.` : !v ? 'Satılacak miktarı sayı olarak yaz.' : v > h.bak ? `Cüzdanında yalnızca ${miktar(h.bak, k.f.dt)} ${k.f.sembol} var.` : e ? `Gelecek: yaklaşık ${bicim(e.gelir / 10 ** k.f.dk)} ${k.f.para}. Satıştan sonra fiyat: ${bicim(e.fiyat)} ${k.f.para}.` : 'Gelecek miktar satış öncesi ağdan okunacak.';
+    t.textContent = !a.value.trim() ? `Bağlı cüzdanda (${h.kim.slice(0, 6)}…${h.kim.slice(-4)}) ${miktar(h.bak, k.f.dt)} ${k.f.sembol} var.` : !v ? 'Satılacak miktarı sayı olarak yaz.' : v > h.bak ? `Cüzdanında yalnızca ${miktar(h.bak, k.f.dt)} ${k.f.sembol} var.` : e ? `Gelecek: yaklaşık ${bicim(e.gelir / 10 ** k.f.dk)} ${k.f.para}. Satıştan sonra fiyat: ${bicim(e.fiyat)} ${k.f.para}.` : 'Gelecek miktar satış öncesi ağdan okunacak.';
   };
   a.oninput = hesap; b.onclick = () => sat(k, v); hesap();
   return el('div', {}, el('label', { htmlFor: a.id, textContent: `Satılacak ${k.f.sembol}` }), a, el('div', { className: 'r' }, ...[25n, 50n, 100n].map(y => { const d = el('button', { type: 'button', textContent: y === 100n ? 'Tümü' : '%' + y }); d.onclick = () => { a.value = metin(h.bak * y / 100n); hesap(); }; return d; }), b), t);
@@ -610,7 +610,7 @@ async function listeCiz() {
     const hv = el('div'), alt = el('div'); let acikK = '';
     const ac = (ad, dugme, icerik) => { dugme.onclick = async () => { if (mesgul) return; if (acikK === ad) { acikK = ''; alt.replaceChildren(); return; } acikK = ad; alt.replaceChildren(el('p', { className: 's', textContent: 'Ağdan okunuyor...' })); try { const x = await icerik(); if (acikK === ad) alt.replaceChildren(x); } catch (e) { if (acikK === ad) alt.replaceChildren(el('p', { className: 's', textContent: e?.bizim ? e.message : 'Şu an okunamadı, yeniden dene.' })); } }; r.append(dugme); };
     if (!k.cekildi) {
-      if (k.alindi) ac('sat', el('button', { type: 'button', textContent: 'Sat' }), async () => satKutusu(k, await havuzOku(k)));
+      if (k.alindi) ac('sat', el('button', { type: 'button', textContent: 'Sat' }), async () => { const { c } = await basla(k, true); yaz(''); return satKutusu(k, { ...await havuzOku(k, c.adr), kim: bagliAdr }); });
       ac('cek', el('button', { type: 'button', textContent: 'Likiditeyi çek' }), async () => cekKutusu(k, await cekHazirla(k)));
       havuzOku(k).then(h => { if (no === cizNo) hv.textContent = `Havuzdaki para: ${miktar(h.para, k.f.dk)} ${k.f.para}`; }).catch(() => {});
     } else hv.textContent = 'Likiditeyi çektin.';
