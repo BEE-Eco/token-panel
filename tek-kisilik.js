@@ -4,7 +4,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('tekKisilik')) return;
-const { AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E, K;
 const SIFIR = '0x' + '0'.repeat(40);
 // npm: havuz kontratı (NonfungiblePositionManager). Kaynak: Uniswap, PancakeSwap ve SunSwap'ın kendi belgeleri
@@ -204,7 +204,7 @@ kok.innerHTML = `<style>${T.stil}#bas{width:100%;min-height:54px;justify-content
 select{width:100%;min-height:48px;font:inherit;border:1px solid light-dark(#d0d8e8,#33457a);border-radius:10px;padding:8px 12px;background:light-dark(#fff,#0b1533);color:inherit}.onay{display:flex;gap:10px;align-items:center;margin-top:16px}.onay input{width:20px;height:20px;flex:none;min-height:0;margin:0}.onay label{margin:0}
 #ozet{margin-top:14px;padding:12px 14px;border-radius:10px;border:1px solid light-dark(#d8deeb,#22305a)}#ozet p{margin:4px 0}.esit{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}@media(max-width:520px){.esit{grid-template-columns:1fr}}</style>
 <div class="k"><p style="margin:0 0 6px"><span id="gercek"></span></p><h2 id="b"></h2>
-<p class="s" id="ne"></p>
+<p class="s" id="ne"></p><div class="r" id="cu" hidden><span id="cuY" style="align-self:center"></span><button type="button" id="cuB">Cüzdanı bağla</button></div>
 <form id="f" novalidate><div class="iki"><div><label for="ad">Token adı</label><input id="ad" maxlength="50" autocomplete="off"></div><div><label for="se">Sembol</label><input id="se" maxlength="12" autocomplete="off" autocapitalize="characters"></div></div>
 <div class="esit"><div><label for="ka">Karşı varlık</label><select id="ka"></select></div><div><label for="on">Ondalık</label><select id="on"><option>6</option><option>9</option><option>18</option></select></div></div>
 <div id="kaE" hidden><label for="kaA">Karşı varlığın token adresi</label><input id="kaA" autocomplete="off" spellcheck="false"></div>
@@ -248,6 +248,14 @@ async function degerler() {
   if (arz >= 1n << 127n) throw hata('Toplam arz çok büyük.', { alan: 'ar' });
   return { A, dt, arzTam, arz, butce, hedef, k, ucret, aralik, e: egri({ arz, butce, hedef, dt, dk: k.dk, ucret, aralik }) };
 }
+// Tron'da hangi cüzdanın bulunduğu yazılır; eklenti siteye görünmüyorsa neden bağlanmadığı belli olsun
+let bagliAdr = '';
+function cuzdanYaz() {
+  const A = AG[acikAg]; $('cu').hidden = !A?.tron; if (!A?.tron) return;
+  const ad = tronAdi(), y = bagliAdr ? `${ad} bağlı: ${bagliAdr.slice(0, 6)}…${bagliAdr.slice(-4)}` : ad ? `${ad} bulundu.` : 'Tron cüzdanı bu tarayıcıda görünmüyor. TronLink ya da Trust Wallet eklentisini kur, açık olduğunu kontrol et, sonra sayfayı yenile.';
+  if ($('cuY').textContent !== y) $('cuY').textContent = y;
+  $('cuB').hidden = !ad || !!bagliAdr;
+}
 let ozNo = 0, ozZ;
 function ozetle() { clearTimeout(ozZ); ozZ = setTimeout(ozetYaz, 250); }
 async function ozetYaz() {
@@ -265,6 +273,7 @@ function agYaz() {
   $('b').textContent = `Tek Kişilik Lansman · ${A.ad}`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : '';
   $('ne').textContent = `Token ve eğri ${Y.dex} üzerinde kurulur. Başlangıç fiyatı sıfıra çok yakındır. Eğrinin tamamını bütçen kadar ödeyerek alırsın, arzın neredeyse tamamı cüzdanına gelir, fiyat hedef fiyata çıkar. Kendi testin içindir: fiyatın arkasında sadece senin koyduğun para durur, birkaç token satılırsa fiyat düşer.`;
   $('not').textContent = `Cüzdan bu ağda ilk sefer 2, sonra 1 onay ister (${Object.keys(Y.para).join(' ya da ') || 'başka token'} seçersen 1 ya da 2 onay daha). Havuzdaki para kilitli değildir: likidite NFT'si cüzdanına gelir, istediğinde ${Y.dex} sitesinden çekersin. Token'da sonradan basma, dondurma ve vergi yoktur. Ad, sembol ve ayarlar sonradan değiştirilemez.`;
+  bagliAdr = ''; cuzdanYaz();
   $('ka').replaceChildren(...Object.keys(Y.para).map(x => new Option(x + ' (dolar)', x)), new Option(A.para, 'yerel'), new Option('Başka token (adres gir)', 'elle'));
   if (esk && [...$('ka').options].some(o => o.value === esk)) $('ka').value = esk;
   $('uc').replaceChildren(...(UCRET[Y.dex] || UCRET._).map(([u, a]) => new Option('%' + (u / 10000).toLocaleString('tr-TR'), u + ',' + a)));
@@ -358,6 +367,7 @@ async function listeCiz() {
 }
 $('f').onsubmit = e => { e.preventDefault(); baslat(); };
 $('yen').onclick = listeCiz;
+$('cuB').onclick = async () => { try { await hazirla(); yaz('Cüzdanında bağlantıyı onayla...'); bagliAdr = tGoster((await bagla(agBilgi(acikAg))).adr); yaz(''); cuzdanYaz(); } catch (e) { hataYaz(e); } };
 for (const i of ['ar', 'bu', 'he', 'kaA', 'se']) $(i).oninput = ozetle;
 for (const i of ['on', 'uc']) $(i).onchange = ozetle;
 for (const i of ['ka', 'al']) $(i).onchange = etiket;
@@ -385,7 +395,11 @@ const rozet = () => {
 const agDegis = () => {
   const ag = agAnahtar(); rozet();
   if (!ag) { acikAg = ''; if (!kutu.hidden) { goz(false); satir()?.click(); } return; }
-  if (ag !== acikAg && !mesgul) { acikAg = ag; onayli = ''; yaz(''); agYaz(); }
+  if (ag !== acikAg && !mesgul) {
+    const ilk = !acikAg; acikAg = ag; onayli = ''; yaz(''); agYaz();
+    // Sayfa bu ekranların adresiyle açıldıysa ya da Solana'dan gelindiyse panelin giriş kutusu yerine ekranın kendisi açılır
+    if (ilk && kutu.hidden && ['#solo', '#dbc', '#karsilik'].includes(location.hash)) setTimeout(() => document.querySelector(`nav a[href="${location.hash}"]`)?.click(), 0);
+  } else cuzdanYaz();
 };
 // window üzerinde dinlenir: diğer ekranların belge dinleyicilerinden önce çalışır
 addEventListener('click', e => {
