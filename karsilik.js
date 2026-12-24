@@ -1,6 +1,5 @@
 /* Karşılık Göstergesi: Ethereum, Base, BNB ve Tron. Solana'daki ekran panelin kendisindedir, ona dokunmaz.
-   Yalnızca ağdan okur: cüzdan bağlamaz, işlem imzalatmaz. kolay-uret.js'ten sonra yüklenir.
-   Tek Kişilik Lansman yalnızca Solana'dadır; diğer ağlarda o satır bunu söyler. */
+   Yalnızca ağdan okur: cüzdan bağlamaz, işlem imzalatmaz. kolay-uret.js'ten sonra yüklenir. */
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('karsilikEkran')) return;
@@ -60,7 +59,7 @@ function kayitlar(ag) {
   const bas = A.tron ? `tp:tron:${ag}:` : `tp:evm:${ag}:`;
   let anahtarlar = []; try { anahtarlar = Object.keys(localStorage); } catch { }
   for (const k of anahtarlar) if (k.startsWith(bas)) for (const x of dizi(k)) if (x?.a) ekle(x.a, k.slice(bas.length), x.symbol || x.name);
-  for (const yer of ['kolay-uret', 'egri-lansman']) for (const x of dizi(yer)) if (x?.ag === ag && x.durum === 'tamam' && x.adr) ekle(x.adr, x.f?.sahip, x.f?.sembol);
+  for (const yer of ['kolay-uret', 'egri-lansman', 'tek-kisilik']) for (const x of dizi(yer)) if (x?.ag === ag && x.durum === 'tamam' && x.adr) ekle(x.adr, x.f?.sahip, x.f?.sembol);
   return [...m.values()];
 }
 
@@ -81,8 +80,7 @@ select{width:100%;min-height:48px;font:inherit;border:1px solid #d0d8e8;border-r
 <label for="havuz">Sabit havuzdaki karşılık (elle, isteğe bağlı)</label><input id="havuz" inputmode="decimal" autocomplete="off" placeholder="Boş kalabilir">
 <div class="onay"><input type="checkbox" id="dus" checked><label for="dus">Benim ve kasanın elindeki satılmamış tokenlar dolaşımdan düşülsün</label></div>
 <div id="benKutu"><label for="ben">Kendi cüzdan adresin</label><input id="ben" autocomplete="off" spellcheck="false" placeholder="Boşsa yalnızca kasadaki düşülür"></div>
-<button id="bas">Hesapla</button></form><div id="d" role="status" hidden></div><div id="s" hidden></div></div>
-<div id="yok" class="k" hidden><h2>Tek Kişilik Lansman</h2><p>Bu bölüm yalnızca Solana'da var. <span id="yokAg"></span> ağında lansman için Eğrili Lansman'ı kullan: fiyat gerçek alımlarla oluşur.</p><div class="r"><button type="button" id="egriAc">Eğrili Lansman'ı aç</button></div></div>`;
+<button id="bas">Hesapla</button></form><div id="d" role="status" hidden></div><div id="s" hidden></div></div>`;
 const $ = i => kok.getElementById(i);
 ana.after(kutu);
 
@@ -124,7 +122,6 @@ async function hazirla() {
 function doldur() {
   const A = AG[acikAg], eski = oku('tp-karsilik')?.[acikAg] || {};
   $('b').textContent = `Karşılık Göstergesi · ${A.ad}`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : '';
-  $('yokAg').textContent = A.ad;
   $('kasa').value = eski.kasa || ''; $('var').value = eski.varlik || VARLIK[acikAg] || ''; $('ref').value = eski.ref || '1'; $('havuz').value = eski.havuz || ''; $('adr').value = '';
   $('kasa').placeholder = $('adr').placeholder = A.tron ? 'T ile başlayan adres' : '0x ile başlayan adres';
   liste = []; $('tok').replaceChildren(); varNotYaz();
@@ -172,11 +169,10 @@ $('tok').onchange = secildi;
 $('dus').onchange = () => { $('benKutu').hidden = !$('dus').checked; sonucSil(); };
 $('var').oninput = () => { varNotYaz(); sonucSil(); };
 for (const i of ['adr', 'kasa', 'ref', 'havuz', 'ben']) $(i).oninput = sonucSil;
-$('egriAc').onclick = () => document.querySelector('nav a[href="#dbc"]')?.click();
 
 /* ---------- menü ---------- */
-const BIZIM = ['#karsilik', '#solo'];
-document.head.append(el('style', { textContent: 'nav[data-karsilik] a:not([data-secili]){background:transparent!important;color:inherit!important}nav a[data-bizim]{opacity:1!important;pointer-events:auto!important;cursor:pointer}nav a[data-bizim] .kar-yakinda{display:none!important}nav a[data-bizim][href="#solo"]{white-space:nowrap}nav a[data-bizim][href="#solo"]::after{content:"Solana";margin-left:auto;font-size:11px;opacity:.7}' }));
+const BIZIM = ['#karsilik'];
+document.head.append(el('style', { textContent: 'nav[data-karsilik] a:not([data-secili]){background:transparent!important;color:inherit!important}nav a[data-bizim]{opacity:1!important;pointer-events:auto!important;cursor:pointer}nav a[data-bizim] .kar-yakinda{display:none!important}' }));
 const satir = h => document.querySelector(`nav a[href="${h}"]`);
 function rozet() {
   const bizim = !!agAnahtar();
@@ -196,7 +192,7 @@ function kapat() {
 }
 // Panelin diğer ek ekranları açıksa kapatılır
 function digerleriniKapat() {
-  for (const [id, nit, sec] of [['kolayUret', 'data-kolay', '#kolayNav'], ['egriLansman', 'data-egri', 'nav a[href="#dbc"]']]) {
+  for (const [id, nit, sec] of [['kolayUret', 'data-kolay', '#kolayNav'], ['egriLansman', 'data-egri', 'nav a[href="#dbc"]'], ['tekKisilik', 'data-tek', 'nav a[href="#solo"]']]) {
     const k = document.getElementById(id); if (k) k.hidden = true;
     document.querySelector('nav')?.removeAttribute(nit);
     const a = document.querySelector(sec); if (a) { a.style.background = ''; a.style.color = ''; }
@@ -206,8 +202,8 @@ async function ac(h) {
   const ag = agAnahtar(); if (!ag) return;
   digerleriniKapat();
   const yeni = ag !== acikAg; acik = h; kutu.hidden = false; ana.style.display = 'none'; isaretle(h);
-  kutu.setAttribute('aria-label', h === '#solo' ? 'Tek Kişilik Lansman' : 'Karşılık Göstergesi');
-  $('ks').hidden = h !== '#karsilik'; $('yok').hidden = h !== '#solo';
+  kutu.setAttribute('aria-label', 'Karşılık Göstergesi');
+  
   try { E = await T.ethers(); } catch (e) { yaz(e.message, 1); return; }
   if (agAnahtar() !== ag) return;
   if (yeni) { acikAg = ag; doldur(); }

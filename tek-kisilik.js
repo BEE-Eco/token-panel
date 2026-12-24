@@ -1,0 +1,399 @@
+/* Tek Kişilik Lansman: Tron (SunSwap V3), Ethereum ve Base (Uniswap V3), BNB (PancakeSwap V3).
+   Solana'daki ekran panelin kendisindedir, ona dokunmaz. kolay-uret.js'ten sonra yüklenir, özel anahtar istemez.
+   Kaynak: tek-kisilik-kontrat.json içindeki "girdi". */
+(() => {
+const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
+if (!T || !net || !ana || document.getElementById('tekKisilik')) return;
+const { AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+let E, K;
+const SIFIR = '0x' + '0'.repeat(40);
+// npm: havuz kontratı (NonfungiblePositionManager). Kaynak: Uniswap, PancakeSwap ve SunSwap'ın kendi belgeleri
+const YER = {
+  'eth-main':     { npm: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88', dex: 'Uniswap V3', para: { USDC: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', USDT: '0xdAC17F958D2ee523a2206206994597C13D831ec7' }, poz: n => 'https://app.uniswap.org/positions/v3/ethereum/' + n },
+  'base-main':    { npm: '0x03a520b32C04BF3bEEf7BEb72E919cf822Ed34f1', dex: 'Uniswap V3', para: { USDC: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913' }, poz: n => 'https://app.uniswap.org/positions/v3/base/' + n },
+  'bsc-main':     { npm: '0x46A15B0b27311cedF172AB29E4f4766fbE7F4364', dex: 'PancakeSwap V3', para: { USDT: '0x55d398326f99059fF775485246999027B3197955', USDC: '0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d' }, poz: n => `https://pancakeswap.finance/liquidity/${n}?chain=bsc` },
+  'eth-sepolia':  { npm: '0x1238536071E1c677A632429e3655c799b22cDA52', dex: 'Uniswap V3', para: {} },
+  'base-sepolia': { npm: '0x27F971cb582BF9E50F397e4d29a5C7A34f11faA2', dex: 'Uniswap V3', para: {} },
+  'bsc-testnet':  { npm: '0x427bF5b37357632377eCbEC9de3626C71A5396c1', dex: 'PancakeSwap V3', para: {} },
+  'tron-main':    { npm: 'TLSWrv7eC1AZCXkRjpqMZUmvgd99cj7pPF', dex: 'SunSwap V3', para: { USDT: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' }, poz: () => 'https://sun.io/' },
+  'tron-nile':    { npm: 'TPQzqHbCzQfoVdAV6bLwGDos8Lk2UjXz2R', dex: 'SunSwap V3', para: {} }
+};
+const UCRET = { 'PancakeSwap V3': [[2500, 50], [10000, 200], [500, 10]], _: [[3000, 60], [10000, 200], [500, 10]] };
+const GAZ = 7500000;      // lansman işleminin yaklaşık gazı; kontrat kurulmadan önceki bakiye denetimi için
+const agBilgi = k => ({ ...AG[k], anahtar: k, ...YER[k] });
+const hazirla = async () => {
+  E = await T.ethers();
+  try { if (!K) { const y = await fetch('tek-kisilik-kontrat.json?v=1'); if (!y.ok) throw 0; K = await y.json(); } } catch { throw hata('Lansman dosyası yüklenemedi. İnternetini kontrol edip yeniden dene.'); }
+};
+
+/* ---------- eğri hesabı ---------- */
+const TIK = Math.log(1.0001);
+const karekok = n => { if (n < 2n) return n; let x = 1n << BigInt((n.toString(2).length + 1) >> 1); for (;;) { const y = (x + n / x) >> 1n; if (y >= x) return x; x = y; } };
+// arz, butce: en küçük birimde. hedef: "1 token kaç karşılık" (1e18 ile çarpılmış tam sayı)
+function egri({ arz, butce, hedef, dt, dk, ucret, aralik }) {
+  const p = Number(hedef) / 1e18 * 10 ** (dk - dt), S = Number(arz), net_ = Number(butce) * (1 - ucret / 1e6) * 0.99999;
+  const t1 = Math.log(p) / TIK, ust = (Math.floor(t1 / aralik) + 1) * aralik, k = t => Math.exp(t * TIK / 2);
+  if (net_ >= S * p * 0.8) throw hata('Bütçe bu arz ve hedef fiyat için çok yüksek. Bütçeyi azalt ya da arzı artır.');
+  const L = a => S / (1 / k(a) - 1 / k(ust)), bedel = a => L(a) * (Math.sqrt(p) - k(a));
+  let alt = Math.min(Math.floor(2 * Math.log(net_ / S / Math.sqrt(p)) / TIK / aralik) * aralik + 4 * aralik, Math.floor(t1 / aralik) * aralik - aralik);
+  while (alt > -887000 && bedel(alt) > net_) alt -= aralik;
+  if (alt <= -887000 || ust >= 887000) throw hata('Bu değerlerle eğri kurulamıyor. Bütçeyi artır ya da arzı azalt.');
+  if (L(alt) < 1e6) throw hata('Bütçe bu token için çok küçük, eğri hassas kurulamıyor. Bütçeyi artır.');
+  const kok = karekok(hedef * 10n ** BigInt(dk) * (1n << 192n) / (10n ** 18n * 10n ** BigInt(dt)));
+  return { alt, ust, kok, odenecek: bedel(alt) / (1 - ucret / 1e6), alinacak: L(alt) * (1 / k(alt) - 1 / Math.sqrt(p)), bas: Math.exp(alt * TIK) * 10 ** (dt - dk) };
+}
+
+/* ---------- ağ okuma ve işlem ---------- */
+const hex41 = a => '41' + a.slice(2).toLowerCase();
+const goster = (A, a) => A.tron ? tGoster(a) : E.getAddress(a);
+function adresCoz(A, metin, ne) {
+  const a = String(metin).trim();
+  try {
+    if (!A.tron) return E.getAddress(a).toLowerCase();
+    const x = '0x' + E.toBeHex(E.decodeBase58(a), 25).slice(4, 44); if (tGoster(x) !== a) throw 0; return x;
+  } catch { throw hata(`${ne} geçerli bir ${A.ad} adresi değil.`); }
+}
+const arayuz = () => new E.Interface([...K.abi, 'function decimals() view returns (uint8)', 'function symbol() view returns (string)', 'function balanceOf(address) view returns (uint256)', 'function allowance(address,address) view returns (uint256)', 'function approve(address,uint256)',
+  'function factory() view returns (address)', 'function WETH9() view returns (address)', 'function feeAmountTickSpacing(uint24) view returns (int24)']);
+async function oku(A, to, ad, ...p) {
+  const i = arayuz(), data = i.encodeFunctionData(ad, p); let c;
+  if (A.tron) { const r = await istek(A, '/wallet/triggerconstantcontract', { owner_address: hex41(SIFIR), contract_address: hex41(to), data: data.slice(2) }); c = '0x' + (r.constant_result?.[0] || ''); }
+  else c = await rpc(A, 'eth_call', { to, data }, 'latest');
+  if (!c || c === '0x') throw hata('Kontrat okunamadı.', { bos: true });
+  return i.decodeFunctionResult(ad, c)[0];
+}
+const paraBakiye = async (A, a) => A.tron ? BigInt((await istek(A, '/wallet/getaccount', { address: hex41(a) })).balance || 0) : BigInt(await rpc(A, 'eth_getBalance', a, 'latest'));
+const HANE = A => A.tron ? 6 : 18;
+
+// Tron işlemi sayfada kurulur: sunucunun hazırladığı işlem imzalanmaz
+function tronTx(sahip, to, veri, deger, blok, limit, simdi) {
+  const s = hex41(sahip), ref = blok.blockID.slice(16, 32), rb = BigInt(blok.block_header.raw_data.number).toString(16).padStart(16, '0').slice(12), son = simdi + 600000;
+  let tur, no, ic, value;
+  if (to) {
+    tur = 'TriggerSmartContract'; no = 31; ic = byt(1, s) + byt(2, hex41(to)) + say(3, deger) + byt(4, veri);
+    value = { owner_address: s, contract_address: hex41(to), data: veri, ...(deger ? { call_value: deger } : {}) };
+  } else {
+    const ad = 'TekKisilikLansman'; tur = 'CreateSmartContract'; no = 30;
+    ic = byt(1, s) + byt(2, byt(1, s) + byt(4, veri) + say(6, 100) + yazi(7, ad) + say(8, 10000000));
+    value = { owner_address: s, new_contract: { bytecode: veri, consume_user_resource_percent: 100, name: ad, origin_address: s, origin_energy_limit: 10000000 } };
+  }
+  const url = 'type.googleapis.com/protocol.' + tur;
+  const ham = byt(1, rb) + byt(4, ref) + say(8, son) + byt(11, say(1, no) + byt(2, yazi(1, url) + byt(2, ic))) + say(14, simdi) + say(18, limit);
+  const txID = E.sha256('0x' + ham).slice(2);
+  return { son, adres: '0x' + E.keccak256('0x' + txID + s).slice(26), tx: { visible: false, txID, raw_data_hex: ham, raw_data: { contract: [{ parameter: { value, type_url: url }, type: tur }], ref_block_bytes: rb, ref_block_hash: ref, expiration: son, fee_limit: limit, timestamp: simdi } } };
+}
+// Ücreti hesaplar ve ağda dener. tx: { to?, data: '0x..', value: BigInt }
+async function dene(A, sahip, tx, ek = 0n) {
+  const bak = await paraBakiye(A, sahip), h = HANE(A);
+  const az = gerek => hata(`Cüzdanda yeterli ${A.para} yok. En az ${sayiYaz(gerek, h)} ${A.para} gerekli, sende ${sayiYaz(bak, h)} ${A.para} var. Bu adım yapılmadı.`);
+  if (bak < tx.value + ek) throw az(tx.value + ek);
+  let ust, limit;
+  if (A.tron) {
+    const [r, c] = await Promise.all([istek(A, '/wallet/triggerconstantcontract', { owner_address: hex41(sahip), ...(tx.to ? { contract_address: hex41(tx.to) } : {}), data: tx.data.slice(2), call_value: Number(tx.value) }), istek(A, '/wallet/getchainparameters', {})]);
+    if (!r.result?.result || !r.energy_used || r.transaction?.ret?.[0]?.ret === 'FAILED') throw hata('Tron ağı deneme işlemini kabul etmedi, bu adım yapılmadı.' + neden(r.constant_result?.[0]));
+    const g = k => BigInt(c.chainParameter.find(x => x.key === k)?.value || 0);
+    limit = BigInt(r.energy_used) * (g('getEnergyFee') || 100n) * 13n / 10n;
+    ust = limit + BigInt(tx.data.length / 2 + 500) * (g('getTransactionFee') || 1000n);
+    if (limit > (g('getMaxFeeLimit') || 15000000000n)) throw hata('Bu işlem Tron\'un izin verdiği en yüksek ücreti aşıyor, yapılmadı.');
+  } else {
+    const t = { from: sahip, data: tx.data, value: '0x' + tx.value.toString(16), ...(tx.to ? { to: tx.to } : {}) };
+    try { limit = BigInt(await rpc(A, 'eth_estimateGas', t)) * 12n / 10n; }
+    catch (e) { if (!e.rpc) throw e; if (/insufficient funds/i.test(e.message)) throw hata(`Cüzdandaki ${A.para} bu işlem ve ağ ücreti için yetmiyor. Bu adım yapılmadı.`); throw hata('Ağ deneme işlemini kabul etmedi, bu adım yapılmadı. Neden: ' + cevir(e.message.slice(0, 160))); }
+    ust = limit * BigInt(await rpc(A, 'eth_gasPrice'));
+  }
+  if (bak < tx.value + ust + ek) throw az(tx.value + ust + ek);
+  return { ust, limit };
+}
+const cevir = m => /butce yetmedi/.test(m) ? 'bütçe hedef fiyata ulaşmaya yetmiyor. Araya başka alım girmiş olabilir.' : /havuz var/.test(m) ? 'bu token için havuz zaten açılmış.' : /odeme olmadi/.test(m) ? 'karşılık tokenı çekilemedi, bakiyeni ve onayını kontrol et.' : m;
+const neden = c => { try { return c?.startsWith('08c379a0') ? ' Neden: ' + cevir(E.AbiCoder.defaultAbiCoder().decode(['string'], '0x' + c.slice(8))[0]) : ''; } catch { return ''; } };
+
+// Cüzdana gönderir. Gönderilen işlem ağda beklenmeden önce "kayit" ile saklanır.
+async function gonder(A, c, tx, u, kayit) {
+  if (A.tron) {
+    const blok = await istek(A, '/wallet/getnowblock', {}), t = tronTx(c.adr, tx.to, tx.data.slice(2), Number(tx.value), blok, Number(u.limit), Math.max(Date.now(), blok.block_header.raw_data.timestamp));
+    const im = await tronBul().trx.sign(structuredClone(t.tx)), s = im?.signature?.[0]?.replace(/^0x/, '');
+    if (!/^[0-9a-f]{130}$/i.test(s || '') || im.txID !== t.tx.txID) throw hata('TronLink işlemi imzalamadı. Bu adım yapılmadı.');
+    const k = { hash: t.tx.txID, son: t.son, imzali: byt(1, t.tx.raw_data_hex) + byt(2, s.toLowerCase()), ...(tx.to ? {} : { adr: t.adres }) };
+    kayit(k);
+    const y = await istek(A, '/wallet/broadcasthex', { transaction: k.imzali }).catch(() => null);
+    if (y && !y.result && y.code && !/DUP_TRANSACTION|SUCCESS|SERVER_BUSY|OTHER_ERROR|NO_CONNECTION|NOT_ENOUGH_EFFECTIVE/.test(y.code)) { kayit(null); throw hata('Tron ağı işlemi kabul etmedi, bu adım yapılmadı. Neden: ' + (/BAND/.test(y.code) ? 'TRX yetersiz.' : y.code)); }
+    return k;
+  }
+  const blok = Number(await rpc(A, 'eth_blockNumber'));
+  const hash = await c.p.request({ method: 'eth_sendTransaction', params: [{ from: c.adr, ...(tx.to ? { to: tx.to } : {}), data: tx.data, value: '0x' + tx.value.toString(16), gas: '0x' + u.limit.toString(16) }] });
+  if (!/^0x[0-9a-f]{64}$/i.test(hash || '')) throw hata('Cüzdan işlem numarası vermedi. Yeniden denemeden önce cüzdanındaki son işlemlere bak.');
+  const k = { hash, blok }; kayit(k); return k;
+}
+// { durum: 'tamam' | 'olmadi' | 'belirsiz', loglar, adr }
+async function bekle(A, k, bak) {
+  for (let n = 0; n < 260; n++) {
+    try {
+      if (A.tron) {
+        const i = await istek(A, '/wallet/gettransactioninfobyid', { value: k.hash });
+        if (i.id) return i.result === 'FAILED' || (i.receipt?.result && i.receipt.result !== 'SUCCESS') ? { durum: 'olmadi' } : { durum: 'tamam', adr: k.adr, loglar: (i.log || []).map(l => ({ address: '0x' + l.address.slice(-40), topics: l.topics.map(x => '0x' + x), data: '0x' + (l.data || '') })) };
+        if ((await istek(A, '/walletsolidity/getnowblock', {})).block_header?.raw_data?.timestamp > k.son + 60000 && !(await istek(A, '/wallet/gettransactioninfobyid', { value: k.hash })).id) return { durum: 'olmadi' };
+        if (n % 5 === 4 && k.imzali) istek(A, '/wallet/broadcasthex', { transaction: k.imzali }).catch(() => {});
+      } else {
+        const r = await rpc(A, 'eth_getTransactionReceipt', k.hash);
+        if (r) return BigInt(r.status) === 1n ? { durum: 'tamam', loglar: r.logs, adr: r.contractAddress?.toLowerCase() } : { durum: 'olmadi' };
+        if (bak && n > 3 && n % 4 === 0) { const l = await bak(); if (l) return l; }     // cüzdanda hızlandırılan işlemin numarası değişir
+      }
+    } catch (e) { if (!e.ag && !e.rpc && !e.bos) throw e; }
+    await bek(3000);
+  }
+  return { durum: 'belirsiz' };
+}
+const belirsiz = () => hata('Sonuç henüz belli değil. Yeniden başlatmadan önce sayfayı biraz sonra yenile, kaldığı yerden bakar.');
+
+/* ---------- kayıt ---------- */
+const YERI = 'tek-kisilik', FAB = 'tek-kisilik-fab';
+const json = (k, b) => { try { return JSON.parse(localStorage.getItem(k)) ?? b; } catch { return b; } };
+const liste = () => { const l = json(YERI, []); return Array.isArray(l) ? l : []; };
+const kaydet = k => { try { const l = liste(), n = l.findIndex(x => x.no === k.no); if (n < 0) l.unshift(k); else l[n] = k; localStorage.setItem(YERI, JSON.stringify(l.slice(0, 100))); } catch { } };
+const fabYaz = (ag, adr, v) => { try { const f = json(FAB, {}); if (v) f[ag + adr] = v; else delete f[ag + adr]; localStorage.setItem(FAB, JSON.stringify(f)); } catch { } };
+
+/* ---------- lansman adımları ---------- */
+const fabUygun = async (A, adr, sahip) => { try { return (await oku(A, adr, 'sahip')).toLowerCase() === sahip && (await oku(A, adr, 'npm')).toLowerCase() === adresCoz(A, A.npm, 'Havuz kontratı'); } catch (e) { if (e.bos) return false; throw e; } };
+async function fabrika(A, c, ek, yaz) {
+  let f = json(FAB, {})[A.anahtar + c.adr];
+  if (f && !f.tamam) {
+    yaz('Önceki kurulum adımının sonucu bekleniyor...'); const r = await bekle(A, f);
+    if (r.durum === 'belirsiz') throw belirsiz();
+    if (r.durum === 'tamam') { f = { adr: r.adr, tamam: 1 }; fabYaz(A.anahtar, c.adr, f); } else { f = null; fabYaz(A.anahtar, c.adr); }
+  }
+  if (f) { if (await fabUygun(A, f.adr, c.adr)) return f.adr; fabYaz(A.anahtar, c.adr); }
+  const tx = { data: '0x' + K.kod + E.AbiCoder.defaultAbiCoder().encode(['address'], [adresCoz(A, A.npm, 'Havuz kontratı')]).slice(2), value: 0n };
+  yaz('Lansman kontratı ağda deneniyor...'); const u = await dene(A, c.adr, tx, ek);
+  yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında onayla: lansman kontratının kurulumu. Bu ağda yalnızca bir kez gerekir. Ağ ücreti en çok ${sayiYaz(u.ust, HANE(A))} ${A.para}.`);
+  const k = await gonder(A, c, tx, u, v => fabYaz(A.anahtar, c.adr, v));
+  yaz('Lansman kontratı kuruluyor, bekleniyor...'); const r = await bekle(A, k);
+  if (r.durum === 'belirsiz') throw belirsiz();
+  if (r.durum === 'olmadi') { fabYaz(A.anahtar, c.adr); throw hata('Lansman kontratı kurulamadı. Token oluşmadı, yeniden deneyebilirsin.'); }
+  for (let n = 0; n < 10; n++) { if (await fabUygun(A, r.adr, c.adr)) { fabYaz(A.anahtar, c.adr, { adr: r.adr, tamam: 1 }); return r.adr; } await bek(2000); }
+  throw hata('Lansman kontratı kuruldu ama doğrulanamadı. Biraz sonra yeniden dene.');
+}
+async function izinVer(A, c, para, fab, tutar, ad, yaz) {
+  const i = arayuz(), var_ = await oku(A, para, 'allowance', c.adr, fab);
+  if (var_ >= tutar) return;
+  for (const t of var_ > 0n ? [0n, tutar] : [tutar]) {        // USDT, sıfırlanmadan yeni izin kabul etmez
+    const tx = { to: para, data: i.encodeFunctionData('approve', [fab, t]), value: 0n }, u = await dene(A, c.adr, tx);
+    yaz(`Cüzdanında onayla: ${t ? 'bütçen kadar ' + ad + ' kullanma izni' : 'eski iznin sıfırlanması'}.`);
+    const r = await bekle(A, await gonder(A, c, tx, u, () => {}));
+    if (r.durum !== 'tamam') throw r.durum === 'belirsiz' ? belirsiz() : hata('İzin işlemi olmadı. Token oluşmadı.');
+  }
+  for (let n = 0; n < 10 && await oku(A, para, 'allowance', c.adr, fab) < tutar; n++) await bek(2000);
+}
+const lansmanLogu = (r, fab) => { const i = arayuz(); for (const l of r.loglar || []) if (l.address.toLowerCase() === fab) { const p = i.parseLog(l); if (p?.name === 'Lansman') return p.args; } };
+async function bitir(k) {
+  const A = agBilgi(k.ag), i = arayuz();
+  const r = await bekle(A, k, async () => { const l = (await rpc(A, 'eth_getLogs', { address: k.fab, fromBlock: '0x' + k.blok.toString(16), toBlock: 'latest', topics: [i.getEvent('Lansman').topicHash] })); return l.length ? { durum: 'tamam', loglar: [l[l.length - 1]] } : null; });
+  if (r.durum === 'belirsiz') throw belirsiz();
+  const g = r.durum === 'tamam' && lansmanLogu(r, k.fab);
+  delete k.imzali; k.durum = g ? 'tamam' : 'olmadi';
+  if (g) Object.assign(k, { adr: g.token.toLowerCase(), havuz: g.havuz.toLowerCase(), poz: String(g.pozisyon), odenen: String(g.odenen), alinan: String(g.alinan), alindi: g.odenen > 0n });
+  kaydet(k); listeCiz();
+  if (!g) throw hata('İşlem ağda gerçekleşmedi, token oluşmadı. Yalnızca ağ ücreti gitti. Yeniden deneyebilirsin.');
+  yaz([el('b', { textContent: `${k.f.ad} hazır.` }), el('div', { className: 'm', textContent: goster(A, k.adr) }), k.alindi ? `Ödediğin: ${miktar(k.odenen, k.f.dk)} ${k.f.para}. Cüzdanına gelen: ${miktar(k.alinan, k.f.dt)} ${k.f.sembol}.` : 'Eğri kuruldu ve herkese açık. Aşağıdan "Eğrinin tamamını al" ile al.']);
+}
+
+/* ---------- ekran ---------- */
+const el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
+const kutu = el('section', { id: 'tekKisilik', hidden: true }); kutu.setAttribute('aria-label', 'Tek Kişilik Lansman');
+const kok = kutu.attachShadow({ mode: 'open' });
+kok.innerHTML = `<style>${T.stil}#bas{width:100%;min-height:54px;justify-content:center;margin-top:18px;background:#e0115f;border-color:#e0115f;color:#fff;font-size:18px}
+select{width:100%;min-height:48px;font:inherit;border:1px solid light-dark(#d0d8e8,#33457a);border-radius:10px;padding:8px 12px;background:light-dark(#fff,#0b1533);color:inherit}.onay{display:flex;gap:10px;align-items:center;margin-top:16px}.onay input{width:20px;height:20px;flex:none;min-height:0;margin:0}.onay label{margin:0}
+#ozet{margin-top:14px;padding:12px 14px;border-radius:10px;border:1px solid light-dark(#d8deeb,#22305a)}#ozet p{margin:4px 0}.esit{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}@media(max-width:520px){.esit{grid-template-columns:1fr}}</style>
+<div class="k"><p style="margin:0 0 6px"><span id="gercek"></span></p><h2 id="b"></h2>
+<p class="s" id="ne"></p>
+<form id="f" novalidate><div class="iki"><div><label for="ad">Token adı</label><input id="ad" maxlength="50" autocomplete="off"></div><div><label for="se">Sembol</label><input id="se" maxlength="12" autocomplete="off" autocapitalize="characters"></div></div>
+<div class="esit"><div><label for="ka">Karşı varlık</label><select id="ka"></select></div><div><label for="on">Ondalık</label><select id="on"><option>6</option><option>9</option><option>18</option></select></div></div>
+<div id="kaE" hidden><label for="kaA">Karşı varlığın token adresi</label><input id="kaA" autocomplete="off" spellcheck="false"></div>
+<label for="ar">Toplam arz</label><input id="ar" inputmode="numeric" autocomplete="off" value="1.000.000">
+<div class="esit"><div><label for="bu" id="buE"></label><input id="bu" inputmode="decimal" autocomplete="off" value="10"></div><div><label for="he" id="heE"></label><input id="he" inputmode="decimal" autocomplete="off" value="1"></div></div>
+<label for="uc">Alım-satım ücreti</label><select id="uc"></select>
+<label for="lo">Logo</label><input id="lo" type="file" accept="image/png,image/jpeg"><label for="ac">Kısa açıklama (isteğe bağlı)</label><input id="ac" maxlength="500" autocomplete="off">
+<div id="pk" hidden><label for="pi">Pinata anahtarı (JWT, yalnızca ilk sefer)</label><input id="pi" type="password" autocomplete="off" spellcheck="false"><p class="s">Logo ve açıklama için gerekir. Bu tarayıcıda şifreli saklanır.</p></div>
+<div class="onay"><input type="checkbox" id="al" checked><label for="al">Kurarken tamamını da al (araya bot giremez)</label></div>
+<div id="ozet" hidden></div>
+<button id="bas"></button></form><div id="d" role="status" hidden></div>
+<p class="s" id="not"></p></div>
+<div class="k" id="lk" hidden><h3>Tek kişilik lansmanlarım</h3><div class="r"><button type="button" id="yen">Fiyatları yenile</button></div><div id="l"></div></div>`;
+const $ = i => kok.getElementById(i);
+ana.after(kutu);
+let acikAg = '', mesgul = false, onayli = '', cizNo = 0;
+const yaz = (m, h) => { $('d').className = h ? 'h' : ''; $('d').replaceChildren(...[].concat(m)); $('d').hidden = !m; };
+const yaz1 = m => yaz(m);
+const bicim = (n, h = 6) => n.toLocaleString('tr-TR', n && Math.abs(n) < 0.001 ? { maximumSignificantDigits: 3, maximumFractionDigits: 20 } : { maximumFractionDigits: h });
+const miktar = (v, h) => bicim(Number(v) / 10 ** h, 4);
+function sayi(i, ne, hane) {                  // "1.000.000", "1,5", "0.001" → sabit ondalıklı tam sayı
+  let s = $(i).value.trim().replace(/\s/g, '');
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); else if (/^[1-9]\d{0,2}(\.\d{3}){2,}$/.test(s) || (i === 'ar' && /^[1-9]\d{0,2}(\.\d{3})+$/.test(s))) s = s.replace(/\./g, '');
+  if (!/^\d{1,18}(\.\d+)?$/.test(s)) { throw hata(`${ne} alanına sayı yaz.`, { alan: i }); }
+  const [t, k = ''] = s.split('.'), v = BigInt(t + k.slice(0, hane).padEnd(hane, '0'));
+  if (v <= 0n) throw hata(`${ne} sıfırdan büyük olmalı.`, { alan: i }); return v;
+}
+const paraAdi = () => $('ka').value === 'yerel' ? AG[acikAg].para : $('ka').value === 'elle' ? 'karşı varlık' : $('ka').value;
+const karsiBilgi = {};
+async function karsi(A) {
+  const v = $('ka').value; if (v === 'yerel') return { adr: SIFIR, dk: HANE(A), para: A.para };
+  const adr = adresCoz(A, v === 'elle' ? $('kaA').value : A.para_[v], 'Karşı varlık adresi'), n = A.anahtar + adr;
+  if (!karsiBilgi[n]) { try { karsiBilgi[n] = { adr, dk: Number(await oku(A, adr, 'decimals')), para: v === 'elle' ? String(await oku(A, adr, 'symbol').catch(() => 'token')).slice(0, 12) : v }; } catch (e) { if (e.ag) throw e; throw hata('Karşı varlık adresinde bu ağda bir token bulunamadı.', { alan: 'kaA' }); } }
+  if (karsiBilgi[n].dk > 18) throw hata('Bu karşı varlık desteklenmiyor (ondalığı 18\'den büyük).');
+  return karsiBilgi[n];
+}
+const agBilgiEk = k => ({ ...agBilgi(k), para: AG[k].para, para_: YER[k].para });
+async function degerler() {
+  const A = agBilgiEk(acikAg), dt = Number($('on').value), arzTam = sayi('ar', 'Toplam arz', 0), k = await karsi(A), [ucret, aralik] = $('uc').value.split(',').map(Number);
+  const arz = arzTam * 10n ** BigInt(dt), butce = sayi('bu', 'Bütçe', k.dk), hedef = sayi('he', 'Hedef fiyat', 18);
+  if (arz >= 1n << 127n) throw hata('Toplam arz çok büyük.', { alan: 'ar' });
+  return { A, dt, arzTam, arz, butce, hedef, k, ucret, aralik, e: egri({ arz, butce, hedef, dt, dk: k.dk, ucret, aralik }) };
+}
+let ozNo = 0, ozZ;
+function ozetle() { clearTimeout(ozZ); ozZ = setTimeout(ozetYaz, 250); }
+async function ozetYaz() {
+  const no = ++ozNo;
+  try {
+    await hazirla(); const v = await degerler(); if (no !== ozNo) return;
+    const s = $('se').value.trim() || 'token', p = m => el('p', { textContent: m });
+    $('ozet').replaceChildren(p(`Fiyat: ${bicim(v.e.bas)} → ${bicim(Number(v.hedef) / 1e18)} ${v.k.para}`), p(`Eğriyi bitirmek için: yaklaşık ${bicim(v.e.odenecek / 10 ** v.k.dk)} ${v.k.para}`), p(`Cüzdanına gelecek: yaklaşık ${bicim(v.e.alinacak / 10 ** v.dt, 0)} ${s}`),
+      el('p', { className: 's', textContent: `Bu fiyatı senin alımın oluşturur. Havuzda yalnızca yaklaşık ${bicim(v.e.odenecek / 10 ** v.k.dk)} ${v.k.para} olur; bütün satışlardan en fazla bu kadar para çıkar.` }));
+  } catch (e) { if (no !== ozNo) return; $('ozet').replaceChildren(el('p', { textContent: e.bizim ? e.message : 'Hesap yapılamadı.' })); }
+  $('ozet').hidden = false;
+}
+function agYaz() {
+  const A = AG[acikAg], Y = YER[acikAg], esk = $('ka').value;
+  $('b').textContent = `Tek Kişilik Lansman · ${A.ad}`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : '';
+  $('ne').textContent = `Token ve eğri ${Y.dex} üzerinde kurulur. Başlangıç fiyatı sıfıra çok yakındır. Eğrinin tamamını bütçen kadar ödeyerek alırsın, arzın neredeyse tamamı cüzdanına gelir, fiyat hedef fiyata çıkar. Kendi testin içindir: fiyatın arkasında sadece senin koyduğun para durur, birkaç token satılırsa fiyat düşer.`;
+  $('not').textContent = `Cüzdan bu ağda ilk sefer 2, sonra 1 onay ister (${Object.keys(Y.para).join(' ya da ') || 'başka token'} seçersen 1 ya da 2 onay daha). Havuzdaki para kilitli değildir: likidite NFT'si cüzdanına gelir, istediğinde ${Y.dex} sitesinden çekersin. Token'da sonradan basma, dondurma ve vergi yoktur. Ad, sembol ve ayarlar sonradan değiştirilemez.`;
+  $('ka').replaceChildren(...Object.keys(Y.para).map(x => new Option(x + ' (dolar)', x)), new Option(A.para, 'yerel'), new Option('Başka token (adres gir)', 'elle'));
+  if (esk && [...$('ka').options].some(o => o.value === esk)) $('ka').value = esk;
+  $('uc').replaceChildren(...(UCRET[Y.dex] || UCRET._).map(([u, a]) => new Option('%' + (u / 10000).toLocaleString('tr-TR'), u + ',' + a)));
+  $('on').value = A.tron ? '6' : '18'; etiket();
+}
+function etiket() {
+  const p = paraAdi(); $('buE').textContent = `Bütçe: eğriyi bitirmek için ödeyeceğin (${p})`; $('heE').textContent = `Hedef fiyat: 1 token = ? (${p})`;
+  $('kaE').hidden = $('ka').value !== 'elle'; $('bas').textContent = $('al').checked ? 'Kur ve tamamını al' : 'Yalnızca kur (eğri herkese açık kalır)'; ozetle();
+}
+async function bilgiYukle(ad, sembol, logo, aciklama) {
+  if (!logo && !aciklama) return '';
+  const anahtar = $('pi').value.trim(); if (!anahtar && !pinVar()) { $('pk').hidden = false; throw hata('Logo ve açıklama için Pinata anahtarını yapıştır ya da bu alanları boşalt.', { alan: 'pi' }); }
+  const j = anahtar || await pinOku(), h = logo && await pinle(j, logo, 'logo.' + (logo.type === 'image/png' ? 'png' : 'jpg'));
+  if (anahtar) { await pinYaz(anahtar); $('pi').value = ''; $('pk').hidden = true; }
+  return 'ipfs://' + await pinle(j, new Blob([JSON.stringify({ name: ad, symbol: sembol, ...(aciklama ? { description: aciklama } : {}), ...(h ? { image: 'ipfs://' + h } : {}) })], { type: 'application/json' }), sembol.replace(/[^\w-]/g, '_') + '.json');
+}
+const hataYaz = e => {
+  const m = e?.message || String(e); if (e?.pin) $('pk').hidden = false; if (e?.alan) $(e.alan).focus();
+  yaz(e?.code === 4001 || /reject|cancel|denied|declined/i.test(m) ? 'Cüzdanda onaylamadın. Bu adım yapılmadı.' : e?.code === -32002 ? 'Cüzdanında bekleyen bir istek var. Cüzdanı açıp onu yanıtla.' : e?.bizim ? m : 'Hata: ' + m.slice(0, 200), 1);
+};
+const kilitle = v => { mesgul = v; $('bas').disabled = net.disabled = v; };
+async function baslat() {
+  if (mesgul) return; if (agAnahtar() !== acikAg) { agDegis(); return; } kilitle(true);
+  try {
+    const ad = $('ad').value.trim(), sembol = $('se').value.trim(), logo = $('lo').files[0] || null, al = $('al').checked, ag = acikAg;
+    if (!ad) throw hata('Token adını yaz.', { alan: 'ad' });
+    if (!sembol || /\s/.test(sembol)) throw hata('Sembolü boşluksuz yaz, örnek MAVI.', { alan: 'se' });
+    if (logo && (!/^image\/(png|jpeg)$/.test(logo.type) || logo.size > 1048576)) throw hata('Logo PNG ya da JPG ve en fazla 1 MB olmalı.', { alan: 'lo' });
+    yaz('Hazırlanıyor...'); await hazirla(); const v = await degerler(), { A, k } = v;
+    const im = [ag, ad, sembol].join('|'), ayni = liste().find(x => x.durum !== 'olmadi' && [x.ag, x.f.ad, x.f.sembol].join('|') === im);
+    if (ayni && onayli !== im) { onayli = im; throw hata('Bu ad ve sembolle bu ağda zaten bir lansmanın var. İkincisini istiyorsan düğmeye bir daha bas.'); }
+    onayli = '';
+    yaz('Cüzdanında bağlantıyı onayla...'); const c = await bagla(A);
+    const npm = adresCoz(A, A.npm, 'Havuz kontratı'), hf = await oku(A, npm, 'factory');
+    if (Number(await oku(A, hf, 'feeAmountTickSpacing', v.ucret)) !== v.aralik) throw hata(`${A.dex} bu alım-satım ücretini desteklemiyor. Başka ücret seç.`, { alan: 'uc' });
+    const yerel = k.adr === SIFIR;
+    if (al && !yerel) { const b = await oku(A, k.adr, 'balanceOf', c.adr); if (b < v.butce) throw hata(`Cüzdanda yeterli ${k.para} yok. ${miktar(v.butce, k.dk)} ${k.para} gerekli, sende ${miktar(b, k.dk)} ${k.para} var. Token oluşturulmadı.`); }
+    // Kontrat kurulduktan sonra para yetmezse ücret boşa gitmesin: lansmanın yaklaşık ücreti baştan aranır
+    const birim = A.tron ? BigInt((await istek(A, '/wallet/getchainparameters', {})).chainParameter.find(x => x.key === 'getEnergyFee')?.value || 100) : BigInt(await rpc(A, 'eth_gasPrice'));
+    const deger = al && yerel ? v.butce : 0n, fab = await fabrika(A, c, deger + BigInt(GAZ) * birim, yaz1);
+    if (al && !yerel) await izinVer(A, c, k.adr, fab, v.butce, k.para, yaz1);
+    if (logo || $('ac').value.trim()) yaz('Logo ve açıklama yükleniyor...');
+    const bilgi = await bilgiYukle(ad, sembol, logo, $('ac').value.trim());
+    const tx = { to: fab, value: deger, data: arayuz().encodeFunctionData('baslat', [[ad, sembol, bilgi, v.dt, v.arz, k.adr, v.ucret, v.e.alt, v.e.ust, v.e.kok, v.butce, al]]) };
+    yaz('Lansman ağda deneniyor...'); const u = await dene(A, c.adr, tx);
+    const kay = { no: Date.now() + '-' + Math.random().toString(36).slice(2, 7), ag, fab, durum: 'bekliyor', f: { ad, sembol, arz: String(v.arzTam), dt: v.dt, sahip: c.adr, karsi: k.adr, dk: k.dk, para: k.para, ucret: v.ucret, kok: String(v.e.kok), butce: String(v.butce) } };
+    yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında onayla: ${ad} (${sembol})${al ? `, ödenecek en fazla ${miktar(v.butce, k.dk)} ${k.para}` : ''}, ağ ücreti en çok ${sayiYaz(u.ust, HANE(A))} ${A.para}.`);
+    await gonder(A, c, tx, u, x => { if (x) Object.assign(kay, x); else kay.durum = 'olmadi'; kaydet(kay); listeCiz(); });
+    yaz('Onaylandı, ağda kuruluyor. Genelde bir dakikadan kısa sürer...'); await bitir(kay);
+  } catch (e) { hataYaz(e); }
+  kilitle(false);
+}
+async function sonradanAl(k) {
+  if (mesgul) return; if (agAnahtar() !== k.ag) { yaz('Önce yukarıdan bu tokenın ağını seç.', 1); return; } kilitle(true);
+  try {
+    await hazirla(); const A = agBilgiEk(k.ag), butce = BigInt(k.f.butce), yerel = k.f.karsi === SIFIR;
+    yaz('Cüzdanında bağlantıyı onayla...'); const c = await bagla(A); if (c.adr !== k.f.sahip) throw hata('Bu eğriyi yalnızca kuran cüzdanla alabilirsin. Cüzdanda o hesabı seç.');
+    if (!yerel) await izinVer(A, c, k.f.karsi, k.fab, butce, k.f.para, yaz1);
+    const tx = { to: k.fab, value: yerel ? butce : 0n, data: arayuz().encodeFunctionData('al', [k.adr, k.f.karsi, k.f.ucret, BigInt(k.f.kok), butce]) };
+    yaz('Alım ağda deneniyor...'); const u = await dene(A, c.adr, tx);
+    yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında onayla: eğrinin tamamı, en fazla ${miktar(butce, k.f.dk)} ${k.f.para}, ağ ücreti en çok ${sayiYaz(u.ust, HANE(A))} ${A.para}.`);
+    const r = await bekle(A, await gonder(A, c, tx, u, () => {})); if (r.durum === 'belirsiz') throw belirsiz(); if (r.durum === 'olmadi') throw hata('Alım ağda gerçekleşmedi. Yalnızca ağ ücreti gitti.');
+    k.alindi = true; kaydet(k); listeCiz(); yaz('Eğrinin tamamı alındı.');
+  } catch (e) { hataYaz(e); }
+  kilitle(false);
+}
+
+/* ---------- liste ---------- */
+async function fiyatOku(k) {
+  const A = agBilgi(k.ag), i = new E.Interface(['function slot0() view returns (uint160)']), data = i.encodeFunctionData('slot0');
+  const c = A.tron ? '0x' + ((await istek(A, '/wallet/triggerconstantcontract', { owner_address: hex41(SIFIR), contract_address: hex41(k.havuz), data: data.slice(2) })).constant_result?.[0] || '') : await rpc(A, 'eth_call', { to: k.havuz, data }, 'latest');
+  const karsiA = k.f.karsi === SIFIR ? await oku(A, adresCoz(A, A.npm, ''), 'WETH9') : k.f.karsi, q = Number(BigInt(c.slice(0, 66))) / 2 ** 96, p = q * q;
+  return (BigInt(k.adr) < BigInt(karsiA) ? p : 1 / p) * 10 ** (k.f.dt - k.f.dk);
+}
+async function listeCiz() {
+  const l = liste().filter(k => AG[k.ag]), no = ++cizNo; $('lk').hidden = !l.length; if (!l.length) return;
+  try { await hazirla(); } catch { return; }
+  if (no !== cizNo) return;
+  $('l').replaceChildren(...l.map(k => {
+    const A = agBilgi(k.ag), s = el('div', { className: 't' }, el('b', { textContent: `${k.f.ad} (${k.f.sembol})` }), el('div', { className: 's', textContent: `${AG[k.ag].ad}, arz ${BigInt(k.f.arz).toLocaleString('tr-TR')}` }));
+    if (k.durum !== 'tamam') { s.append(el('div', { textContent: k.durum === 'olmadi' ? 'Oluşmadı.' : 'Sonucu bekleniyor...' })); return s; }
+    const adr = goster(A, k.adr), kop = el('button', { type: 'button', textContent: 'Adresi kopyala' }), fi = el('div', { textContent: 'Fiyat okunuyor...' });
+    kop.onclick = async () => { try { await navigator.clipboard.writeText(adr); kop.textContent = 'Kopyalandı'; } catch { kop.textContent = 'Kopyalanamadı, elle seç'; } setTimeout(() => { kop.textContent = 'Adresi kopyala'; }, 2000); };
+    const bag = (t, href) => el('a', { className: 'b', href, target: '_blank', rel: 'noopener', textContent: t }), r = el('div', { className: 'r' }, kop, bag('Tarayıcıda aç', A.ex + (A.tron ? '/token20/' : '/token/') + adr));
+    if (A.poz) r.append(bag('Likiditeyi yönet', A.poz(k.poz)));
+    if (!k.alindi) { const b = el('button', { type: 'button', textContent: 'Eğrinin tamamını al' }); b.onclick = () => sonradanAl(k); r.append(b); }
+    s.append(el('div', { className: 'm', textContent: adr }), fi, el('div', { className: 's', textContent: `Likidite NFT no: ${k.poz}` }), r);
+    fiyatOku(k).then(p => { if (no === cizNo) fi.textContent = `Havuzdaki fiyat: ${bicim(p)} ${k.f.para}`; }).catch(() => { fi.textContent = 'Fiyat şu an okunamadı.'; });
+    return s;
+  }));
+}
+$('f').onsubmit = e => { e.preventDefault(); baslat(); };
+$('yen').onclick = listeCiz;
+for (const i of ['ar', 'bu', 'he', 'kaA', 'se']) $(i).oninput = ozetle;
+for (const i of ['on', 'uc']) $(i).onchange = ozetle;
+for (const i of ['ka', 'al']) $(i).onchange = etiket;
+$('lo').onchange = () => { if ($('lo').files[0] && !pinVar()) $('pk').hidden = false; };
+
+/* ---------- menü ---------- */
+document.head.append(el('style', { textContent: 'nav[data-tek] a:not([href="#solo"]){background:transparent!important;color:inherit!important}nav a[data-tek-satir]{opacity:1!important;pointer-events:auto!important;cursor:pointer}nav a[data-tek-satir] .tek-yakinda{display:none!important}' }));
+const satir = () => document.querySelector('nav a[href="#solo"]');
+const goz = a => {
+  if (!a && kutu.hidden) return;
+  kutu.hidden = !a; ana.style.display = a ? 'none' : ''; document.querySelector('nav')?.toggleAttribute('data-tek', a);
+  const b = satir(); if (b) { b.style.background = a ? '#0b1f4b' : ''; b.style.color = a ? '#fff' : ''; }
+};
+function digerleriniKapat() {
+  for (const [id, nit, sec] of [['kolayUret', 'data-kolay', '#kolayNav'], ['egriLansman', 'data-egri', 'nav a[href="#dbc"]']]) {
+    const k = document.getElementById(id); if (k) k.hidden = true; document.querySelector('nav')?.removeAttribute(nit);
+    const a = document.querySelector(sec); if (a) { a.style.background = ''; a.style.color = ''; }
+  }
+}
+const rozet = () => {
+  const b = satir(); if (!b) return;
+  for (const c of b.querySelectorAll('*')) if (/^yakında$/i.test(c.textContent.trim())) c.classList.add('tek-yakinda');
+  b.toggleAttribute('data-tek-satir', !!agAnahtar());
+};
+const agDegis = () => {
+  const ag = agAnahtar(); rozet();
+  if (!ag) { acikAg = ''; if (!kutu.hidden) { goz(false); satir()?.click(); } return; }
+  if (ag !== acikAg && !mesgul) { acikAg = ag; onayli = ''; yaz(''); agYaz(); }
+};
+// window üzerinde dinlenir: diğer ekranların belge dinleyicilerinden önce çalışır
+addEventListener('click', e => {
+  const a = e.target.closest?.('nav a'); if (!a || a.id === 'botNav') return;
+  if (a.getAttribute('href') === '#solo' && agAnahtar()) { e.preventDefault(); e.stopImmediatePropagation(); digerleriniKapat(); agDegis(); goz(true); listeCiz(); } else goz(false);
+}, true);
+net.addEventListener('change', () => setTimeout(agDegis, 0));
+setInterval(agDegis, 400); agDegis();
+window.tpTek = { egri, tronTx, YER, hazirla };
+hazirla().then(async () => { for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k).catch(hataYaz); }).catch(() => {});
+})();
