@@ -19,7 +19,8 @@ const YER = {
   'tron-nile':    { npm: 'TPQzqHbCzQfoVdAV6bLwGDos8Lk2UjXz2R', dex: 'SunSwap V3', para: {} }
 };
 const UCRET = { 'PancakeSwap V3': [[2500, 50], [10000, 200], [500, 10]], _: [[3000, 60], [10000, 200], [500, 10]] };
-const GAZ = 7500000;      // lansman işleminin yaklaşık gazı; kontrat kurulmadan önceki bakiye denetimi için
+// Lansman işleminin yaklaşık gazı; kontrat kurulmadan önceki bakiye denetimi için. Tron: Nile'da ölçülen 8,7 milyon enerji ve %30 pay
+const GAZ = A => A.tron ? 11500000 : 7500000;
 const agBilgi = k => ({ ...AG[k], anahtar: k, ...YER[k] });
 const hazirla = async () => {
   E = await T.ethers();
@@ -313,7 +314,7 @@ async function baslat() {
     if (al && !yerel) { const b = await oku(A, k.adr, 'balanceOf', c.adr); if (b < v.butce) throw hata(`Cüzdanda yeterli ${k.para} yok. ${miktar(v.butce, k.dk)} ${k.para} gerekli, sende ${miktar(b, k.dk)} ${k.para} var. Token oluşturulmadı.`); }
     // Kontrat kurulduktan sonra para yetmezse ücret boşa gitmesin: lansmanın yaklaşık ücreti baştan aranır
     const birim = A.tron ? BigInt((await istek(A, '/wallet/getchainparameters', {})).chainParameter.find(x => x.key === 'getEnergyFee')?.value || 100) : BigInt(await rpc(A, 'eth_gasPrice'));
-    const deger = al && yerel ? v.butce : 0n, fab = await fabrika(A, c, deger + BigInt(GAZ) * birim, yaz1);
+    const deger = al && yerel ? v.butce : 0n, fab = await fabrika(A, c, deger + BigInt(GAZ(A)) * birim, yaz1);
     if (al && !yerel) await izinVer(A, c, k.adr, fab, v.butce, k.para, yaz1);
     if (logo || $('ac').value.trim()) yaz('Logo ve açıklama yükleniyor...');
     const bilgi = await bilgiYukle(ad, sembol, logo, $('ac').value.trim());
