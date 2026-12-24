@@ -3,7 +3,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('egriLansman')) return;
-const { botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { T_jwt, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E;
 const SIFIR = '0x0000000000000000000000000000000000000000', ARZ = 1e9;
 const DOPPLER = { 'eth-main': ['mainnet', 'mainnet', 'ethereum'], 'base-main': ['base', 'base', 'base'], 'bsc-main': ['bsc', 'bnb', 'bsc'], 'base-sepolia': ['baseSepolia', '', ''] };
@@ -116,7 +116,7 @@ kok.innerHTML = `<style>${T.stil}#bas2{width:100%;min-height:54px;justify-conten
 <div class="k"><p style="margin:0 0 6px"><span id="gercek"></span></p><h2 id="b"></h2><p class="s" id="ne"></p>
 <form id="f" novalidate><div class="iki"><div><label for="ad">Token adı</label><input id="ad" maxlength="50" autocomplete="off" placeholder="örnek: Mavi Token"></div><div><label for="se">Sembol</label><input id="se" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="MAVI"></div></div>
 <div id="evm"><label for="lo">Logo</label><input id="lo" type="file" accept="image/png,image/jpeg"><label for="ac">Açıklama</label><input id="ac" maxlength="500" autocomplete="off" placeholder="Boş kalabilir">
-<div id="pk" hidden><label for="pi">Pinata anahtarı (JWT, yalnızca ilk sefer)</label><input id="pi" type="password" autocomplete="off" spellcheck="false"><p class="s">Logo ve bilgiler için gerekir. Bu tarayıcıda şifreli saklanır.</p></div></div>
+<div id="pk" hidden><label for="pi">Pinata anahtarı (JWT, yalnızca ilk sefer)</label><input id="pi" type="text" name="pinata-jwt" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" style="-webkit-text-security:disc"><p class="s">Logo ve bilgiler için gerekir. Bu tarayıcıda şifreli saklanır.</p></div></div>
 <label for="il" id="ilb"></label><input id="il" inputmode="decimal" autocomplete="off" placeholder="Boş kalabilir">
 <div id="evm2"><details><summary>Site, sosyal hesaplar ve eğri değerleri</summary><label for="si">Web sitesi</label><input id="si" inputmode="url" autocomplete="off" placeholder="https://"><label for="xx">X (Twitter)</label><input id="xx" inputmode="url" autocomplete="off" placeholder="https://x.com/"><label for="tg">Telegram</label><input id="tg" inputmode="url" autocomplete="off" placeholder="https://t.me/">
 <div class="iki"><div><label for="bas">Başlangıç değeri ($)</label><input id="bas" inputmode="numeric" value="5000"></div><div><label for="he">Havuza geçiş değeri ($)</label><input id="he" inputmode="numeric" value="60000"></div></div></details></div>
@@ -174,7 +174,7 @@ function oku() {
   const logo = $('lo').files[0] || null, bag = {};
   if (logo && (!/^image\/(png|jpeg)$/.test(logo.type) || logo.size > 1048576)) hatali('lo', 'Logo PNG ya da JPG ve en fazla 1 MB olmalı.');
   for (const [i, a, m] of [['si', 'site', 'Web sitesi'], ['xx', 'x', 'X'], ['tg', 'tg', 'Telegram']]) { const v = $(i).value.trim(); if (!v) continue; if (!/^https:\/\/[^\s"<>]+\.[^\s"<>]+$/.test(v)) hatali(i, m + ' adresi https:// ile başlamalı.'); bag[a] = v; }
-  const aciklama = $('ac').value.trim(), anahtar = $('pi').value.trim(), var_ = !!(logo || aciklama || Object.keys(bag).length);
+  const aciklama = $('ac').value.trim(), anahtar = T_jwt($('pi')), var_ = !!(logo || aciklama || Object.keys(bag).length);
   if (var_ && !anahtar && !pinVar()) { $('pk').hidden = false; hatali('pi', 'Logo ve bilgiler için Pinata anahtarını yapıştır ya da bu alanları boşalt.'); }
   return { f: { ad, sembol, ilk, bas, hedef }, meta: var_ ? { logo, aciklama, bag, anahtar } : null };
 }

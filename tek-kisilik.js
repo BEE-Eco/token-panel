@@ -4,7 +4,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('tekKisilik')) return;
-const { kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E, K;
 const SIFIR = '0x' + '0'.repeat(40);
 // npm: havuz kontratı (NonfungiblePositionManager). Kaynak: Uniswap, PancakeSwap ve SunSwap'ın kendi belgeleri
@@ -256,7 +256,7 @@ select{width:100%;min-height:48px;font:inherit;border:1px solid light-dark(#d0d8
 <div class="esit"><div><label for="bu" id="buE"></label><input id="bu" inputmode="decimal" autocomplete="off" value="10"></div><div><label for="he" id="heE"></label><input id="he" inputmode="decimal" autocomplete="off" value="1"></div></div>
 <label for="uc">Alım-satım ücreti</label><select id="uc"></select>
 <label for="lo">Logo</label><input id="lo" type="file" accept="image/png,image/jpeg"><div class="r" style="align-items:center"><span id="pd"></span><button type="button" id="pb"></button></div>
-<div id="pk" hidden><label for="pi">Pinata anahtarı (JWT)</label><input id="pi" type="password" autocomplete="off" spellcheck="false"><div class="r"><button type="button" id="ps">Anahtarı kaydet</button></div><p class="s">Logo ve açıklama için gerekir. Bu tarayıcıda şifreli saklanır, <a href="https://app.pinata.cloud/developers/api-keys" target="_blank" rel="noopener">Pinata'dan ücretsiz al</a>.</p></div>
+<div id="pk" hidden><label for="pi">Pinata anahtarı (JWT)</label><input id="pi" type="text" name="pinata-jwt" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" style="-webkit-text-security:disc"><div class="r"><button type="button" id="ps">Anahtarı kaydet</button></div><p class="s">Logo ve açıklama için gerekir. Bu tarayıcıda şifreli saklanır, <a href="https://app.pinata.cloud/developers/api-keys" target="_blank" rel="noopener">Pinata'dan ücretsiz al</a>.</p></div>
 <label for="ac">Kısa açıklama (isteğe bağlı)</label><input id="ac" maxlength="500" autocomplete="off">
 <div class="onay"><input type="checkbox" id="al" checked><label for="al">Kurarken tamamını da al (araya bot giremez)</label></div>
 <div id="ozet" hidden></div>
@@ -330,7 +330,7 @@ function etiket() {
 }
 async function bilgiYukle(ad, sembol, logo, aciklama) {
   if (!logo && !aciklama) return '';
-  const anahtar = $('pi').value.trim(); if (!anahtar && !pinVar()) { $('pk').hidden = false; throw hata('Logo ve açıklama için Pinata anahtarını yapıştır ya da bu alanları boşalt.', { alan: 'pi' }); }
+  const anahtar = T_jwt($('pi')); if (!anahtar && !pinVar()) { $('pk').hidden = false; throw hata('Logo ve açıklama için Pinata anahtarını yapıştır ya da bu alanları boşalt.', { alan: 'pi' }); }
   const j = anahtar || await pinOku(), h = logo && await pinle(j, logo, 'logo.' + (logo.type === 'image/png' ? 'png' : 'jpg'));
   if (anahtar) { await pinYaz(anahtar); $('pi').value = ''; $('pk').hidden = true; pinataYaz(); }
   return 'ipfs://' + await pinle(j, new Blob([JSON.stringify({ name: ad, symbol: sembol, ...(aciklama ? { description: aciklama } : {}), ...(h ? { image: 'ipfs://' + h } : {}) })], { type: 'application/json' }), sembol.replace(/[^\w-]/g, '_') + '.json');

@@ -161,6 +161,12 @@ const kaydet = k => { try { const l = liste(), n = l.findIndex(x => x.no === k.n
 /* ---------- logo ve bilgiler: IPFS (Pinata), panelin IPFS düğmesiyle aynı kayıt ---------- */
 const PIN = 'tp:pin', b64 = b => btoa(String.fromCharCode(...b)), coz64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const pinVar = () => { try { return !!localStorage.getItem(PIN); } catch { return false; } };
+// Kutudaki yazı JWT değilse kullanılmaz: kayıtlı anahtar varsa o geçerlidir, yoksa ne yapıştırılacağı söylenir
+const T_jwt = g => {
+  const t = g.value.trim(); if (!t || /^[\w-]+\.[\w-]+\.[\w-]+$/.test(t)) return t;
+  g.value = ''; if (pinVar()) return '';
+  throw hata('Bu bir Pinata JWT değil. Pinata\'da "JWT" yazan, içinde iki nokta olan uzun metni yapıştır. Token oluşturulmadı.', { pin: true });
+};
 async function pinOku() {
   try {
     const f = JSON.parse(localStorage.getItem(PIN)), t = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: coz64(f.iv) }, window.__tpLocalKey, coz64(f.ct)));
@@ -253,7 +259,7 @@ a{color:light-dark(#a30d45,#ff8ab4)}.b{color:inherit}.lo{display:flex;gap:12px;a
 <label for="ar">Toplam arz</label><input id="ar" inputmode="numeric" autocomplete="off" value="1.000.000.000"><p class="s" id="arb"></p>
 <label for="lo">Logo</label><div class="lo"><img id="on2" alt="" hidden><input id="lo" type="file" accept="image/png,image/jpeg"></div>
 <label for="ac">Açıklama</label><input id="ac" maxlength="500" autocomplete="off" placeholder="Boş kalabilir">
-<div id="pk" hidden><label for="pi">Pinata anahtarı (JWT, yalnızca ilk sefer)</label><input id="pi" type="password" autocomplete="off" spellcheck="false"><p class="s">Logo ve bilgiler internette kalıcı dursun diye gerekir. <a href="https://app.pinata.cloud/developers/api-keys" target="_blank" rel="noopener">Pinata'dan ücretsiz al</a>. Bu tarayıcıda şifreli saklanır.</p></div>
+<div id="pk" hidden><label for="pi">Pinata anahtarı (JWT, yalnızca ilk sefer)</label><input id="pi" type="text" name="pinata-jwt" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" style="-webkit-text-security:disc"><p class="s">Logo ve bilgiler internette kalıcı dursun diye gerekir. <a href="https://app.pinata.cloud/developers/api-keys" target="_blank" rel="noopener">Pinata'dan ücretsiz al</a>. Bu tarayıcıda şifreli saklanır.</p></div>
 <details><summary>Site, sosyal hesaplar ve ondalık</summary><label for="si">Web sitesi</label><input id="si" inputmode="url" autocomplete="off" placeholder="https://"><label for="xx">X (Twitter)</label><input id="xx" inputmode="url" autocomplete="off" placeholder="https://x.com/"><label for="tg">Telegram</label><input id="tg" inputmode="url" autocomplete="off" placeholder="https://t.me/"><label for="on">Ondalık (0 ile 18, genelde 18)</label><input id="on" inputmode="numeric" autocomplete="off" value="18"></details>
 <button id="uret">Kur</button><p class="s" id="uc"></p></form><div id="d" role="status" hidden></div>
 <p class="s">Sonradan token basma, dondurma, vergi ya da yönetici yetkisi yoktur. Adı, arzı ve logosu sonradan değiştirilemez. Logo cüzdanına "Cüzdanımda göster" ile gelir. Başkalarının cüzdanında ve borsa sitelerinde görünmesi o sitelere başvuruya bağlıdır.</p></div>
@@ -275,7 +281,7 @@ function oku() {
   const logo = $('lo').files[0] || null, bag = {};
   if (logo && (!/^image\/(png|jpeg)$/.test(logo.type) || logo.size > 1048576)) hatali('lo', 'Logo PNG ya da JPG ve en fazla 1 MB olmalı.');
   for (const [i, a, m] of [['si', 'site', 'Web sitesi'], ['xx', 'x', 'X'], ['tg', 'tg', 'Telegram']]) { const v = $(i).value.trim(); if (!v) continue; if (!/^https:\/\/[^\s"<>]+\.[^\s"<>]+$/.test(v)) { kok.querySelector('details').open = true; hatali(i, m + ' adresi https:// ile başlamalı.'); } bag[a] = v; }
-  const aciklama = $('ac').value.trim(), anahtar = $('pi').value.trim(), var_ = !!(logo || aciklama || Object.keys(bag).length);
+  const aciklama = $('ac').value.trim(), anahtar = T_jwt($('pi')), var_ = !!(logo || aciklama || Object.keys(bag).length);
   if (var_ && !anahtar && !pinVar()) { $('pk').hidden = false; hatali('pi', 'Logo ve bilgiler için Pinata anahtarını yapıştır. Logosuz kurmak istersen logo ve bilgi alanlarını boşalt.'); }
   meta = var_ ? { logo, aciklama, bag, anahtar } : null;
   return { ad, sembol, arz: String(arz), ondalik: Number(on), birim: String(arz * 10n ** BigInt(on)) };
@@ -431,8 +437,8 @@ const solIsaretle = () => {
   }
 };
 new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
-window.tpKolay = { kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
+window.tpKolay = { T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
-document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=4' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=9' }));
+document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=5' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=10' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();
