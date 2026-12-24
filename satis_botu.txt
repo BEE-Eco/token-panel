@@ -454,7 +454,8 @@ if __name__ == "__main__":
             try:
                 son_f, son_an, ceza = fiyatlar(), time.time(), 0
                 sik = any(not t["bitti"] and (t["sart"] == "fiyat" or t["zarar"] or t["iz"]) for t in LISTE)
-                fiyat_bekle = tur + (FIYAT_SIK if sik else FIYAT_SEYREK) * sorgu
+                yeni = any(not t["bitti"] and t["adres"] not in son_f for t in LISTE)  # Lansman: havuz görünene kadar daha sık bakılır
+                fiyat_bekle = tur + (FIYAT_SIK if sik else 2 if yeni else FIYAT_SEYREK) * sorgu
             except (requests.RequestException, KeyError, ValueError, TypeError):
                 # Üst üste hata olursa bekleme uzar: 2, 4, 8... en çok 15 saniye.
                 ceza = min(15, ceza * 2 or 2)
