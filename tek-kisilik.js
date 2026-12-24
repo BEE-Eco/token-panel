@@ -98,7 +98,9 @@ async function dene(A, sahip, tx, ek = 0n) {
     if (limit > (g('getMaxFeeLimit') || 15000000000n)) throw hata('Bu işlem Tron\'un izin verdiği en yüksek ücreti aşıyor, yapılmadı.');
   } else {
     const t = { from: sahip, data: tx.data, value: '0x' + tx.value.toString(16), ...(tx.to ? { to: tx.to } : {}) };
-    try { limit = BigInt(await rpc(A, 'eth_estimateGas', t)) * 12n / 10n; }
+    // Yeni kurulan kontratı bazı sunucular birkaç saniye geç görür; o anda sorulan ücret sınırı eksik çıkar ve işlem yarıda kesilir
+    if (tx.to) for (let n = 0, gorulen = 0; gorulen < 3; n++) { if ((await rpc(A, 'eth_getCode', tx.to, 'latest')).length > 2) gorulen++; else { gorulen = 0; if (n > 20) throw hata('Kontrat ağda henüz görünmüyor. Biraz sonra "Lansmana devam et" ile sürdür.'); await bek(2000); } }
+    try { const [g1, g2] = [await rpc(A, 'eth_estimateGas', t), tx.to ? await rpc(A, 'eth_estimateGas', t) : '0x0'].map(BigInt); limit = (g1 > g2 ? g1 : g2) * 12n / 10n; }
     catch (e) { if (!e.rpc) throw e; if (/insufficient funds/i.test(e.message)) throw hata(`Cüzdandaki ${A.para} bu işlem ve ağ ücreti için yetmiyor. Bu adım yapılmadı.`); throw hata('Ağ deneme işlemini kabul etmedi, bu adım yapılmadı. Neden: ' + cevir(e.message.slice(0, 160))); }
     const uc = await evmUcret(A); alan = uc.alan; ust = limit * uc.tavan;
   }
@@ -182,7 +184,7 @@ async function izinVer(A, c, para, fab, tutar, ad, yaz) {
     const tx = { to: para, data: i.encodeFunctionData('approve', [fab, t]), value: 0n }, u = await dene(A, c.adr, tx);
     yaz(`Cüzdanında onayla: ${t ? ad + ' kullanma izni' : 'eski iznin sıfırlanması'}.`);
     const r = await bekle(A, await gonder(A, c, tx, u, () => {}));
-    if (r.durum !== 'tamam') throw r.durum === 'belirsiz' ? belirsiz() : hata('İzin işlemi olmadı. Token oluşmadı.');
+    if (r.durum !== 'tamam') throw r.durum === 'belirsiz' ? belirsiz() : hata('İzin işlemi olmadı, yalnızca ağ ücreti gitti. Token cüzdanında duruyor, listeden "Lansmana devam et" ile sürdür.');
   }
   for (let n = 0; n < 10 && await oku(A, para, 'allowance', c.adr, fab) < tutar; n++) await bek(2000);
 }
