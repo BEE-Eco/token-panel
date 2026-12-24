@@ -212,8 +212,9 @@ select{width:100%;min-height:48px;font:inherit;border:1px solid light-dark(#d0d8
 <label for="ar">Toplam arz</label><input id="ar" inputmode="numeric" autocomplete="off" value="1.000.000">
 <div class="esit"><div><label for="bu" id="buE"></label><input id="bu" inputmode="decimal" autocomplete="off" value="10"></div><div><label for="he" id="heE"></label><input id="he" inputmode="decimal" autocomplete="off" value="1"></div></div>
 <label for="uc">Alım-satım ücreti</label><select id="uc"></select>
-<label for="lo">Logo</label><input id="lo" type="file" accept="image/png,image/jpeg"><label for="ac">Kısa açıklama (isteğe bağlı)</label><input id="ac" maxlength="500" autocomplete="off">
-<div id="pk" hidden><label for="pi">Pinata anahtarı (JWT, yalnızca ilk sefer)</label><input id="pi" type="password" autocomplete="off" spellcheck="false"><p class="s">Logo ve açıklama için gerekir. Bu tarayıcıda şifreli saklanır.</p></div>
+<label for="lo">Logo</label><input id="lo" type="file" accept="image/png,image/jpeg"><div class="r" style="align-items:center"><span id="pd"></span><button type="button" id="pb"></button></div>
+<div id="pk" hidden><label for="pi">Pinata anahtarı (JWT)</label><input id="pi" type="password" autocomplete="off" spellcheck="false"><div class="r"><button type="button" id="ps">Anahtarı kaydet</button></div><p class="s">Logo ve açıklama için gerekir. Bu tarayıcıda şifreli saklanır, <a href="https://app.pinata.cloud/developers/api-keys" target="_blank" rel="noopener">Pinata'dan ücretsiz al</a>.</p></div>
+<label for="ac">Kısa açıklama (isteğe bağlı)</label><input id="ac" maxlength="500" autocomplete="off">
 <div class="onay"><input type="checkbox" id="al" checked><label for="al">Kurarken tamamını da al (araya bot giremez)</label></div>
 <div id="ozet" hidden></div>
 <button id="bas"></button></form><div id="d" role="status" hidden></div>
@@ -288,9 +289,10 @@ async function bilgiYukle(ad, sembol, logo, aciklama) {
   if (!logo && !aciklama) return '';
   const anahtar = $('pi').value.trim(); if (!anahtar && !pinVar()) { $('pk').hidden = false; throw hata('Logo ve açıklama için Pinata anahtarını yapıştır ya da bu alanları boşalt.', { alan: 'pi' }); }
   const j = anahtar || await pinOku(), h = logo && await pinle(j, logo, 'logo.' + (logo.type === 'image/png' ? 'png' : 'jpg'));
-  if (anahtar) { await pinYaz(anahtar); $('pi').value = ''; $('pk').hidden = true; }
+  if (anahtar) { await pinYaz(anahtar); $('pi').value = ''; $('pk').hidden = true; pinataYaz(); }
   return 'ipfs://' + await pinle(j, new Blob([JSON.stringify({ name: ad, symbol: sembol, ...(aciklama ? { description: aciklama } : {}), ...(h ? { image: 'ipfs://' + h } : {}) })], { type: 'application/json' }), sembol.replace(/[^\w-]/g, '_') + '.json');
 }
+function pinataYaz() { const v = pinVar(); const y = v ? 'Pinata: anahtar kayıtlı, logo yüklenebilir.' : 'Pinata: anahtar kayıtlı değil. Logo için gerekir.'; if ($('pd').textContent !== y) { $('pd').textContent = y; $('pb').textContent = v ? 'Anahtarı değiştir' : 'Anahtar gir'; } }
 const hataYaz = e => {
   const m = e?.message || String(e); if (e?.pin) $('pk').hidden = false; if (e?.alan) $(e.alan).focus();
   yaz(e?.code === 4001 || /reject|cancel|denied|declined/i.test(m) ? 'Cüzdanda onaylamadın. Bu adım yapılmadı.' : e?.code === -32002 ? 'Cüzdanında bekleyen bir istek var. Cüzdanı açıp onu yanıtla.' : e?.bizim ? m : 'Hata: ' + m.slice(0, 200), 1);
@@ -368,6 +370,14 @@ async function listeCiz() {
 }
 $('f').onsubmit = e => { e.preventDefault(); baslat(); };
 $('yen').onclick = listeCiz;
+$('pb').onclick = () => { $('pk').hidden = !$('pk').hidden; if (!$('pk').hidden) $('pi').focus(); };
+$('ps').onclick = async () => {
+  const j = $('pi').value.trim();
+  if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(j)) { $('pd').textContent = 'Bu bir JWT değil. Pinata\'da "JWT" yazan, içinde iki nokta olan uzun metni kopyala.'; $('pi').focus(); return; }
+  await pinYaz(j); if (!pinVar()) { $('pd').textContent = 'Anahtar kaydedilemedi. Sayfayı yenileyip yeniden dene.'; return; }
+  $('pi').value = ''; $('pk').hidden = true; pinataYaz();
+};
+pinataYaz();
 $('cuB').onclick = async () => { try { await hazirla(); yaz('Cüzdanında bağlantıyı onayla...'); bagliAdr = tGoster((await bagla(agBilgi(acikAg))).adr); yaz(''); cuzdanYaz(); } catch (e) { hataYaz(e); } };
 for (const i of ['ar', 'bu', 'he', 'kaA', 'se']) $(i).oninput = ozetle;
 for (const i of ['on', 'uc']) $(i).onchange = ozetle;
@@ -400,12 +410,12 @@ const agDegis = () => {
     const ilk = !acikAg; acikAg = ag; onayli = ''; yaz(''); agYaz();
     // Sayfa bu ekranların adresiyle açıldıysa ya da Solana'dan gelindiyse panelin giriş kutusu yerine ekranın kendisi açılır
     if (ilk && kutu.hidden && ['#solo', '#dbc', '#karsilik'].includes(location.hash)) setTimeout(() => document.querySelector(`nav a[href="${location.hash}"]`)?.click(), 0);
-  } else cuzdanYaz();
+  } else { cuzdanYaz(); if ($('pk').hidden) pinataYaz(); }
 };
 // window üzerinde dinlenir: diğer ekranların belge dinleyicilerinden önce çalışır
 addEventListener('click', e => {
   const a = e.target.closest?.('nav a'); if (!a || a.id === 'botNav') return;
-  if (a.getAttribute('href') === '#solo' && agAnahtar()) { e.preventDefault(); e.stopImmediatePropagation(); digerleriniKapat(); agDegis(); goz(true); listeCiz(); } else goz(false);
+  if (a.getAttribute('href') === '#solo' && agAnahtar()) { e.preventDefault(); e.stopImmediatePropagation(); digerleriniKapat(); agDegis(); goz(true); pinataYaz(); listeCiz(); } else goz(false);
 }, true);
 net.addEventListener('change', () => setTimeout(agDegis, 0));
 setInterval(agDegis, 400); agDegis();

@@ -388,6 +388,40 @@ new MutationObserver(menu).observe(document.querySelector('nav') || document.bod
 if (agAnahtar()) agDegis();
 // Panel ağı kendisi de değiştirir (açılışta kayıtlı ağ, onayda Vazgeç): ekran her zaman seçili ağı göstersin
 setInterval(() => { if (!mesgul && agAnahtar() !== acikAg) agDegis(); else menu(); }, 400);
+/* ---------- üst düğmeler: RPC, GitHub ve IPFS bütün ağlarda görünür ---------- */
+document.head.append(el('style', { textContent: '#rpcb,#ghb,#ipb{display:block!important}#rpcAyar{border:0;border-radius:16px;padding:24px;width:min(460px,calc(100vw - 32px));background:#fff;color:#0b1f4b;font:16px/1.5 system-ui,sans-serif}#rpcAyar::backdrop{background:rgba(11,31,75,.5)}#rpcAyar h2{margin:0 0 8px;font-size:22px}#rpcAyar p{margin:8px 0}#rpcAyar input{width:100%;box-sizing:border-box;min-height:46px;font:inherit;border:1px solid #d0d8e8;border-radius:10px;padding:8px 12px;background:#fff;color:inherit}#rpcAyar div{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}#rpcAyar button{min-height:44px;font:inherit;font-weight:700;border-radius:10px;border:1px solid #d0d8e8;background:#fff;color:inherit;padding:8px 16px;cursor:pointer}#rpcAyar button.a{background:#e0115f;border-color:#e0115f;color:#fff}' }));
+// Panelin kendi RPC ayarı yalnızca Solana içindir; diğer ağlarda bu ekranların kullandığı sunucu seçilir
+const RPCYER = 'tp-rpc', rpcOku = () => { try { return JSON.parse(localStorage.getItem(RPCYER)) || {}; } catch { return {}; } };
+const hazirRpc = Object.fromEntries(Object.entries(AG).map(([k, a]) => [k, a.rpc]));
+const rpcUygula = () => { const o = rpcOku(); for (const k in AG) AG[k].rpc = typeof o[k] === 'string' && /^https:\/\//.test(o[k]) ? [o[k], ...hazirRpc[k]] : hazirRpc[k]; };
+rpcUygula();
+async function rpcDene(A, u) {               // adres gerçekten seçili ağın sunucusu mu
+  const g = async (yol, b) => (await fetch(u + yol, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(12000) })).json();
+  if (A.tron) return (await g('/wallet/getblockbynum', { num: 0 })).blockID?.endsWith(A.id.toString(16).padStart(8, '0'));
+  return Number((await g('', { jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] })).result) === A.id;
+}
+function rpcAc(ag) {
+  document.getElementById('rpcAyar')?.remove();
+  const A = AG[ag], var_ = rpcOku()[ag] || '', g = el('input', { type: 'url', value: var_, placeholder: 'https://', autocomplete: 'off', spellcheck: false }), m = el('p', { textContent: '' });
+  g.setAttribute('aria-label', 'RPC adresi'); m.setAttribute('role', 'status');
+  const k = el('button', { type: 'submit', className: 'a', textContent: 'Kaydet' }), v = el('button', { type: 'button', textContent: 'Vazgeç' });
+  const f = el('form', { noValidate: true }, el('h2', { textContent: `RPC sunucusu · ${A.ad}` }), el('p', { textContent: `Kolay Üret, lansman ve Karşılık ekranları ${A.ad} ağına bu sunucudan bağlanır. Boş bırakırsan ücretsiz sunucular kullanılır. Yanıt vermezse onlara geçilir.` }), g, m, el('div', {}, k, v));
+  const w = el('dialog', { id: 'rpcAyar' }, f); v.onclick = () => w.remove(); w.onclose = () => w.remove();
+  f.onsubmit = async e => {
+    e.preventDefault(); const u = g.value.trim().replace(/\/+$/, ''), o = rpcOku();
+    if (u) {
+      if (!/^https:\/\/[^\s"<>]+$/.test(u)) { m.textContent = 'Adres https:// ile başlamalı.'; return; }
+      m.textContent = 'Sunucu deneniyor...'; k.disabled = true; let iyi = null;
+      try { iyi = await rpcDene(A, u); } catch { } k.disabled = false;
+      if (!iyi) { m.textContent = iyi === null ? 'Sunucuya ulaşılamadı. Adresi kontrol et. Kaydedilmedi.' : `Bu adres ${A.ad} ağının sunucusu değil. Kaydedilmedi.`; return; }
+      o[ag] = u;
+    } else delete o[ag];
+    try { localStorage.setItem(RPCYER, JSON.stringify(o)); } catch { m.textContent = 'Kaydedilemedi.'; return; }
+    rpcUygula(); w.remove();
+  };
+  document.body.append(w); w.showModal();
+}
+addEventListener('click', e => { if (e.target.closest?.('#rpcb') && agAnahtar()) { e.preventDefault(); e.stopImmediatePropagation(); rpcAc(agAnahtar()); } }, true);
 // Eğrili Lansman ekranı aynı cüzdan, ağ ve IPFS yardımcılarını kullanır
 // Panelin kendi Solana üretimi: gerçek ağda oluşan token adresinin yanına bot bağlantısı eklenir
 const solIsaretle = () => {
@@ -399,6 +433,6 @@ const solIsaretle = () => {
 new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
 window.tpKolay = { botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
-document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=4' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=6' }));
+document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=4' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=7' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();
