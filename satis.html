@@ -277,7 +277,7 @@ const EVMAG=[
   usdt:'0xdAC17F958D2ee523a2206206994597C13D831ec7', ud:6, usdc:'0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', cd:6,
   every:6000, alim:3000, gazKat:13n, gazMax:200000000000n, enaz:'50', not:'Ethereum\'da her satış için ağ ücreti ödenir ve ücret bazen birkaç doları geçer. Küçük alımlarda satmasın diye "En az kaç dolarlık alım" sınırını düşük tutma.' },
 { k:'tron', id:728126428, tron:true, sekme:'Tron', ag:'Tron', tam:'Tron', nat:'TRX', nd:6, cz:'TronLink', dex:'SunSwap V2', ex:'https://tronscan.org/#', tx:'/transaction/',
-  rpc:['https://api.trongrid.io/jsonrpc','https://tron-evm-rpc.publicnode.com'], api:'https://api.trongrid.io',
+  rpc:['https://tron-evm-rpc.publicnode.com','https://api.trongrid.io/jsonrpc'], api:['https://tron-rpc.publicnode.com','https://api.trongrid.io'],
   router:'TNJVzGqKBWkJxJB5XYSqGAwUTV15U24pPq', factory:'TKWJdrQkqHisa1X8HUdHEfREvTzw4pMAaY',
   usdt:'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', ud:6, usdc:null, cd:6,
   every:5000, alim:2000, ucret:150000000, enazNat:50000000n, enaz:'50', not:'Tron\'da her satış için TRX ile ağ ücreti ödenir. Bir işlem en çok 150 TRX harcayabilir. Küçük alımlarda satmasın diye "En az kaç dolarlık alım" sınırını düşük tutma.' }
@@ -290,7 +290,7 @@ function agSecimi(){
   for(const A of EVMAG){
     const x=document.createElement('div');x.id=A.k+'Bot';x.hidden=true;
     const root=x.attachShadow({mode:'open'}),t=document.createElement('template');
-    t.innerHTML=bnbT.innerHTML.replaceAll('BNB Chain',A.ag).replaceAll('BNB',A.nat).replaceAll('MetaMask',A.cz);
+    t.innerHTML=bnbT.innerHTML.replaceAll('BNB Chain',A.ag).replaceAll('BNB',A.nat).replaceAll("MetaMask'tan",A.tron?"TronLink'ten":"MetaMask'tan").replaceAll('MetaMask',A.cz);
     if(A.tron)t.innerHTML=t.innerHTML.replaceAll('0x ile başlayan','T ile başlayan');
     root.appendChild(t.content);son.after(x);son=x;host.push({A,x,root,acildi:false});
   }
@@ -337,7 +337,8 @@ const T_ABI = ['function symbol() view returns (string)', 'function decimals() v
 /* ---------- ağ ---------- */
 let rp, rpcI = 0, wbnb, factory, bnbPair;
 const net = () => {
-  rp = new E.JsonRpcProvider(CFG.rpc[rpcI], CFG.id, CFG.tron ? { staticNetwork: true, batchMaxCount: 1 } : { staticNetwork: true });
+  const q = new E.FetchRequest(CFG.rpc[rpcI]); q.timeout = 8000; q.setThrottleParams({ slotInterval: 100, maxAttempts: 2 });   // sunucu yavaşla derse beklemek yerine diğerine geçilir
+  rp = new E.JsonRpcProvider(q, CFG.id, CFG.tron ? { staticNetwork: true, batchMaxCount: 1 } : { staticNetwork: true });
   if (CFG.tron) {                            // Tron sunucusu reddi farklı yazar, aynı hata türüne çevrilir
     const eski = rp.getRpcError.bind(rp);
     rp.getRpcError = (p, e) => /revert/i.test(e?.error?.message || '') ? E.makeError('execution reverted', 'CALL_EXCEPTION', { action: 'call', data: null, reason: null, transaction: { to: null, data: '0x' }, invocation: null, revert: null }) : eski(p, e);
@@ -570,7 +571,13 @@ async function raw(t, s) {                   // bot cüzdanı: tarayıcıda imza
 /* Tron: işlemi TronGrid hazırlar, tarayıcı istenenle aynı olduğunu denetler, cüzdan imzalar */
 const h41 = a => '41' + a.slice(2).toLowerCase();
 const vi = n => { let s = '', x = BigInt(n); do { let y = Number(x & 127n); x >>= 7n; if (x) y |= 128; s += y.toString(16).padStart(2, '0'); } while (x); return s; };
-const tapi = async (yol, g) => (await fetch(CFG.api + yol, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(g) })).json();
+let apiI = 0;
+async function tapi(yol, g) {                // sınır ya da bağlantı hatasında diğer sunucuya geçer
+  for (let n = 1; ; n++) try {
+    const c = await fetch(CFG.api[apiI] + yol, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(g), signal: AbortSignal.timeout(8000) });
+    if (!c.ok) throw new Error('Tron sunucusu yanıt vermedi (' + c.status + ').'); return await c.json();
+  } catch (e) { apiI = (apiI + 1) % CFG.api.length; if (n >= CFG.api.length) throw e; }
+}
 const hexYazi = m => { try { return /^([0-9a-f]{2})+$/i.test(m) ? E.toUtf8String('0x' + m) : m; } catch { return m; } };
 const tekrar = m => Object.assign(new Error(m), { tekrar: true });
 function tronDenetle(tx, bekle, son) {
