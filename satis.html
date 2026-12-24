@@ -266,7 +266,42 @@ document.getElementById('f').addEventListener('submit',async e=>{
   if(eksik.length){const s=document.getElementById('satdurum');if(s)s.textContent='Bazı ekran yenilikleri uygulanamadı ('+eksik.join(', ')+'). Bot çalışır.';}
   try{agSecimi();}catch(e){console.error(e);}
   try{sifreKur();}catch(e){console.error(e);}
+  try{panelBagi();}catch(e){console.error(e);}
 });
+
+/* ---------- Panel bağlantısı: panelde kurulan tokenlar burada seçilir. Yalnızca adres kutusunu doldurur, listeye eklemez, satış başlatmaz ---------- */
+function panelBagi(){
+  const sol=document.querySelector('main'),grup=document.querySelector('[role=group][aria-label="Ağ seç"]');if(!sol||!grup)return;
+  const TAB=['sol',...EVMAG.map(A=>A.k)],AD=['Solana',...EVMAG.map(A=>A.sekme)];
+  const uygun=x=>!!x&&TAB.includes(x.bot)&&/^(0x[0-9a-fA-F]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/.test(x.adr);
+  const kayitlar=()=>{try{return JSON.parse(localStorage.getItem('tp-bot')||'[]').filter(uygun);}catch{return [];}};
+  const k=document.createElement('div');k.id='panelKutu';
+  k.style.cssText='max-width:720px;margin:12px auto;padding:10px 14px;border:1px solid #c9d2e8;border-radius:10px;background:#fff;color:#0b1f4b;font:15px system-ui,sans-serif';
+  const sec=document.createElement('select'),al=document.createElement('button'),d=document.createElement('p'),satir=document.createElement('div');
+  sec.setAttribute('aria-label','Panelde kurduğun tokenlar');al.type='button';al.textContent='Bota aktar';d.setAttribute('role','status');
+  sec.style.cssText='flex:1 1 220px;width:auto;min-height:44px;margin:0';al.style.cssText='width:auto;min-height:44px;margin:0;padding:6px 16px';
+  satir.style.cssText='display:flex;flex-wrap:wrap;gap:8px;align-items:center';d.style.cssText='margin:8px 0 0;overflow-wrap:anywhere';d.hidden=true;
+  satir.append(sec,al);k.append(satir,d);sol.before(k);
+  let l=[];
+  const ciz=()=>{l=kayitlar();satir.style.display=l.length?'flex':'none';k.hidden=!l.length&&d.hidden;
+    sec.replaceChildren(...l.map((x,n)=>new Option(`${x.ad||'Token'} · ${AD[TAB.indexOf(x.bot)]} · ${x.adr.slice(0,6)}…${x.adr.slice(-4)}`,n)));};
+  const aktar=x=>{
+    const n=TAB.indexOf(x.bot);grup.children[n].click();
+    let kutu=null;
+    if(n){kutu=document.getElementById(x.bot+'Bot').shadowRoot.querySelector('#adr');}
+    else{const dg=[...sol.querySelectorAll('button')].find(b=>/(listeye|token) ekle|^\s*ekle\s*$/i.test(b.textContent));
+      for(let p=dg&&dg.parentElement;p&&!kutu;p=p===sol?null:p.parentElement)kutu=p.querySelector('input[type=text],input:not([type])');}
+    if(kutu){kutu.value=x.adr;kutu.dispatchEvent(new Event('input',{bubbles:true}));kutu.scrollIntoView({block:'center'});
+      d.textContent=`Panelden gelen token ${AD[n]} sekmesinde adres kutusuna yazıldı. "Listeye ekle" düğmesine bas.`;}
+    else d.textContent=`${AD[n]} adres kutusuna şunu yapıştır: ${x.adr}`;
+    d.hidden=false;k.hidden=false;
+  };
+  al.onclick=()=>{const x=l[+sec.value];if(x)aktar(x);};
+  addEventListener('storage',e=>{if(e.key==='tp-bot')ciz();});
+  ciz();
+  const h=new URLSearchParams(location.hash.slice(1)),gelen={bot:h.get('bot'),adr:h.get('token')||''};
+  if(uygun(gelen)){history.replaceState(null,'',location.pathname+location.search);aktar(gelen);}
+}
 
 /* ---------- BNB seçeneği: Solana botunun koduna dokunmaz ---------- */
 const bnbT=document.getElementById('bnbT');
@@ -276,6 +311,11 @@ const EVMAG=[
   router:'0x10ED43C718714eb63d5aA57B78B54704E256024E', factory:'0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73',
   usdt:'0x55d398326f99059fF775485246999027B3197955', ud:18, usdc:'0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d', cd:18,
   every:5000, alim:700, gazKat:11n, gazMax:20000000000n, enaz:'10', not:'' },
+{ k:'bnbu', w:'bnb', id:56, sekme:'BNB Uniswap', ag:'BNB Chain', tam:'BNB Chain Mainnet', nat:'BNB', nd:18, cz:'MetaMask', dex:'Uniswap V2', ex:'https://bscscan.com', tx:'/tx/',
+  rpc:['https://bsc-dataseed.bnbchain.org','https://bsc-rpc.publicnode.com'],
+  router:'0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24', factory:'0x8909Dc15e40173Ff4699343b6eB8132c65e18eC6', kurFactory:'0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73',
+  usdt:'0x55d398326f99059fF775485246999027B3197955', ud:18, usdc:'0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d', cd:18,
+  every:5000, alim:700, gazKat:11n, gazMax:20000000000n, enaz:'10', not:'Panelden BNB\'de yapılan eğrili lansmanların havuzu Uniswap\'ta açılır.' },
 { k:'eth', id:1, sekme:'Ethereum', ag:'Ethereum', tam:'Ethereum Mainnet', nat:'ETH', nd:18, cz:'MetaMask', dex:'Uniswap V2', ex:'https://etherscan.io', tx:'/tx/',
   rpc:['https://ethereum-rpc.publicnode.com','https://eth.drpc.org'],
   router:'0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D', factory:'0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f',
@@ -498,11 +538,11 @@ async function init() {
   const r = at(CFG.router, R_ABI);
   [factory, wbnb] = await Promise.all([r.factory(), r.WETH()]);
   if (factory !== CFG.factory) { factory = null; throw userErr(`${CFG.dex} adresi doğrulanamadı, işlem yapılmaz.`); }
-  bnbPair = await pairOf(wbnb, CFG.usdt);
+  bnbPair = await pairOf(wbnb, CFG.usdt, CFG.kurFactory && adrOku(CFG.kurFactory));
   if (!bnbPair) throw userErr(`${CFG.nat} fiyatı okunamadı.`);
 }
-async function pairOf(a, b) {
-  const p = await at(factory, F_ABI).getPair(a, b);
+async function pairOf(a, b, f) {
+  const p = await at(f || factory, F_ABI).getPair(a, b);
   if (p === ZERO) return null;
   const t0 = await at(p, P_ABI).token0();
   return { p, first: t0.toLowerCase() === a.toLowerCase() };
@@ -873,7 +913,7 @@ function show(s, m) {
 
 /* ---------- bot cüzdanı (onaysız mod) ---------- */
 let W = null, freeLock = null, pend = null;     // W: kilidi açılmış cüzdan, yalnızca bellekte durur
-const KEY = `satis-${CFG.k}-cuzdan`, BK = `satis-${CFG.k}-yedek`;
+const KEY = `satis-${CFG.w || CFG.k}-cuzdan`, BK = `satis-${CFG.w || CFG.k}-yedek`;
 const get = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const ks = () => { const j = get(KEY); return j ? { j, adr: E.getAddress('0x' + JSON.parse(j).address.replace(/^0x/, '')) } : null; };
 const od = m => $('#od').textContent = m;
@@ -893,7 +933,7 @@ async function unlock() {
 function keep(json, adr) { try { localStorage.setItem(KEY, json); } catch { } if (get(KEY) !== json) throw userErr('Tarayıcı kaydetmeye izin vermiyor (gizli pencere olabilir). Cüzdan oluşturulmadı.'); }
 const oneTab = () => new Promise((ok, no) => {
   if (!navigator.locks) return ok();
-  navigator.locks.request(`satis-${CFG.k}-oto`, { ifAvailable: true }, l => { if (!l) return no(userErr('Onaysız bot başka bir sekmede çalışıyor.')); return new Promise(r => { freeLock = r; ok(); }); });
+  navigator.locks.request(`satis-${CFG.w || CFG.k}-oto`, { ifAvailable: true }, l => { if (!l) return no(userErr('Onaysız bot başka bir sekmede çalışıyor.')); return new Promise(r => { freeLock = r; ok(); }); });
 });
 async function balances(adr) {
   await init(); const m = new Map(list.map(t => [t.adr, t]));

@@ -281,6 +281,10 @@ async function ucretYaz() {
     $('uc').textContent = `Tahmini ağ ücreti: ${sayiYaz(u.tutar, u.hane)} ${A.para}${d ? ` (yaklaşık ${(n * d).toLocaleString('tr-TR', { maximumFractionDigits: 2 })} dolar)` : ''}. Başka ücret yok.`;
   } catch { if (no === ucNo) $('uc').textContent = 'Ağ ücreti şu an okunamadı.'; }
 }
+// Satış botu: gerçek ağdaki token, adresi ve ağı dolu olarak botta açılır; bot 'tp-bot' listesinden de görür
+const BOTAG = { 'eth-main': 'eth', 'bsc-main': 'bnb', 'tron-main': 'tron' };
+const botKaydet = (bot, adr, ad) => { try { const l = JSON.parse(localStorage.getItem('tp-bot') || '[]'); if (l.some(x => x.bot === bot && x.adr === adr)) return; l.unshift({ bot, adr, ad }); localStorage.setItem('tp-bot', JSON.stringify(l.slice(0, 200))); } catch { } };
+const botDugme = (bot, adr, ad) => { botKaydet(bot, adr, ad); return el('a', { className: 'b', href: new URL(`satis.html#bot=${bot}&token=${adr}`, document.baseURI).href, target: '_blank', rel: 'noopener', textContent: 'Satış botuna gönder' }); };
 const baglanti = k => AG[k.ag].ex + (AG[k.ag].tron ? '/token20/' + tGoster(k.adr) : '/token/' + E.getAddress(k.adr));
 function listeCiz() {
   const l = liste(); $('lk').hidden = !l.length;
@@ -295,7 +299,7 @@ function listeCiz() {
       const c = await bagla(A), par = { address: adr, symbol: k.f.sembol, decimals: k.f.ondalik, ...(k.f.logo ? { image: k.f.logo } : {}) };
       if (A.tron) await window.tronLink.request({ method: 'wallet_watchAsset', params: { type: 'trc20', options: par } }); else await c.p.request({ method: 'wallet_watchAsset', params: { type: 'ERC20', options: par } });
     } catch (e) { if (e?.code !== 4001) yaz('Cüzdana eklenemedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.', 1); } cz.disabled = false; };
-    s.append(el('div', { className: 'm', textContent: adr }), el('div', { className: 'r' }, kop, cz, el('a', { className: 'b', href: baglanti(k), target: '_blank', rel: 'noopener', textContent: 'Tarayıcıda aç' })));
+    s.append(el('div', { className: 'm', textContent: adr }), el('div', { className: 'r' }, kop, cz, el('a', { className: 'b', href: baglanti(k), target: '_blank', rel: 'noopener', textContent: 'Tarayıcıda aç' }), ...(BOTAG[k.ag] ? [botDugme(BOTAG[k.ag], adr, k.f.sembol)] : [])));
     if (k.kaynak !== undefined) s.append(el('div', { className: 's', textContent: k.kaynak ? 'Kaynak kodu Sourcify\'da doğrulandı.' : 'Kaynak kodu otomatik doğrulanamadı. Token yine çalışır.' }));
     return s;
   }));
@@ -307,7 +311,7 @@ async function bitir(k) {
   if (sonuc === 'olmadi') { listeCiz(); yaz('İşlem ağda gerçekleşmedi, token oluşmadı. Yeniden deneyebilirsin.', 1); return; }
   let tam = false; for (let n = 0; n < 5 && !tam; n++) try { tam = await kontrol(A, k.adr, k.f); if (!tam) await bek(2000); } catch { await bek(2000); }
   listeCiz();
-  yaz([el('b', { textContent: `${k.f.ad} hazır.` }), el('div', { className: 'm', textContent: goster(A, k.adr) }), tam ? 'Kontrol edildi: ad, sembol ve arz doğru, tamamı cüzdanında.' + (k.f.logo ? ' Logo kaydı da yapıldı.' : '') : 'Token oluştu ama son kontrol yapılamadı. Tarayıcıda aç bağlantısından bak.']);
+  yaz([el('b', { textContent: `${k.f.ad} hazır.` }), el('div', { className: 'm', textContent: goster(A, k.adr) }), tam ? 'Kontrol edildi: ad, sembol ve arz doğru, tamamı cüzdanında.' + (k.f.logo ? ' Logo kaydı da yapıldı.' : '') : 'Token oluştu ama son kontrol yapılamadı. Tarayıcıda aç bağlantısından bak.', ...(BOTAG[k.ag] ? [el('div', { className: 'r' }, botDugme(BOTAG[k.ag], goster(A, k.adr), k.f.sembol))] : [])]);
   if (!A.tron) dogrula(k).then(d => { k.kaynak = d; kaydet(k); listeCiz(); });
 }
 async function uret() {
@@ -375,5 +379,17 @@ new MutationObserver(menu).observe(document.querySelector('nav') || document.bod
 if (agAnahtar()) agDegis();
 // Panel ağı kendisi de değiştirir (açılışta kayıtlı ağ, onayda Vazgeç): ekran her zaman seçili ağı göstersin
 setInterval(() => { if (!mesgul && agAnahtar() !== acikAg) agDegis(); else menu(); }, 400);
+// Eğrili Lansman ekranı aynı cüzdan, ağ ve IPFS yardımcılarını kullanır
+// Panelin kendi Solana üretimi: gerçek ağda oluşan token adresinin yanına bot bağlantısı eklenir
+const solIsaretle = () => {
+  for (const a of ana.querySelectorAll('a[href^="https://explorer.solana.com/address/"]:not([data-bot])')) {
+    a.dataset.bot = '1'; const m = a.getAttribute('href').match(/\/address\/([1-9A-HJ-NP-Za-km-z]{32,44})$/);
+    if (m && a.textContent === m[1]) a.after(' ', botDugme('sol', m[1], document.querySelector('#f-uret input')?.value.trim() || 'Solana tokeni'));
+  }
+};
+new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
+window.tpKolay = { botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
+  stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
+document.head.append(el('script', { src: 'egri-lansman.js?v=2' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();
