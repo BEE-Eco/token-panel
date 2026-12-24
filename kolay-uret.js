@@ -289,6 +289,39 @@ a{color:light-dark(#a30d45,#ff8ab4)}.b{color:inherit}.lo{display:flex;gap:12px;a
 const $ = i => kok.getElementById(i);
 const el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
 ana.after(kutu);
+/* Logo bir kez seçilir, bu tarayıcıda saklanır; üç ekranda da kendiliğinden gelir */
+const LOGOYER = 'tp-logo', logoOku = () => { try { return JSON.parse(localStorage.getItem(LOGOYER)); } catch { return null; } };
+// Gezgin sitelerinin istediği ölçü (TronScan ve Etherscan ailesinin kendi rehberleri)
+const logoOlcu = () => { const a = agAnahtar(); return !a ? null : AG[a].tron ? { site: 'TronScan', px: 100, ek: 'PNG ya da JPG, en çok 200 KB' } : { site: /^bsc/.test(a) ? 'BscScan' : /^base/.test(a) ? 'BaseScan' : 'Etherscan', px: 64, ek: 'PNG' }; };
+const logoKural = () => { const o = logoOlcu(); return `Panele yüklenecek logo: kare, 256×256 piksel önerilir, PNG ya da JPG, en çok 1 MB.${o ? ` ${o.site} ${o.px}×${o.px} ister (${o.ek}); seçince o ölçüyü panel hazırlar.` : ''}`; };
+async function logoIndir(d) {                // kareye sığdırır, kenarı saydam bırakır
+  const o = logoOlcu(), i = await createImageBitmap(d), c = el('canvas', { width: o.px, height: o.px }), x = c.getContext('2d'), k = o.px / Math.max(i.width, i.height);
+  x.imageSmoothingQuality = 'high'; x.drawImage(i, (o.px - i.width * k) / 2, (o.px - i.height * k) / 2, i.width * k, i.height * k);
+  const b = await new Promise(r => c.toBlob(r, 'image/png')), a = el('a', { href: URL.createObjectURL(b), download: `logo-${o.site.toLowerCase()}-${o.px}.png` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function logoBagla(g) {                      // g: dosya kutusu. "logosuz" onayı için true dönen denetim verir
+  const yazi_ = el('span'), res = el('img', { alt: '' }), sil = el('button', { type: 'button', textContent: 'Kaldır' }), ind = el('button', { type: 'button' }), sat = el('div', { className: 'r', hidden: true }, res, yazi_, ind, sil), not = el('p', { className: 's' });
+  res.style.cssText = 'width:44px;height:44px;border-radius:50%;object-fit:cover'; sat.style.alignItems = 'center'; (g.closest('.lo') || g).after(sat, not);
+  let olcu = '';
+  const notYaz = () => { const o = logoOlcu(), y = logoKural() + (g.files[0] ? olcu : ''); if (not.textContent !== y) not.textContent = y; ind.hidden = !o; if (o) ind.textContent = `${o.site} için ${o.px}×${o.px} indir`; };
+  ind.onclick = () => logoIndir(g.files[0]).catch(() => { not.textContent = 'Logo çevrilemedi, dosya bozuk olabilir.'; }); setInterval(notYaz, 1000);
+  let kuruluyor = false, sorulan = '';
+  const ciz = () => { const l = logoOku(), d = g.files[0]; sat.hidden = !d; if (d) { yazi_.textContent = l && l.ad === d.name ? `${d.name} (kayıtlı, her tokenda kullanılır)` : d.name; res.src = l && l.ad === d.name ? l.veri : URL.createObjectURL(d); createImageBitmap(d).then(i => { if (g.files[0] !== d) return; olcu = ` Seçtiğin: ${i.width}×${i.height}, ${Math.max(1, Math.round(d.size / 1024))} KB${i.width === i.height ? '.' : '. Kare değil, yuvarlak gösterilirken kesilebilir.'}`; notYaz(); }).catch(() => { olcu = ' Seçtiğin dosya resim olarak açılamadı.'; notYaz(); }); } notYaz(); sorulan = ''; };
+  const getir = () => {
+    const l = logoOku(), t = new DataTransfer(); kuruluyor = true;
+    try { if (l?.veri) { const [bas, ic] = l.veri.split(','); t.items.add(new File([Uint8Array.from(atob(ic), c => c.charCodeAt(0))], l.ad, { type: bas.slice(5, bas.indexOf(';')), lastModified: l.zaman })); } g.files = t.files; g.dispatchEvent(new Event('change')); } catch { }
+    kuruluyor = false; ciz();
+  };
+  g.addEventListener('change', async () => {
+    if (kuruluyor) return; const d = g.files[0]; if (!d) { getir(); return; } ciz();
+    if (!/^image\/(png|jpeg)$/.test(d.type) || d.size > 1048576) return;
+    const veri = await new Promise(r => { const o = new FileReader(); o.onload = () => r(o.result); o.onerror = () => r(''); o.readAsDataURL(d); });
+    try { if (veri) { localStorage.setItem(LOGOYER, JSON.stringify({ ad: d.name, zaman: d.lastModified, veri })); dispatchEvent(new Event('tp-logo')); } } catch { } ciz();
+  });
+  sil.onclick = () => { try { localStorage.removeItem(LOGOYER); } catch { } dispatchEvent(new Event('tp-logo')); };
+  addEventListener('tp-logo', getir); setTimeout(getir, 0);
+  return token => { if (g.files[0] || sorulan === token) return true; sorulan = token; return false; };   // her token için bir kez sorar
+}
 let meta = null, mesgul = false, onayli = '', acikAg = '', ucNo = 0;
 const yaz = (m, h) => { $('d').className = h ? 'h' : ''; $('d').replaceChildren(...[].concat(m)); $('d').hidden = !m; };
 const arzOku = s => { s = s.trim(); if (/^\d{1,3}([., ]\d{3})+$/.test(s)) s = s.replace(/[., ]/g, ''); return /^\d{1,30}$/.test(s) && BigInt(s) > 0n ? BigInt(s) : null; };
@@ -363,7 +396,7 @@ async function bitir(k, yeni) {
 async function uret() {
   if (mesgul) return; if (agAnahtar() !== acikAg) { agDegis(); return; } mesgul = true; $('uret').disabled = net.disabled = true;
   try {
-    const f = oku(), ag = acikAg, A = AG[ag];
+    const f = oku(), ag = acikAg, A = AG[ag]; if (!logoVar(f.ad + '|' + f.sembol)) throw hata('Logo seçmedin, token logosuz kurulur ve sonradan eklenemez. ' + logoKural() + ' Logosuz kurmak istiyorsan düğmeye bir daha bas.');
     yaz('Hazırlanıyor...'); await yukle();
     const imza = [ag, f.ad, f.sembol].join('|'), ayni = liste().find(k => k.durum !== 'olmadi' && [k.ag, k.f.ad, k.f.sembol].join('|') === imza);
     if (ayni && onayli !== imza) { onayli = imza; throw hata(ayni.durum === 'tamam' ? 'Bu ad ve sembolle bu ağda zaten bir token ürettin. İkincisini istiyorsan düğmeye bir daha bas.' : 'Bu token\'ın üretimi sürüyor, sonucu bekle. Yine de ikincisini istiyorsan düğmeye bir daha bas.'); }
@@ -468,8 +501,9 @@ const solIsaretle = () => {
   }
 };
 new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
-window.tpKolay = { evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
+const logoVar = logoBagla($('lo'));
+window.tpKolay = { logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
-document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=6' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=14' }));
+document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=7' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=15' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();

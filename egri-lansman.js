@@ -3,7 +3,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('egriLansman')) return;
-const { evmUcret, T_jwt, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { logoKural, logoBagla, evmUcret, T_jwt, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E;
 const SIFIR = '0x0000000000000000000000000000000000000000', ARZ = 1e9;
 const DOPPLER = { 'eth-main': ['mainnet', 'mainnet', 'ethereum'], 'base-main': ['base', 'base', 'base'], 'bsc-main': ['bsc', 'bnb', 'bsc'], 'base-sepolia': ['baseSepolia', '', ''] };
@@ -284,7 +284,7 @@ async function baslat() {
   if (mesgul) return; if (agAnahtar() !== acikAg) { agDegis(); return; }
   kilitle(true);
   try {
-    const { f, meta } = oku(), ag = acikAg, A = agBilgi(ag);
+    const { f, meta } = oku(), ag = acikAg, A = agBilgi(ag); if (!A.tron && !logoVar(f.ad + '|' + f.sembol)) throw hata('Logo seçmedin, token logosuz kurulur ve sonradan eklenemez. ' + logoKural() + ' Logosuz kurmak istiyorsan düğmeye bir daha bas.');
     const imza = [ag, f.ad, f.sembol].join('|'), ayni = liste().find(k => k.durum !== 'olmadi' && [k.ag, k.f.ad, k.f.sembol].join('|') === imza);
     if (ayni && onayli !== imza) { onayli = imza; throw hata('Bu ad ve sembolle bu ağda zaten bir lansmanın var. İkincisini istiyorsan düğmeye bir daha bas.'); }
     onayli = '';
@@ -331,6 +331,7 @@ async function baslat() {
   kilitle(false);
 }
 $('f').onsubmit = e => { e.preventDefault(); baslat(); };
+const logoVar = logoBagla($('lo'));
 $('yen').onclick = () => listeCiz();
 $('bas').oninput = $('he').oninput = hedefYaz;
 $('lo').onchange = () => { if ($('lo').files[0] && !pinVar()) $('pk').hidden = false; };

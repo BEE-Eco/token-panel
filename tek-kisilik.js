@@ -4,7 +4,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('tekKisilik')) return;
-const { evmUcret, dogrula, evmAdi, evmSec, evmSayi, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E, K;
 const SIFIR = '0x' + '0'.repeat(40);
 // npm: havuz kontratı (NonfungiblePositionManager). Kaynak: Uniswap, PancakeSwap ve SunSwap'ın kendi belgeleri
@@ -328,7 +328,9 @@ function agYaz() {
   $('uc').replaceChildren(...(UCRET[Y.dex] || UCRET._).map(([u, a]) => new Option('%' + (u / 10000).toLocaleString('tr-TR'), u + ',' + a)));
   $('on').value = A.tron ? '6' : '18'; etiket();
 }
+const HAZIR = { bu: ['10', '0,01'], he: ['1', '0,001'] };   // ETH ve BNB'de 10 çok yüksek kalır; elle yazılana dokunulmaz
 function etiket() {
+  const az = $('ka').value === 'yerel' && !AG[acikAg].tron ? 1 : 0; for (const i in HAZIR) if ($(i).value === HAZIR[i][1 - az]) $(i).value = HAZIR[i][az];
   const p = paraAdi(); $('buE').textContent = `Bütçe: eğriyi bitirmek için ödeyeceğin (${p})`; $('heE').textContent = `Hedef fiyat: 1 token = ? (${p})`;
   $('kaE').hidden = $('ka').value !== 'elle'; $('bas').textContent = $('al').checked ? 'Kur ve tamamını al' : 'Yalnızca kur (eğri herkese açık kalır)'; ozetle();
 }
@@ -353,6 +355,7 @@ async function baslat() {
     if (!ad) throw hata('Token adını yaz.', { alan: 'ad' });
     if (!sembol || /\s/.test(sembol)) throw hata('Sembolü boşluksuz yaz, örnek MAVI.', { alan: 'se' });
     if (logo && (!/^image\/(png|jpeg)$/.test(logo.type) || logo.size > 1048576)) throw hata('Logo PNG ya da JPG ve en fazla 1 MB olmalı.', { alan: 'lo' });
+    if (!logoVar(ad + '|' + sembol)) throw hata('Logo seçmedin, token logosuz kurulur ve sonradan eklenemez. ' + logoKural() + ' Logosuz kurmak istiyorsan düğmeye bir daha bas.');
     yaz('Hazırlanıyor...'); await hazirla(); const v = await degerler(), { A, k } = v;
     const im = [ag, ad, sembol].join('|'), ayni = liste().find(x => x.durum !== 'olmadi' && [x.ag, x.f.ad, x.f.sembol].join('|') === im);
     if (ayni && onayli !== im) { onayli = im; throw hata(ayni.durum === 'token' ? 'Bu tokenın lansmanı yarım kaldı. Aşağıdaki listeden "Lansmana devam et" ile sürdür. Yine de yenisini istiyorsan düğmeye bir daha bas.' : 'Bu ad ve sembolle bu ağda zaten bir lansmanın var. İkincisini istiyorsan düğmeye bir daha bas.'); }
@@ -417,6 +420,7 @@ async function listeCiz() {
   }));
 }
 $('f').onsubmit = e => { e.preventDefault(); baslat(); };
+const logoVar = logoBagla($('lo'));
 $('yen').onclick = listeCiz;
 $('pb').onclick = () => { $('pk').hidden = !$('pk').hidden; if (!$('pk').hidden) $('pi').focus(); };
 $('ps').onclick = async () => {
