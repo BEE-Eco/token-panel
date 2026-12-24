@@ -107,7 +107,7 @@ async function dene(A, sahip, tx, ek = 0n) {
   if (bak < tx.value + ust + ek) throw az(tx.value + ust + ek);
   return { ust, limit, alan };
 }
-const cevir = m => /butce yetmedi/.test(m) ? 'bütçe hedef fiyata ulaşmaya yetmiyor. Araya başka alım girmiş olabilir.' : /havuz var/.test(m) ? 'bu token için havuz zaten açılmış.' : /odeme olmadi/.test(m) ? 'karşılık tokenı çekilemedi, bakiyeni ve onayını kontrol et.' : m;
+const cevir = m => /butce yetmedi/.test(m) ? 'bütçe hedef fiyata ulaşmaya yetmiyor. Araya başka alım girmiş olabilir.' : /havuz var/.test(m) ? 'bu token için havuz zaten açılmış.' : /odeme olmadi/.test(m) ? 'karşılık tokenı çekilemedi, bakiyeni ve onayını kontrol et.' : /Too little received|Price slippage|Insufficient WETH9/.test(m) ? 'fiyat bu sırada değişti. Yeniden dene.' : m;
 const neden = c => { try { return c?.startsWith('08c379a0') ? ' Neden: ' + cevir(E.AbiCoder.defaultAbiCoder().decode(['string'], '0x' + c.slice(8))[0]) : ''; } catch { return ''; } };
 
 // Cüzdana gönderir. Gönderilen işlem ağda beklenmeden önce "kayit" ile saklanır.
@@ -177,14 +177,14 @@ async function fabrika(A0, c, ek, yaz) {
   for (let n = 0; n < 10; n++) { if (await fabUygun(A, r.adr, c.adr)) { fabYaz(A.anahtar, c.adr, { adr: r.adr, tamam: 1 }); return r.adr; } await bek(2000); }
   throw hata('Lansman kontratı kuruldu ama doğrulanamadı. Biraz sonra yeniden dene.');
 }
-async function izinVer(A, c, para, fab, tutar, ad, yaz) {
+async function izinVer(A, c, para, fab, tutar, ad, yaz, olmadi) {
   const i = arayuz(), var_ = await oku(A, para, 'allowance', c.adr, fab);
   if (var_ >= tutar) return;
   for (const t of var_ > 0n ? [0n, tutar] : [tutar]) {        // USDT, sıfırlanmadan yeni izin kabul etmez
     const tx = { to: para, data: i.encodeFunctionData('approve', [fab, t]), value: 0n }, u = await dene(A, c.adr, tx);
     yaz(`Cüzdanında onayla: ${t ? ad + ' kullanma izni' : 'eski iznin sıfırlanması'}.`);
     const r = await bekle(A, await gonder(A, c, tx, u, () => {}));
-    if (r.durum !== 'tamam') throw r.durum === 'belirsiz' ? belirsiz() : hata('İzin işlemi olmadı, yalnızca ağ ücreti gitti. Token cüzdanında duruyor, listeden "Lansmana devam et" ile sürdür.');
+    if (r.durum !== 'tamam') throw r.durum === 'belirsiz' ? belirsiz() : hata(olmadi || 'İzin işlemi olmadı, yalnızca ağ ücreti gitti. Token cüzdanında duruyor, listeden "Lansmana devam et" ile sürdür.');
   }
   for (let n = 0; n < 10 && await oku(A, para, 'allowance', c.adr, fab) < tutar; n++) await bek(2000);
 }
@@ -323,7 +323,7 @@ function agYaz() {
   const A = AG[acikAg], Y = YER[acikAg], esk = $('ka').value;
   $('b').textContent = `Tek Kişilik Lansman · ${A.ad}`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : '';
   $('ne').textContent = `Token ve eğri ${Y.dex} üzerinde kurulur. Başlangıç fiyatı sıfıra çok yakındır. Eğrinin tamamını bütçen kadar ödeyerek alırsın, arzın neredeyse tamamı cüzdanına gelir, fiyat hedef fiyata çıkar. Kendi testin içindir: fiyatın arkasında sadece senin koyduğun para durur, birkaç token satılırsa fiyat düşer.`;
-  $('not').textContent = `Cüzdan bu ağda ilk sefer 4, sonra 3 onay ister: token, izin, havuz ve alım (${Object.keys(Y.para).join(' ya da ') || 'başka token'} seçersen 1 ya da 2 onay daha). Havuzdaki para kilitli değildir: likidite NFT'si cüzdanına gelir, istediğinde ${Y.dex} sitesinden çekersin. Token'da sonradan basma, dondurma ve vergi yoktur. Ad, sembol ve ayarlar sonradan değiştirilemez.`;
+  $('not').textContent = `Cüzdan bu ağda ilk sefer 4, sonra 3 onay ister: token, izin, havuz ve alım (${Object.keys(Y.para).join(' ya da ') || 'başka token'} seçersen 1 ya da 2 onay daha). Havuzdaki para kilitli değildir: likidite NFT'si cüzdanına gelir, istediğinde aşağıdaki listeden "Likiditeyi çek" ile geri alırsın. Token'da sonradan basma, dondurma ve vergi yoktur. Ad, sembol ve ayarlar sonradan değiştirilemez.`;
   bagliAdr = ''; cuzdanYaz();
   $('ka').replaceChildren(...Object.keys(Y.para).map(x => new Option(x + ' (dolar)', x)), new Option(A.para, 'yerel'), new Option('Başka token (adres gir)', 'elle'));
   if (esk && [...$('ka').options].some(o => o.value === esk)) $('ka').value = esk;
@@ -347,7 +347,7 @@ async function bilgiYukle(ad, sembol, logo, aciklama) {
 function pinataYaz() { const v = pinVar(); const y = v ? 'Pinata: anahtar kayıtlı, logo yüklenebilir.' : 'Pinata: anahtar kayıtlı değil. Logo için gerekir.'; if ($('pd').textContent !== y) { $('pd').textContent = y; $('pb').textContent = v ? 'Anahtarı değiştir' : 'Anahtar gir'; } }
 const hataYaz = e => {
   const m = e?.message || String(e); if (e?.pin) $('pk').hidden = false; if (e?.alan) $(e.alan).focus();
-  yaz(e?.code === 4001 || /reject|cancel|denied|declined/i.test(m) ? 'Cüzdanda onaylamadın. Bu adım yapılmadı.' : e?.code === -32002 ? 'Cüzdanında bekleyen bir istek var. Cüzdanı açıp onu yanıtla.' : e?.bizim ? m : 'Hata: ' + m.slice(0, 200), 1);
+  yaz(e?.code === 4001 || /reject|cancel|denied|declined/i.test(m) ? 'Cüzdanda onaylamadın. Bu adım yapılmadı.' : e?.code === -32002 ? 'Cüzdanında bekleyen bir istek var. Cüzdanı açıp onu yanıtla.' : e?.bizim ? m : 'Hata: ' + cevir(m.slice(0, 200)), 1);
 };
 const kilitle = v => { mesgul = v; $('bas').disabled = net.disabled = v; };
 async function baslat() {
@@ -392,6 +392,109 @@ async function sonradanAl(k) {
   kilitle(false);
 }
 
+/* ---------- satış ve likiditeyi çekme ---------- */
+// DEX'lerin kendi takas kontratları. Kaynak: Uniswap sdk-core, PancakeSwap ve SunSwap depoları. v2: SwapRouter02 (süre çoklu çağrıda verilir)
+const TAKAS = {
+  'eth-main': ['0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45', 2], 'base-main': ['0x2626664c2603336E57B271c5C0b26F421741e481', 2], 'eth-sepolia': ['0x3bFA4769FB09eefC5a80d6E87c3B9C650f7Ae48E', 2], 'base-sepolia': ['0x94cC0AaC535CCDB3C01d6787D6413C739ae12bc4', 2],
+  'bsc-main': ['0x1b81D678ffb9C0263b24A97847620C99d213eB14', 1], 'bsc-testnet': ['0x1b81D678ffb9C0263b24A97847620C99d213eB14', 1], 'tron-main': ['TQAvWQpT9H916GckwWDJNhYZvQMkuRL7PN', 1], 'tron-nile': ['TFkswj6rUfK3cQtFGzungCkNXxD2UCpEVD', 1]
+};
+const COK = (1n << 128n) - 1n, PAY = v => v * 97n / 100n;   // fiyat %3'ten fazla kayarsa işlem geri döner
+const takasA = () => new E.Interface(['function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 deadline,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96)) payable returns (uint256)', 'function multicall(bytes[]) payable returns (bytes[])', 'function multicall(uint256,bytes[]) payable returns (bytes[])', 'function unwrapWETH9(uint256,address) payable', 'function sweepToken(address,uint256,address) payable',
+  'function ownerOf(uint256) view returns (address)', 'function positions(uint256) view returns (uint96,address,address token0,address token1,uint24,int24,int24,uint128 likidite,uint256,uint256,uint128 borc0,uint128 borc1)', 'function decreaseLiquidity((uint256 tokenId,uint128 liquidity,uint256 amount0Min,uint256 amount1Min,uint256 deadline)) payable returns (uint256,uint256)', 'function collect((uint256 tokenId,address recipient,uint128 amount0Max,uint128 amount1Max)) payable returns (uint256,uint256)',
+  'function slot0() view returns (uint160)', 'function liquidity() view returns (uint128)']);
+const takas2 = () => new E.Interface(['function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96)) payable returns (uint256)']);
+// İşlem göndermeden çağırır, ham sonucu verir
+async function cagir(A, kim, to, data) {
+  if (A.tron) {
+    const r = await istek(A, '/wallet/triggerconstantcontract', { owner_address: hex41(kim), contract_address: hex41(to), data: data.slice(2) }), c = r.constant_result?.[0] || '';
+    if (r.transaction?.ret?.[0]?.ret === 'FAILED' || !c) throw hata('Ağ bu işlemi kabul etmedi, bir şey gönderilmedi.' + neden(c)); return '0x' + c;
+  }
+  try { return await rpc(A, 'eth_call', { from: kim, to, data }, 'latest'); } catch (e) { if (!e.rpc) throw e; throw hata('Ağ bu işlemi kabul etmedi, bir şey gönderilmedi. Neden: ' + cevir(e.message.slice(0, 160))); }
+}
+const sure = () => BigInt(Math.floor(Date.now() / 1000) + 1800);
+const karsiAdr = async (A, k) => (k.f.karsi === SIFIR ? await oku(A, adresCoz(A, A.npm, ''), 'WETH9') : k.f.karsi).toLowerCase();
+// Havuzdaki karşılık ve satış tahmini için gereken değerler
+async function havuzOku(k) {
+  const A = agBilgi(k.ag), i = takasA(), karsiA = await karsiAdr(A, k), o = async ad => i.decodeFunctionResult(ad, await cagir(A, SIFIR, k.havuz, i.encodeFunctionData(ad)))[0];
+  const [q, L, para, bak] = await Promise.all([o('slot0'), o('liquidity'), oku(A, karsiA, 'balanceOf', k.havuz), oku(A, k.adr, 'balanceOf', k.f.sahip)]), s = Number(q) / 2 ** 96;
+  return { kok: BigInt(k.adr) < BigInt(karsiA) ? s : 1 / s, L: Number(L), para, bak };
+}
+const satisTahmin = (k, h, miktar_) => { const net_ = Number(miktar_) * (1 - k.f.ucret / 1e6), s2 = 1 / (1 / h.kok + net_ / h.L); return h.L ? { gelir: h.L * (h.kok - s2), fiyat: s2 * s2 * 10 ** (k.f.dt - k.f.dk) } : null; };
+async function basla(k) {
+  if (agAnahtar() !== k.ag) throw hata('Önce yukarıdan bu tokenın ağını seç.');
+  await hazirla(); const A = agBilgiEk(k.ag); yaz('Cüzdanında bağlantıyı onayla...'); const c = await bagla(A);
+  if (c.adr !== k.f.sahip) throw hata('Bunu yalnızca lansmanı yapan cüzdanla yapabilirsin. Cüzdanda o hesabı seç.'); return { A, c };
+}
+const gelen = (k, r) => { const l = (r.loglar || []).filter(x => x.address.toLowerCase() === k.havuz && x.topics.length === 3 && x.data.length >= 2 + 64 * 5).pop(); if (!l) return null; const [a, b] = E.AbiCoder.defaultAbiCoder().decode(['int256', 'int256'], l.data.slice(0, 130)); return a < 0n ? -a : -b; };
+async function sat(k, tutar) {
+  if (mesgul) return; kilitle(true);
+  try {
+    const { A, c } = await basla(k), [ham, tur] = TAKAS[k.ag], R = adresCoz(A, ham, 'Takas kontratı'), npm = adresCoz(A, A.npm, 'Havuz kontratı'), yerel = k.f.karsi === SIFIR;
+    const bak = await oku(A, k.adr, 'balanceOf', c.adr); if (bak < tutar) throw hata(`Cüzdanda ${miktar(bak, k.f.dt)} ${k.f.sembol} var, ${miktar(tutar, k.f.dt)} satılamaz.`);
+    const [f1, f2, w1, w2] = await Promise.all([oku(A, R, 'factory'), oku(A, npm, 'factory'), oku(A, R, 'WETH9'), oku(A, npm, 'WETH9')]);
+    if (f1 !== f2 || w1 !== w2) throw hata('Takas kontratı bu ağla uyuşmuyor, satış yapılmadı.');
+    const karsiA = await karsiAdr(A, k), i = takasA(), son = sure(), burada = '0x' + (tur === 2 ? '2' : '0').padStart(40, '0');
+    const veri = en => {
+      const p = [k.adr, karsiA, k.f.ucret, yerel ? burada : c.adr], ic = tur === 2 ? takas2().encodeFunctionData('exactInputSingle', [[...p, tutar, en, 0n]]) : i.encodeFunctionData('exactInputSingle', [[...p, son, tutar, en, 0n]]);
+      const l = yerel ? [ic, i.encodeFunctionData('unwrapWETH9', [en, c.adr])] : [ic];
+      return tur === 2 ? i.encodeFunctionData('multicall(uint256,bytes[])', [son, l]) : i.encodeFunctionData('multicall(bytes[])', [l]);
+    };
+    await izinVer(A, c, k.adr, R, tutar, k.f.sembol, yaz1, 'İzin işlemi olmadı, yalnızca ağ ücreti gitti. Satış yapılmadı, tokenların cüzdanında.');
+    yaz('Satış ağda deneniyor...');
+    const cik = BigInt(i.decodeFunctionResult('multicall(bytes[])', await cagir(A, c.adr, R, veri(0n)))[0][0]); if (cik <= 0n) throw hata('Havuzda bu satışı karşılayacak para yok. Satış yapılmadı.');
+    const tx = { to: R, data: veri(PAY(cik)), value: 0n }, u = await dene(A, c.adr, tx);
+    yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında onayla: ${miktar(tutar, k.f.dt)} ${k.f.sembol} satışı. Gelecek: yaklaşık ${miktar(cik, k.f.dk)} ${k.f.para}, en az ${miktar(PAY(cik), k.f.dk)}. Ağ ücreti en çok ${sayiYaz(u.ust, HANE(A))} ${A.para}.`);
+    const g = await gonder(A, c, tx, u, () => {}); yaz('Onaylandı, satış bekleniyor...'); const r = await bekle(A, g);
+    if (r.durum === 'belirsiz') throw hata('Satışın sonucu henüz belli değil. Yeniden satmadan önce cüzdanındaki bakiyeye bak.');
+    if (r.durum === 'olmadi') throw hata('Satış ağda gerçekleşmedi, fiyat o sırada değişmiş olabilir. Yalnızca ağ ücreti gitti, tokenların cüzdanında.');
+    yaz(`Satıldı: ${miktar(tutar, k.f.dt)} ${k.f.sembol}. Cüzdanına gelen: ${miktar(gelen(k, r) ?? cik, k.f.dk)} ${k.f.para}.`); listeCiz();
+  } catch (e) { hataYaz(e); }
+  kilitle(false);
+}
+// Pozisyonun tamamını ve biriken ücretleri cüzdana getirir; önce göndermeden dener
+async function cekHazirla(k) {
+  const A = agBilgiEk(k.ag), i = takasA(), npm = adresCoz(A, A.npm, 'Havuz kontratı'), S = k.f.sahip, no = BigInt(k.poz), yerel = k.f.karsi === SIFIR, son = sure();
+  const o = async (ad, ...p) => i.decodeFunctionResult(ad, await cagir(A, S, npm, i.encodeFunctionData(ad, p)));
+  if ((await o('ownerOf', no))[0].toLowerCase() !== S) throw hata('Likidite NFT\'si artık bu cüzdanda değil. Çekmeyi yalnızca NFT\'nin sahibi yapabilir.');
+  const p = await o('positions', no), ilk = p.token0.toLowerCase() === k.adr; if (!ilk && p.token1.toLowerCase() !== k.adr) throw hata('Kayıtlı likidite bu tokena ait değil, işlem yapılmadı.');
+  if (!p.likidite && !p.borc0 && !p.borc1) return null;
+  const veri = (a0, a1, en) => i.encodeFunctionData('multicall(bytes[])', [[...(p.likidite ? [i.encodeFunctionData('decreaseLiquidity', [[no, p.likidite, a0, a1, son]])] : []), i.encodeFunctionData('collect', [[no, yerel ? SIFIR : S, COK, COK]]),
+    ...(yerel ? [i.encodeFunctionData('unwrapWETH9', [en, S]), i.encodeFunctionData('sweepToken', [k.adr, 0n, S])] : [])]]);
+  const s = i.decodeFunctionResult('multicall(bytes[])', await cagir(A, S, npm, veri(0n, 0n, 0n)))[0], az = p.likidite ? i.decodeFunctionResult('decreaseLiquidity', s[0]) : [0n, 0n], top = i.decodeFunctionResult('collect', s[p.likidite ? 1 : 0]);
+  const [token, para] = ilk ? [top[0], top[1]] : [top[1], top[0]];
+  return { token, para, tx: { to: npm, value: 0n, data: veri(PAY(az[0]), PAY(az[1]), PAY(para)) } };
+}
+async function cek(k) {
+  if (mesgul) return; kilitle(true);
+  try {
+    const { A, c } = await basla(k); yaz('Çekme işlemi ağda deneniyor...'); const h = await cekHazirla(k);
+    if (!h) { k.cekildi = true; kaydet(k); listeCiz(); throw hata('Bu havuzdaki likiditen zaten çekilmiş.'); }
+    const u = await dene(A, c.adr, h.tx);
+    yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında onayla: likiditenin çekilmesi. Gelecek: yaklaşık ${miktar(h.para, k.f.dk)} ${k.f.para} ve ${miktar(h.token, k.f.dt)} ${k.f.sembol}. Ağ ücreti en çok ${sayiYaz(u.ust, HANE(A))} ${A.para}.`);
+    const g = await gonder(A, c, h.tx, u, () => {}); yaz('Onaylandı, çekme bekleniyor...'); const r = await bekle(A, g);
+    if (r.durum === 'belirsiz') throw hata('Çekmenin sonucu henüz belli değil. Biraz sonra yeniden dene, çekildiyse panel söyler.');
+    if (r.durum === 'olmadi') throw hata('Çekme ağda gerçekleşmedi, fiyat o sırada değişmiş olabilir. Yalnızca ağ ücreti gitti, likidite havuzda duruyor.');
+    k.cekildi = true; kaydet(k); listeCiz(); yaz(`Likidite çekildi. Cüzdanına gelen: yaklaşık ${miktar(h.para, k.f.dk)} ${k.f.para} ve ${miktar(h.token, k.f.dt)} ${k.f.sembol}.`);
+  } catch (e) { hataYaz(e); }
+  kilitle(false);
+}
+function satKutusu(k, h) {
+  const a = el('input', { inputMode: 'decimal', autocomplete: 'off', id: 'sat-' + k.no }), t = el('p', { className: 's' }), b = el('button', { type: 'button', textContent: 'Sat', className: 'a' }), D = 10n ** BigInt(k.f.dt); let v = 0n;
+  const metin = n => { const t_ = String(n / D), o = (n % D).toString().padStart(k.f.dt, '0').replace(/0+$/, ''); return o ? t_ + ',' + o : t_; };
+  const hesap = () => {
+    let s = a.value.trim().replace(/\s/g, ''); s = s.includes(',') || /^[1-9]\d{0,2}(\.\d{3})+$/.test(s) ? s.replace(/\./g, '').replace(',', '.') : s;
+    v = 0n; if (/^\d{1,18}(\.\d+)?$/.test(s)) { const [x, y = ''] = s.split('.'); v = BigInt(x) * D + BigInt(y.slice(0, k.f.dt).padEnd(k.f.dt, '0')); }
+    const e = v && v <= h.bak && satisTahmin(k, h, v); b.disabled = !v || v > h.bak;
+    t.textContent = !a.value.trim() ? `Cüzdanında ${miktar(h.bak, k.f.dt)} ${k.f.sembol} var.` : !v ? 'Satılacak miktarı sayı olarak yaz.' : v > h.bak ? `Cüzdanında yalnızca ${miktar(h.bak, k.f.dt)} ${k.f.sembol} var.` : e ? `Gelecek: yaklaşık ${bicim(e.gelir / 10 ** k.f.dk)} ${k.f.para}. Satıştan sonra fiyat: ${bicim(e.fiyat)} ${k.f.para}.` : 'Gelecek miktar satış öncesi ağdan okunacak.';
+  };
+  a.oninput = hesap; b.onclick = () => sat(k, v); hesap();
+  return el('div', {}, el('label', { htmlFor: a.id, textContent: `Satılacak ${k.f.sembol}` }), a, el('div', { className: 'r' }, ...[25n, 50n, 100n].map(y => { const d = el('button', { type: 'button', textContent: y === 100n ? 'Tümü' : '%' + y }); d.onclick = () => { a.value = metin(h.bak * y / 100n); hesap(); }; return d; }), b), t);
+}
+function cekKutusu(k, h) {
+  const b = el('button', { type: 'button', textContent: 'Evet, çek', className: 'a' }); b.onclick = () => cek(k);
+  return el('div', {}, el('p', { textContent: h ? `Cüzdanına gelecek: yaklaşık ${miktar(h.para, k.f.dk)} ${k.f.para} ve ${miktar(h.token, k.f.dt)} ${k.f.sembol}. Likiditenin tamamı çekilir, geri konmazsa bu havuzda alım satım durur.` : 'Bu havuzdaki likiditen zaten çekilmiş.' }), ...(h ? [el('div', { className: 'r' }, b)] : []));
+}
+
 /* ---------- liste ---------- */
 async function fiyatOku(k) {
   const A = agBilgi(k.ag), i = new E.Interface(['function slot0() view returns (uint160)']), data = i.encodeFunctionData('slot0');
@@ -415,8 +518,15 @@ async function listeCiz() {
     cz.onclick = async () => { cz.disabled = true; try { await cuzdanaEkle(A, adr, k.f.sembol, k.f.dt, k.f.logo); } catch (e) { if (e?.code !== 4001) yaz('Cüzdana eklenemedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.', 1); } cz.disabled = false; };
     r.append(cz); if (A.tron && k.f.logo) r.append(bag('TronScan\'e logo gir', A.ex + '/token20/' + adr));
     if (A.poz) r.append(bag('Likiditeyi yönet', A.poz(k.poz)));
-    if (!k.alindi) { const b = el('button', { type: 'button', textContent: 'Eğrinin tamamını al' }); b.onclick = () => sonradanAl(k); r.append(b); }
-    s.append(el('div', { className: 'm', textContent: adr }), fi, el('div', { className: 's', textContent: `Likidite NFT no: ${k.poz}${k.kaynak ? '. Kaynak kodu Sourcify\'da doğrulandı.' : ''}` }), r);
+    if (!k.alindi && !k.cekildi) { const b = el('button', { type: 'button', textContent: 'Eğrinin tamamını al' }); b.onclick = () => sonradanAl(k); r.append(b); }
+    const hv = el('div'), alt = el('div'); let acikK = '';
+    const ac = (ad, dugme, icerik) => { dugme.onclick = async () => { if (mesgul) return; if (acikK === ad) { acikK = ''; alt.replaceChildren(); return; } acikK = ad; alt.replaceChildren(el('p', { className: 's', textContent: 'Ağdan okunuyor...' })); try { const x = await icerik(); if (acikK === ad) alt.replaceChildren(x); } catch (e) { if (acikK === ad) alt.replaceChildren(el('p', { className: 's', textContent: e?.bizim ? e.message : 'Şu an okunamadı, yeniden dene.' })); } }; r.append(dugme); };
+    if (!k.cekildi) {
+      if (k.alindi) ac('sat', el('button', { type: 'button', textContent: 'Sat' }), async () => satKutusu(k, await havuzOku(k)));
+      ac('cek', el('button', { type: 'button', textContent: 'Likiditeyi çek' }), async () => cekKutusu(k, await cekHazirla(k)));
+      havuzOku(k).then(h => { if (no === cizNo) hv.textContent = `Havuzdaki para: ${miktar(h.para, k.f.dk)} ${k.f.para}`; }).catch(() => {});
+    } else hv.textContent = 'Likiditeyi çektin.';
+    s.append(el('div', { className: 'm', textContent: adr }), fi, hv, el('div', { className: 's', textContent: `Likidite NFT no: ${k.poz}${k.kaynak ? '. Kaynak kodu Sourcify\'da doğrulandı.' : ''}` }), r, alt);
     fiyatOku(k).then(p => { if (no === cizNo) fi.textContent = `Havuzdaki fiyat: ${bicim(p)} ${k.f.para}`; }).catch(() => { fi.textContent = 'Fiyat şu an okunamadı.'; });
     return s;
   }));
@@ -474,6 +584,6 @@ addEventListener('click', e => {
 }, true);
 net.addEventListener('change', () => setTimeout(agDegis, 0));
 setInterval(agDegis, 400); agDegis();
-window.tpTek = { egri, tronTx, YER, hazirla };
+window.tpTek = { egri, tronTx, YER, TAKAS, hazirla };
 hazirla().then(async () => { for (const k of liste().filter(x => /bekliyor$/.test(x.durum) && x.hash)) await (k.durum === 'bekliyor' ? bitir(k) : tokenBekle(k)).catch(hataYaz); }).catch(() => {});
 })();
