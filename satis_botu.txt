@@ -78,15 +78,12 @@ ag_bekle, ag_ceza = 0, 0
 
 
 def alim_degeri(x, adres, usd, kur):
-    """İşlemi yapan kişi bir havuzdan token aldıysa alımın dolar tutarı, alım değilse None.
+    """İşlemi yapan kişi bir havuzdan token aldıysa alımın (dolar tutarı, token miktarı), alım değilse None.
     usd: tokenın fiyatı. 0 ise (henüz bilinmiyorsa) tutar, ödenen SOL, USDC ya da USDT'den hesaplanır."""
     m = x["meta"]
     hesap = x["transaction"]["message"]["accountKeys"]
     kisi = {h["pubkey"] for h in hesap if h["signer"]}
     if m.get("err"):
-        return None
-    if cuzdan.ADRES in kisi:
-        yaz("Kendi cüzdanının işlemi görüldü, alım sayılmadı. Başka bir cüzdanın alımı bekleniyor.")
         return None
     fark, diger = {}, {}
     for liste, yon in ((m.get("preTokenBalances") or [], -1), (m.get("postTokenBalances") or [], 1)):
@@ -108,10 +105,13 @@ def alim_degeri(x, adres, usd, kur):
     odeme = any(mint != adres and v > 0 for (sahip, mint), v in diger.items()) or any(lam.get(k, 0) > 0 for k in veren)
     if gelen <= 0 or not odedi or not veren or not odeme:
         return None
+    if cuzdan.ADRES in kisi:
+        yaz("Kendi cüzdanının alımı görüldü, sayılmadı. Başka bir cüzdanın alımı bekleniyor.")
+        return None
     if usd:
-        return gelen * usd
+        return gelen * usd, gelen
     dolar = -min(0, fark.get(PARA["USDC"], 0)) - min(0, fark.get(PARA["USDT"], 0))
-    return -min(0, sol) * kur if dolar < 0.01 else dolar
+    return (-min(0, sol) * kur if dolar < 0.01 else dolar), gelen
 
 
 def buyuk_alim(t, havuzlar, usd):
@@ -165,8 +165,11 @@ def buyuk_alim(t, havuzlar, usd):
             t["islem"].remove(i)
             t["gec"].pop(i, None)
             a = alim_degeri(x, t["adres"], usd, kur)
-            if a is not None and a >= t["deger"]:
-                return a
+            if a is not None and a[0] >= t["deger"]:
+                if t["sart"] != "heralim":
+                    return a[0]
+                t["alinan"] += a[1]
+                yaz(f"{t['ad']}: {alim_metni(a[0])}, {say(a[1])} token.")
         if hatalar and not okundu:
             raise hatalar[0]
         ag_ceza = 0
@@ -228,6 +231,19 @@ def kademeler(t):
     return [(t["deger"], t["yuzde"])] + [(k["deger"], k["yuzde"]) for k in t["ek"]] if t["sart"] == "fiyat" else [(0, t["yuzde"])]
 
 
+def alim_topla(t, havuzlar, usd):
+    """Her alımda sat: gelen alımların seçilen yüzdesi kadar satış emri hazırlar. Satış bekliyorsa üstüne eklenir."""
+    buyuk_alim(t, havuzlar, usd)
+    if not t["alinan"]:
+        return
+    miktar, t["alinan"], e = t["alinan"] * t["yuzde"] / 100, 0, t["emir"]
+    if e:
+        e["miktar"] = min(t["kalan"], e["miktar"] + miktar)
+    else:
+        t["emir"] = {"miktar": min(t["kalan"], miktar), "neden": f"gelen alımın %{t['yuzde']:g} kadarı satılıyor", "son": False,
+                     "hedef": None, "sira": [], "basladi": False}
+
+
 def emir_bak(t, usd, d, havuzlar):
     """Şart geldiyse satış emrini hazırlar."""
     e = t["emir"]
@@ -240,6 +256,10 @@ def emir_bak(t, usd, d, havuzlar):
         if neden:
             t["emir"] = {"miktar": t["kalan"], "neden": neden, "son": True, "hedef": None, "sira": [], "basladi": False}
             return
+    if t["sart"] == "heralim":
+        if not (e and e["son"]):
+            alim_topla(t, havuzlar, usd)
+        return
     # Hedefe değip hiç satılamadan geri düşen kademe yeniden beklenir.
     if e and not e["son"] and not e["basladi"] and e["hedef"] is not None and d < e["hedef"]:
         t["yapilan"] = [n for n in t["yapilan"] if n not in e["sira"]]
@@ -310,7 +330,13 @@ def bak(t, f):
             # Yeni havuz fiyat sitesinde ilk alımdan sonra görünür, bu yüzden fiyat beklenmeden alıma bakılır.
             if time.time() < t["bekle"]:
                 return
-            if not t["emir"]:
+            if t["sart"] == "heralim":
+                if not (t["emir"] and t["emir"]["son"]):
+                    alim_topla(t, t["havuzlar"], 0)
+                if not t["emir"]:
+                    durum(t, f"{t['ad']}: fiyatı henüz görünmüyor, alımlar Solana ağından izleniyor.", None)
+                    return
+            elif not t["emir"]:
                 a = buyuk_alim(t, t["havuzlar"], 0) if t["sart"] == "alim" else 0
                 if a is None:
                     durum(t, f"{t['ad']}: fiyatı henüz görünmüyor, ilk alım Solana ağından izleniyor.", None)
@@ -378,8 +404,8 @@ def hazirla():
             t["adet"] = var
         t.update(kalan=t["adet"], ref=0, tepe=0, yapilan=[], emir=None, ucusta=0, onceki=None, ucusta_an=0)
         t.update(basla=simdi, bekle=0, sorgu=0, iz_satir="", yazildi=0, saklandi=0, bos=0, bitti=False)
-        t.update(slot=0, gorulen={}, islem=[], pencere={}, gec={}, havuzlar=[])
-        if t["sart"] == "alim":
+        t.update(slot=0, gorulen={}, islem=[], pencere={}, gec={}, havuzlar=[], alinan=0)
+        if t["sart"] in ("alim", "heralim"):
             # Başlat'a basıldıktan sonra Python yüklenirken gelen alımlar da sayılır (bir slot yaklaşık 0,4 saniye).
             gecen = min(180, max(0, time.time() - BASLA)) if BASLA else 0
             t["slot"] = cuzdan._rpc("getSlot", {"commitment": "confirmed"}) - int(gecen / 0.4)
@@ -1000,7 +1026,7 @@ const satisCuzdan = () => satMod() === 'oto' ? { adres: bc.adres, saglayici: 'bo
 let satisDurum = {};
 try { satisDurum = JSON.parse(localStorage.getItem('satis_durum') || '{}') || {}; } catch {}
 const durumSakla = () => { try { localStorage.setItem('satis_durum', JSON.stringify(satisDurum)); } catch {} };
-const satisIs = x => ({ adres: x.adres, ad: x.ad, adet: Number(x.adet) || 0, sart: x.sart, deger: Number(x.deger) || 0, yuzde: x.yuzde, ek: x.sart === 'fiyat' ? (x.ek || []).map(k => ({ deger: Number(k.deger) || 0, yuzde: Number(k.yuzde) || 0 })) : [], cikti: x.cikti, zarar: Number(x.zarar) || 0, iz: Number(x.iz) || 0, alis: Number(x.alis) || 0, tavan: Number(x.tavan) || 0 });
+const satisIs = x => ({ adres: x.adres, ad: x.ad, adet: Number(x.adet) || 0, sart: x.sart, deger: Number(x.deger) || 0, yuzde: x.sart === 'heralim' ? Number(x.oran) || 100 : x.yuzde, ek: x.sart === 'fiyat' ? (x.ek || []).map(k => ({ deger: Number(k.deger) || 0, yuzde: Number(k.yuzde) || 0 })) : [], cikti: x.cikti, zarar: Number(x.zarar) || 0, iz: Number(x.iz) || 0, alis: Number(x.alis) || 0, tavan: Number(x.tavan) || 0 });
 const durumAnahtar = x => `${satMod()}:${satisCuzdan().adres}:${x.adres}`;
 const durumImza = x => { const { ad, tavan, cikti, ...k } = satisIs(x); return JSON.stringify(k); };
 const eskiDurum = x => { const d = satMod() !== 'test' && satisDurum[durumAnahtar(x)]; return d && d.imza === durumImza(x) ? d.durum : null; };
@@ -1018,7 +1044,7 @@ const satisCiz = () => {
       const g = el('select');
       for (const [d2, m] of liste) g.add(new Option(m, d2));
       g.value = x[alt];
-      g.addEventListener('change', () => { x[alt] = g.value; if (alt === 'sart') x.deger = { fiyat: '30', alim: '', simdi: '' }[g.value]; satisSakla(); satisCiz(); });
+      g.addEventListener('change', () => { x[alt] = g.value; if (alt === 'sart') { x.deger = { fiyat: '30', alim: '', heralim: '10', simdi: '' }[g.value]; x.oran ||= '100'; } satisSakla(); satisCiz(); });
       return g;
     };
     const yuzde = el('div', { className: 'yuzde', role: 'group' }, ...[25, 50, 100].map(y => {
@@ -1053,9 +1079,9 @@ const satisCiz = () => {
       ...(eski ? [el('small', { className: 'dikkat', textContent: `Yarım kalan satış var: kalan ${eski.kalan.toLocaleString('tr-TR')}, başlangıç fiyatı ${Number(eski.ref).toPrecision(4)} dolar. Başlatınca kaldığı yerden sürer.` }), bastan] : []),
       el('div', { className: 'alanlar' },
         alan('Kaç token', 'adet', kutu('adet', { placeholder: x.bakiye !== undefined ? `Hepsi: ${x.bakiye.toLocaleString('tr-TR')}` : 'örnek 10000' })),
-        alan('Ne zaman satsın', 'sart', sec('sart', [['fiyat', 'Fiyat artınca'], ['alim', 'İlk alım gelince'], ['simdi', 'Şimdi']])),
-        ...(x.sart === 'simdi' ? [] : [alan(x.sart === 'fiyat' ? 'Yüzde kaç artınca' : 'En az kaç dolarlık alım', 'deger', kutu('deger', x.sart === 'alim' ? { placeholder: 'boş = her alım' } : {}))]),
-        el('div', { className: 'alan' }, el('span', { className: 'ad', textContent: 'Ne kadarını satsın' }), yuzde),
+        alan('Ne zaman satsın', 'sart', sec('sart', [['fiyat', 'Fiyat artınca'], ['alim', 'İlk alım gelince'], ['heralim', 'Her alımda (alım kadar)'], ['simdi', 'Şimdi']])),
+        ...(x.sart === 'simdi' ? [] : [alan(x.sart === 'fiyat' ? 'Yüzde kaç artınca' : 'En az kaç dolarlık alım', 'deger', kutu('deger', x.sart !== 'fiyat' ? { placeholder: 'boş = her alım' } : {}))]),
+        x.sart === 'heralim' ? alan('Gelen alımın yüzde kaçı kadar satsın', 'oran', kutu('oran', { placeholder: '100 = alım kadar, 200 = iki katı' })) : el('div', { className: 'alan' }, el('span', { className: 'ad', textContent: 'Ne kadarını satsın' }), yuzde),
         ...kademe, ...(x.sart === 'fiyat' && x.ek.length < 4 ? [kekle] : []),
         alan('Neye çevirsin', 'cikti', sec('cikti', [['USDC', 'USDC'], ['USDT', 'USDT'], ['SOL', 'SOL']])),
         alan('Yüzde kaç düşerse kalanı satsın', 'zarar', kutu('zarar', { placeholder: 'boş = satmaz' })),
@@ -1082,7 +1108,8 @@ const satisBasla = async () => {
   if (!satisListe.length) sorun = 'Liste boş. Yukarıya bir token adresi yapıştırıp ekle.';
   satisListe.forEach((x, n) => {
     if (x.adet ? !sayi(x.adet) || !Number(x.adet) : !c.adres) ver(n, 'adet', `${x.ad}: kaç token satılacağını sayı olarak yaz, örnek 10000.`);
-    if (x.sart === 'fiyat' ? !sayi(x.deger) || !Number(x.deger) : x.sart === 'alim' && x.deger && !sayi(x.deger)) ver(n, 'deger', `${x.ad}: ${x.sart === 'fiyat' ? 'yüzde kaç artınca satılacağını' : 'en az kaç dolarlık alım beklendiğini'} yaz.`);
+    if (x.sart === 'fiyat' ? !sayi(x.deger) || !Number(x.deger) : ['alim', 'heralim'].includes(x.sart) && x.deger && !sayi(x.deger)) ver(n, 'deger', `${x.ad}: ${x.sart === 'fiyat' ? 'yüzde kaç artınca satılacağını' : 'en az kaç dolarlık alım beklendiğini'} yaz.`);
+    if (x.sart === 'heralim' && x.oran && (!sayi(x.oran) || !Number(x.oran) || Number(x.oran) > 1000)) ver(n, 'oran', `${x.ad}: gelen alımın yüzde kaçı kadar satılacağını en çok 1000 olacak şekilde yaz.`);
     if (x.zarar && !sayi(x.zarar)) ver(n, 'zarar', `${x.ad}: zarar yüzdesini sayı olarak yaz ya da boş bırak.`);
     if (x.sart === 'fiyat') {
       (x.ek || []).forEach((k, i) => {
