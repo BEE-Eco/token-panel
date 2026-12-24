@@ -95,7 +95,20 @@ function tronIslem(f, blok, limit, simdi) {
 const evmler = new Map();
 addEventListener('eip6963:announceProvider', e => { if (e.detail?.info?.rdns) evmler.set(e.detail.info.rdns, e.detail); });
 dispatchEvent(new Event('eip6963:requestProvider'));
-const evmBul = () => (evmler.get('io.metamask') || [...evmler.values()][0])?.provider || window.ethereum;
+// Birden çok EVM cüzdanı varsa hangisinin kullanılacağını kullanıcı seçer; seçim bu tarayıcıda saklanır
+const CUZYER = 'tp-evm-cuzdan', cuzSecili = () => { try { return localStorage.getItem(CUZYER) || ''; } catch { return ''; } };
+const evmSecili = () => evmler.get(cuzSecili()) || (evmler.size === 1 ? [...evmler.values()][0] : null);
+const evmBul = () => evmSecili()?.provider || (evmler.size ? null : window.ethereum);
+const evmAdi = () => evmSecili()?.info.name || (evmler.size ? '' : window.ethereum ? 'Tarayıcı cüzdanı' : '');
+function evmSec() {                          // seçilen cüzdanın adı; vazgeçilirse 4001
+  return new Promise((tamam, olmaz) => {
+    document.getElementById('cuzSec')?.remove();
+    const w = el('dialog', { id: 'cuzSec' }), v = el('button', { type: 'button', textContent: 'Vazgeç' }); let secildi = false;
+    const d = [...evmler.values()].map(x => { const b = el('button', { type: 'button' }, ...(/^data:image\//.test(x.info.icon || '') ? [el('img', { src: x.info.icon, alt: '' })] : []), String(x.info.name).slice(0, 40)); b.onclick = () => { try { localStorage.setItem(CUZYER, x.info.rdns); } catch { } secildi = true; w.remove(); tamam(x.info.name); }; return b; });
+    v.onclick = () => w.close(); w.onclose = () => { w.remove(); if (!secildi) olmaz(Object.assign(new Error('Cüzdan seçilmedi.'), { code: 4001 })); };
+    w.append(el('h2', { textContent: 'Hangi cüzdanla bağlanılsın?' }), el('div', {}, ...d, v)); document.body.append(w); w.showModal();
+  });
+}
 // TronLink yoksa Trust Wallet: eklenti trustwallet.tronLink, telefon uygulaması trustwallet.tron olarak gelir
 const tronCuzdan = () => window.tronLink || (window.tronWeb ? { tronWeb: window.tronWeb } : null) || window.trustwallet?.tronLink || window.trustwallet?.tron || null;
 const tronAdi = () => { const w = tronCuzdan(); return !w ? '' : w === window.trustwallet?.tronLink || w === window.trustwallet?.tron ? 'Trust Wallet' : 'TronLink'; };
@@ -111,10 +124,11 @@ async function bagla(A) {
     if (!a) throw hata('Tron cüzdanın kilitli ya da bağlanmadı. Kilidini açıp yeniden dene.');
     return { adr: tCoz(a) };
   }
+  if (!evmSecili() && evmler.size > 1) await evmSec();
   const p = evmBul();
-  if (!p) throw hata(telefon ? 'MetaMask bulunamadı. Bu sayfayı MetaMask uygulamasının içindeki tarayıcıdan aç.' : 'MetaMask bulunamadı. Tarayıcı eklentisini kur, sonra sayfayı yenile.');
+  if (!p) throw hata(telefon ? 'Cüzdan bulunamadı. Bu sayfayı MetaMask ya da Trust Wallet uygulamasının içindeki tarayıcıdan aç.' : 'Cüzdan bulunamadı. MetaMask ya da Trust Wallet eklentisini kur, sonra sayfayı yenile.');
   const adr = (await p.request({ method: 'eth_requestAccounts' }))?.[0];
-  if (!adr) throw hata('MetaMask hesap vermedi. Kilidini açıp yeniden dene.');
+  if (!adr) throw hata('Cüzdan hesap vermedi. Kilidini açıp yeniden dene.');
   const cid = '0x' + A.id.toString(16), hangi = async () => Number(await p.request({ method: 'eth_chainId' }));
   if (await hangi() !== A.id) {
     try { await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: cid }] }); }
@@ -404,7 +418,7 @@ if (agAnahtar()) agDegis();
 // Panel ağı kendisi de değiştirir (açılışta kayıtlı ağ, onayda Vazgeç): ekran her zaman seçili ağı göstersin
 setInterval(() => { if (!mesgul && agAnahtar() !== acikAg) agDegis(); else menu(); }, 400);
 /* ---------- üst düğmeler: RPC, GitHub ve IPFS bütün ağlarda görünür ---------- */
-document.head.append(el('style', { textContent: '#rpcb,#ghb,#ipb{display:block!important}#rpcAyar{border:0;border-radius:16px;padding:24px;width:min(460px,calc(100vw - 32px));background:#fff;color:#0b1f4b;font:16px/1.5 system-ui,sans-serif}#rpcAyar::backdrop{background:rgba(11,31,75,.5)}#rpcAyar h2{margin:0 0 8px;font-size:22px}#rpcAyar p{margin:8px 0}#rpcAyar input{width:100%;box-sizing:border-box;min-height:46px;font:inherit;border:1px solid #d0d8e8;border-radius:10px;padding:8px 12px;background:#fff;color:inherit}#rpcAyar div{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}#rpcAyar button{min-height:44px;font:inherit;font-weight:700;border-radius:10px;border:1px solid #d0d8e8;background:#fff;color:inherit;padding:8px 16px;cursor:pointer}#rpcAyar button.a{background:#e0115f;border-color:#e0115f;color:#fff}' }));
+document.head.append(el('style', { textContent: '#rpcb,#ghb,#ipb{display:block!important}#cuzSec{border:0;border-radius:16px;padding:24px;width:min(400px,calc(100vw - 32px));background:#fff;color:#0b1f4b;font:16px/1.5 system-ui,sans-serif}#cuzSec::backdrop{background:rgba(11,31,75,.5)}#cuzSec h2{margin:0 0 14px;font-size:20px}#cuzSec div{display:grid;gap:8px}#cuzSec button{display:flex;gap:12px;align-items:center;min-height:50px;font:inherit;font-weight:700;border-radius:10px;border:1px solid #d0d8e8;background:#fff;color:inherit;padding:8px 16px;cursor:pointer}#cuzSec img{width:28px;height:28px;border-radius:6px}#rpcAyar{border:0;border-radius:16px;padding:24px;width:min(460px,calc(100vw - 32px));background:#fff;color:#0b1f4b;font:16px/1.5 system-ui,sans-serif}#rpcAyar::backdrop{background:rgba(11,31,75,.5)}#rpcAyar h2{margin:0 0 8px;font-size:22px}#rpcAyar p{margin:8px 0}#rpcAyar input{width:100%;box-sizing:border-box;min-height:46px;font:inherit;border:1px solid #d0d8e8;border-radius:10px;padding:8px 12px;background:#fff;color:inherit}#rpcAyar div{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}#rpcAyar button{min-height:44px;font:inherit;font-weight:700;border-radius:10px;border:1px solid #d0d8e8;background:#fff;color:inherit;padding:8px 16px;cursor:pointer}#rpcAyar button.a{background:#e0115f;border-color:#e0115f;color:#fff}' }));
 // Panelin kendi RPC ayarı yalnızca Solana içindir; diğer ağlarda bu ekranların kullandığı sunucu seçilir
 const RPCYER = 'tp-rpc', rpcOku = () => { try { return JSON.parse(localStorage.getItem(RPCYER)) || {}; } catch { return {}; } };
 const hazirRpc = Object.fromEntries(Object.entries(AG).map(([k, a]) => [k, a.rpc]));
@@ -446,8 +460,8 @@ const solIsaretle = () => {
   }
 };
 new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
-window.tpKolay = { TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
+window.tpKolay = { dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
-document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=5' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=12' }));
+document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=5' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=13' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();
