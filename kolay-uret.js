@@ -217,7 +217,7 @@ async function bilgiYukle(f, m) {
   if (m.anahtar) { await pinYaz(m.anahtar); $('pi').value = ''; $('pk').hidden = true; }
   const b = { name: f.ad, symbol: f.sembol, ...(m.aciklama ? { description: m.aciklama } : {}), ...(logo ? { image: 'ipfs://' + logo } : {}), ...(m.bag.site ? { external_link: m.bag.site } : {}), ...(m.bag.x || m.bag.tg ? { links: { ...(m.bag.x ? { x: m.bag.x } : {}), ...(m.bag.tg ? { telegram: m.bag.tg } : {}) } } : {}) };
   const h = await pinle(j, new Blob([JSON.stringify(b)], { type: 'application/json' }), f.sembol.replace(/[^\w-]/g, '_') + '.json');
-  return sonYuk = { im, bilgi: 'ipfs://' + h, logo: logo ? 'https://ipfs.io/ipfs/' + logo : '' };
+  return sonYuk = { im, bilgi: 'ipfs://' + h, logo: logo ? GECIT + logo : '' };
 }
 
 /* ---------- sonucu bekleme ---------- */
@@ -355,10 +355,12 @@ async function ucretYaz() {
 const BOTAG = { 'eth-main': 'eth', 'bsc-main': 'bnb', 'tron-main': 'tron' };
 const botKaydet = (bot, adr, ad, no) => { try { const l = JSON.parse(localStorage.getItem('tp-bot') || '[]'); if (l.some(x => x.bot === bot && x.adr === adr)) return; l.unshift({ bot, adr, ad, zaman: parseInt(no) || Date.now() }); localStorage.setItem('tp-bot', JSON.stringify(l.slice(0, 200))); } catch { } };
 const botDugme = (bot, adr, ad, no) => { botKaydet(bot, adr, ad, no); return el('a', { className: 'b', href: new URL(`satis.html#bot=${bot}&token=${adr}`, document.baseURI).href, target: '_blank', rel: 'noopener', textContent: 'Satış botuna gönder' }); };
+// Logonun açılacağı adres. ipfs.io bazı tarayıcılarda açılmıyor; dosya Pinata'da durduğu için oradan verilir (eski kayıtlar da çevrilir)
+const GECIT = 'https://gateway.pinata.cloud/ipfs/', logoAdresi = u => String(u || '').replace('https://ipfs.io/ipfs/', GECIT);
 const TRONNOT = 'Token\'ı TronLink\'e eklemek ve TronScan\'e logo girmek için yaklaşık 15 dakika bekle: yeni token önce TronScan\'de kaydolur.';
 // Tokenı logosuyla cüzdana ekler: true eklendi, false vazgeçildi ya da cüzdan desteklemiyor
 async function cuzdanaEkle(A, adr, sembol, ondalik, logo) {
-  const c = await bagla(A), params = { type: A.tron ? 'trc20' : 'ERC20', options: { address: adr, symbol: sembol, decimals: ondalik, ...(logo ? { image: logo } : {}) } };
+  const c = await bagla(A), params = { type: A.tron ? 'trc20' : 'ERC20', options: { address: adr, symbol: sembol, decimals: ondalik, ...(logo ? { image: logoAdresi(logo) } : {}) } };
   const r = await (A.tron ? tronCuzdan() : c.p).request({ method: 'wallet_watchAsset', params });
   return !(r === false || r?.code === 4001);
 }
@@ -367,7 +369,7 @@ function listeCiz() {
   const l = liste(); $('lk').hidden = !l.length;
   $('l').replaceChildren(...l.map(k => {
     const A = AG[k.ag]; if (!A) return '';
-    const s = el('div', { className: 't' }, ...(k.f.logo ? [el('img', { src: k.f.logo, alt: '', loading: 'lazy' })] : []), el('b', { textContent: `${k.f.ad} (${k.f.sembol})` }), el('div', { className: 's', textContent: `${A.ad}, arz ${BigInt(k.f.arz).toLocaleString('tr-TR')}` }));
+    const s = el('div', { className: 't' }, ...(k.f.logo ? [el('img', { src: logoAdresi(k.f.logo), alt: '', loading: 'lazy' })] : []), el('b', { textContent: `${k.f.ad} (${k.f.sembol})` }), el('div', { className: 's', textContent: `${A.ad}, arz ${BigInt(k.f.arz).toLocaleString('tr-TR')}` }));
     if (k.durum !== 'tamam') { s.append(el('div', { textContent: k.durum === 'olmadi' ? 'Oluşmadı.' : 'Sonucu bekleniyor...' })); return s; }
     const adr = goster(A, k.adr), kop = el('button', { type: 'button', textContent: 'Adresi kopyala' });
     kop.onclick = async () => { try { await navigator.clipboard.writeText(adr); kop.textContent = 'Kopyalandı'; } catch { kop.textContent = 'Kopyalanamadı, elle seç'; } setTimeout(() => { kop.textContent = 'Adresi kopyala'; }, 2000); };
@@ -502,8 +504,8 @@ const solIsaretle = () => {
 };
 new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
 const logoVar = logoBagla($('lo'));
-window.tpKolay = { logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
+window.tpKolay = { GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
-document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=7' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=16' }));
+document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=7' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=17' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();

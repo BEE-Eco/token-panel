@@ -4,7 +4,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('tekKisilik')) return;
-const { logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E, K;
 const SIFIR = '0x' + '0'.repeat(40);
 // npm: havuz kontratı (NonfungiblePositionManager). Kaynak: Uniswap, PancakeSwap ve SunSwap'ın kendi belgeleri
@@ -342,7 +342,7 @@ async function bilgiYukle(ad, sembol, logo, aciklama) {
   const j = anahtar || await pinOku(), h = logo && await pinle(j, logo, 'logo.' + (logo.type === 'image/png' ? 'png' : 'jpg'));
   if (anahtar) { await pinYaz(anahtar); $('pi').value = ''; $('pk').hidden = true; pinataYaz(); }
   const bilgi = 'ipfs://' + await pinle(j, new Blob([JSON.stringify({ name: ad, symbol: sembol, ...(aciklama ? { description: aciklama } : {}), ...(h ? { image: 'ipfs://' + h } : {}) })], { type: 'application/json' }), sembol.replace(/[^\w-]/g, '_') + '.json');
-  return { bilgi, logo: h ? 'https://ipfs.io/ipfs/' + h : '' };
+  return { bilgi, logo: h ? GECIT + h : '' };
 }
 function pinataYaz() { const v = pinVar(); const y = v ? 'Pinata: anahtar kayıtlı, logo yüklenebilir.' : 'Pinata: anahtar kayıtlı değil. Logo için gerekir.'; if ($('pd').textContent !== y) { $('pd').textContent = y; $('pb').textContent = v ? 'Anahtarı değiştir' : 'Anahtar gir'; } }
 const hataYaz = e => {
@@ -404,7 +404,7 @@ async function listeCiz() {
   try { await hazirla(); } catch { return; }
   if (no !== cizNo) return;
   $('l').replaceChildren(...l.map(k => {
-    const A = agBilgi(k.ag), s = el('div', { className: 't' }, el('b', { textContent: `${k.f.ad} (${k.f.sembol})` }), el('div', { className: 's', textContent: `${AG[k.ag].ad}, arz ${BigInt(k.f.arz).toLocaleString('tr-TR')}` }));
+    const A = agBilgi(k.ag), s = el('div', { className: 't' }, ...(k.f.logo ? [el('img', { src: logoAdresi(k.f.logo), alt: '', loading: 'lazy' })] : []), el('b', { textContent: `${k.f.ad} (${k.f.sembol})` }), el('div', { className: 's', textContent: `${AG[k.ag].ad}, arz ${BigInt(k.f.arz).toLocaleString('tr-TR')}` }));
     if (k.durum !== 'tamam') { s.append(el('div', { textContent: k.durum === 'olmadi' ? 'Oluşmadı.' : k.durum === 'token' ? 'Token cüzdanında, havuz henüz kurulmadı.' : 'Sonucu bekleniyor...' }));
       if (k.durum === 'token') { const b = el('button', { type: 'button', textContent: 'Lansmana devam et' }); b.onclick = () => devamEt(k); s.append(el('div', { className: 'm', textContent: goster(A, k.adr) }), el('div', { className: 'r' }, b)); }
       return s; }
