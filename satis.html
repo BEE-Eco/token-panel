@@ -261,6 +261,7 @@ document.getElementById('f').addEventListener('submit',async e=>{
   sc.forEach(s=>document.body.appendChild(s));
   if(eksik.length){const s=document.getElementById('satdurum');if(s)s.textContent='Bazı ekran yenilikleri uygulanamadı ('+eksik.join(', ')+'). Bot çalışır.';}
   try{agSecimi();}catch(e){console.error(e);}
+  try{sifreKur();}catch(e){console.error(e);}
 });
 
 /* ---------- BNB seçeneği: Solana botunun koduna dokunmaz ---------- */
@@ -310,6 +311,93 @@ function agSecimi(){
   const h1=bas&&bas.querySelector('h1');
   if(h1&&h1.parentElement===bas)h1.after(g);else if(bas)bas.appendChild(g);else{g.style.background='#0b1f4b';sol.before(g);}
   sec(0);
+}
+/* ---------- Şifre değiştir: sayfa şifresi ve bu tarayıcıdaki bot cüzdanlarının şifreleri ---------- */
+const sb64=a=>{let s='';for(const x of a)s+=String.fromCharCode(x);return btoa(s);};
+const sAnahtar=async(sifre,tuz,tur)=>crypto.subtle.deriveKey({name:'PBKDF2',salt:tuz,iterations:tur,hash:'SHA-256'},
+  await crypto.subtle.importKey('raw',new TextEncoder().encode(sifre.normalize('NFC')),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+// {s,i,c} kutusunu eski şifreyle açar, yenisiyle kapatır ve yenisinin gerçekten açıldığını denetler
+async function sKutu(d,tur,eski,yeni){
+  let ham;try{ham=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:u(d.i)},await sAnahtar(eski,u(d.s),tur),u(d.c)));}catch{throw new Error('Eski şifre yanlış.');}
+  const s=crypto.getRandomValues(new Uint8Array(16)),i=crypto.getRandomValues(new Uint8Array(12)),k=await sAnahtar(yeni,s,tur);
+  const c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv:i},k,ham)),geri=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:i},await sAnahtar(yeni,s,tur),c));
+  if(geri.length!==ham.length||geri.some((x,n)=>x!==ham[n]))throw new Error('Yeni şifre denetlenemedi, hiçbir şey değişmedi.');
+  return {...d,s:sb64(s),i:sb64(i),c:sb64(c)};
+}
+async function sSayfa(eski,yeni){            // yayındaki dosyanın yalnızca şifreli satırını değiştirir
+  const y=await fetch(location.pathname+'?t='+Date.now(),{cache:'no-store'});if(!y.ok)throw new Error('Sayfa dosyası okunamadı, yeniden dene.');
+  const t=await y.text(),r=/^const D=(\{"s".*\});$/gm,m=[...t.matchAll(r)];if(m.length!==1)throw new Error('Sayfa dosyası beklenen biçimde değil, hiçbir şey değişmedi.');
+  const d=JSON.parse(m[0][1]),n=await sKutu(d,d.n,eski,yeni);
+  return t.replace(r,()=>'const D='+JSON.stringify(n)+';');
+}
+async function sSolana(eski,yeni){
+  const A='satis_botcuzdan',j=localStorage.getItem(A),n=JSON.stringify(await sKutu(JSON.parse(j),1000000,eski,yeni));
+  if(localStorage.getItem(A)!==j)throw new Error('Cüzdan kaydı bu sırada değişti, yeniden dene.');
+  localStorage.setItem(A,n);try{indexedDB.deleteDatabase('satis_kilit');}catch{}
+}
+async function sEvm(k,eski,yeni){
+  const E=await import('./ethers-6.13.4.min.js'),A=`satis-${k}-cuzdan`,j=localStorage.getItem(A);
+  let w;try{w=await E.Wallet.fromEncryptedJson(j,eski);}catch{throw new Error('Eski şifre yanlış.');}
+  const n=await new E.Wallet(w.privateKey).encrypt(yeni),g=await E.Wallet.fromEncryptedJson(n,yeni);
+  if(g.privateKey!==w.privateKey)throw new Error('Yeni şifre denetlenemedi, hiçbir şey değişmedi.');
+  if(localStorage.getItem(A)!==j)throw new Error('Cüzdan kaydı bu sırada değişti, yeniden dene.');
+  localStorage.setItem(A,n);return {ad:`bot-cuzdani-${k}-yeni-sifre.json`,metin:n,tur:'application/json'};
+}
+const sIndir=({ad,metin,tur})=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([metin],{type:tur}));a.download=ad;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);};
+const sCalisan=()=>!!document.querySelector('iframe[sandbox]')||EVMAG.some(A=>document.getElementById(A.k+'Bot')?.shadowRoot.querySelector('#basla')?.textContent==='Durdur');
+function sifreKur(){
+  const bas=document.querySelector('header');if(!bas)return;
+  const ac=document.createElement('button');ac.type='button';ac.id='sifreDegis';ac.textContent='Şifre değiştir';
+  ac.style.cssText='width:auto;min-height:44px;margin:0;padding:6px 14px;border:1px solid #fff;border-radius:8px;background:transparent;color:#fff;font:600 15px system-ui,sans-serif;cursor:pointer;flex:none';
+  const x=document.createElement('div');x.id='sifreKutu';const kok=x.attachShadow({mode:'open'});
+  kok.innerHTML=`<style>*{box-sizing:border-box}[hidden]{display:none!important}
+dialog{width:min(440px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;border:0;border-radius:14px;padding:22px;background:#fff;color:#0b1f4b;font:16px/1.5 system-ui,sans-serif;color-scheme:light}
+dialog::backdrop{background:rgba(6,18,48,.65)}h2{margin:0 0 8px;font-size:21px}p{margin:8px 0;font-size:14px;color:#5a6788}
+label{display:block;font-weight:700;font-size:14px;margin:12px 0 4px}input,select{width:100%;min-height:46px;font:inherit;border:1px solid #d0d8e8;border-radius:8px;padding:8px 11px;background:#fff;color:#0b1f4b}
+.r{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}button,.l{min-height:46px;font:inherit;font-weight:700;border-radius:8px;border:1px solid #d0d8e8;background:#fff;color:#0b1f4b;padding:9px 14px;cursor:pointer;text-decoration:none}
+.a{background:#e0115f;border-color:#e0115f;color:#fff;flex:1;text-align:center}button:disabled{opacity:.5}:focus-visible{outline:3px solid #e0115f;outline-offset:2px}#h{color:#b00c49;min-height:21px}ol{margin:8px 0;padding-left:22px;font-size:15px}</style>
+<dialog aria-labelledby="b"><h2 id="b">Şifre değiştir</h2>
+<form id="g"><label for="n">Hangi şifre?</label><select id="n"></select><p id="ac"></p>
+<label for="e">Eski şifre</label><input id="e" type="password" autocomplete="current-password" required>
+<label for="y1">Yeni şifre (en az 10 karakter)</label><input id="y1" type="password" autocomplete="new-password" required>
+<label for="y2">Yeni şifre tekrar</label><input id="y2" type="password" autocomplete="new-password" required>
+<p id="h" role="status"></p><div class="r"><button class="a" id="t">Değiştir</button><button type="button" id="v">Vazgeç</button></div></form>
+<div id="s" hidden><div id="sm" role="status"></div><div class="r" id="sd"></div></div></dialog>`;
+  const q=s=>kok.querySelector(s),dl=q('dialog');let is=false,yenile=false;
+  const not=()=>{q('#ac').textContent=q('#n').value==='sayfa'?'Bu sayfayı açarken yazdığın şifre. Bot Ustası sayfasının şifresi ayrıdır, değişmez. Yeni dosyayı GitHub\'a yükleyene kadar eski şifre geçerli kalır.':'Yalnızca bu tarayıcıdaki bot cüzdanının şifresi değişir. Cüzdan adresi ve içindekiler aynı kalır.';};
+  const temizle=()=>['#e','#y1','#y2'].forEach(s=>{q(s).value='';});
+  const dugme=(ad,f,ana)=>{const b=document.createElement('button');b.type='button';b.textContent=ad;if(ana)b.className='a';b.onclick=f;return b;};
+  ac.onclick=()=>{
+    const l=[['sayfa','Sayfa şifresi']];
+    try{if(JSON.parse(localStorage.getItem('satis_botcuzdan')||'null')?.c)l.push(['sol','Solana bot cüzdanı şifresi']);for(const A of EVMAG)if(localStorage.getItem(`satis-${A.k}-cuzdan`))l.push([A.k,A.sekme+' bot cüzdanı şifresi']);}catch{}
+    q('#n').replaceChildren(...l.map(([v,t])=>new Option(t,v)));q('#h').textContent='';q('#g').hidden=false;q('#s').hidden=true;temizle();not();dl.showModal();
+  };
+  q('#n').onchange=not;q('#v').onclick=()=>{if(!is)dl.close();};
+  dl.addEventListener('cancel',e=>{if(is||yenile)e.preventDefault();});dl.addEventListener('close',()=>{temizle();if(yenile)location.reload();});
+  q('#g').onsubmit=async o=>{
+    o.preventDefault();if(is)return;const n=q('#n').value,e=q('#e').value,y=q('#y1').value,h=q('#h');
+    if(y.length<10){h.textContent='Yeni şifre en az 10 karakter olmalı.';return;}
+    if(y!==q('#y2').value){h.textContent='Yeni şifreler aynı değil.';return;}
+    if(y===e){h.textContent='Yeni şifre eskisiyle aynı.';return;}
+    if(n!=='sayfa'&&sCalisan()){h.textContent='Bot çalışıyor. Önce botu durdur, sonra şifreyi değiştir.';return;}
+    is=true;q('#t').disabled=q('#v').disabled=true;h.textContent='Değiştiriliyor, birkaç saniye sürebilir...';
+    try{
+      const sm=q('#sm'),sd=q('#sd');
+      if(n==='sayfa'){
+        const f={ad:'satis.html',metin:await sSayfa(e,y),tur:'text/html'};
+        sm.innerHTML='<p><b>Yeni şifreli dosya hazır.</b> Şifrenin değişmesi için bu dosyayı GitHub\'a yükle:</p><ol><li>İndirilen dosyanın adı tam olarak <b>satis.html</b> olsun. Adında (1) varsa sil.</li><li>GitHub sayfasını aç, dosyayı oraya sürükle, "Commit changes"e bas.</li><li>Birkaç dakika sonra sayfayı yenile, yeni şifrenle gir.</li></ol>';
+        const l=document.createElement('a');l.className='l a';l.textContent='GitHub sayfasını aç';l.href='https://github.com/BEE-Eco/token-panel/upload/main';l.target='_blank';l.rel='noopener';
+        sd.replaceChildren(l,dugme('Dosyayı yeniden indir',()=>sIndir(f)),dugme('Kapat',()=>dl.close()));sIndir(f);
+      }else{
+        const f=n==='sol'?(await sSolana(e,y),null):await sEvm(n,e,y);yenile=true;
+        sm.innerHTML=f?'<p><b>Şifre değişti.</b> Yeni yedek dosyası indirildi, onu sakla. Eski yedek dosyan hâlâ eski şifreyle açılır, artık gerekmiyorsa sil.</p>':'<p><b>Şifre değişti.</b> Anahtar yedeğin aynı kalır.</p>';
+        sd.replaceChildren(dugme('Sayfayı yenile',()=>dl.close(),true),...(f?[dugme('Yedeği yeniden indir',()=>sIndir(f))]:[]));if(f)sIndir(f);
+      }
+      temizle();q('#g').hidden=true;q('#s').hidden=false;
+    }catch(z){h.textContent=z?.name==='QuotaExceededError'?'Tarayıcı kaydetmeye izin vermedi, şifre değişmedi.':z?.message||'Şifre değiştirilemedi.';}
+    finally{is=false;q('#t').disabled=q('#v').disabled=false;}
+  };
+  bas.appendChild(ac);document.body.appendChild(x);
 }
 async function evmBot(root,A){
 const E = await import('./ethers-6.13.4.min.js');
