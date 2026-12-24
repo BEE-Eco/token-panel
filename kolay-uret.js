@@ -363,15 +363,14 @@ const menu = () => {
   const n = document.querySelector('nav'), var_ = document.getElementById('kolayNav'), ag = agAnahtar();
   if (!n) return;
   if (!ag) { var_?.remove(); return; }
-  if (!var_) { const a = el('a', { id: 'kolayNav', href: '#kolay', textContent: 'Kolay Üret' }); a.onclick = e => { e.preventDefault(); e.stopPropagation(); goz(true); }; const ilk = n.querySelector('a'); (ilk?.parentElement || n).insertBefore(a, ilk); goz(!kutu.hidden); }
+  if (!var_) { const a = el('a', { id: 'kolayNav', href: '#kolay', textContent: 'Kolay Üret' }); a.onclick = e => { e.preventDefault(); e.stopPropagation(); goz(true); }; const ilk = n.querySelector('a'); if (ilk) ilk.after(a); else n.append(a); if (!kutu.hidden) goz(true); }
 };
 const agDegis = () => {
-  const ag = agAnahtar(); menu(); if (!ag) { acikAg = ''; goz(false); return; }
+  const ag = agAnahtar(); menu(); if (!ag) { acikAg = ''; if (!kutu.hidden) goz(false); return; }
   if (ag !== acikAg) { acikAg = ag; onayli = ''; const A = AG[ag]; $('b').textContent = `${A.ad} ağında token üret`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : ''; if (!mesgul) yaz(''); ucretYaz(); }
-  goz(true);
 };
 net.addEventListener('change', () => setTimeout(agDegis, 0));
-document.addEventListener('click', e => { const a = e.target.closest?.('nav a'); if (a && a.id !== 'kolayNav') goz(false); }, true);
+document.addEventListener('click', e => { const a = e.target.closest?.('nav a'); if (a && a.id !== 'kolayNav' && !kutu.hidden) goz(false); }, true);
 new MutationObserver(menu).observe(document.querySelector('nav') || document.body, { childList: true });
 if (agAnahtar()) agDegis();
 // Panel ağı kendisi de değiştirir (açılışta kayıtlı ağ, onayda Vazgeç): ekran her zaman seçili ağı göstersin
