@@ -776,8 +776,8 @@ def takas(satilan, alinan, miktar, kayma=2, en_az=0):
     Döner: {'islem': işlem no, 'alinan': gelen miktar}"""
     if not ADRES:
         raise CuzdanHatasi("Cüzdan bağlı değil. Botun altındaki Cüzdan bağla'ya bas.")
-    if not 0 <= kayma < 50:
-        raise CuzdanHatasi("Kayma 0 ile 50 arasında olmalı.")
+    if not 0 <= kayma <= 100:
+        raise CuzdanHatasi("Kayma 0 ile 100 arasında olmalı.")
     if _SOL:
         try:
             if satilan:
@@ -796,7 +796,7 @@ def takas(satilan, alinan, miktar, kayma=2, en_az=0):
             if beklenen < taban:
                 raise CuzdanHatasi("Fiyat bu arada düştü, satış en fazla kayıp sınırına takıldı.")
             bps = min(int(kayma * 100), (beklenen - taban) * 10000 // beklenen)
-            en_az_ham = max(taban, beklenen * (10000 - bps) // 10000)
+            en_az_ham = max(1, taban, beklenen * (10000 - bps) // 10000)
             once = bakiye(alinan) if alinan else 0
         except (requests.RequestException, KeyError, ValueError, TypeError):
             raise CuzdanHatasi("Satış hazırlanırken veri alınamadı, işlem gönderilmedi.")
@@ -1167,7 +1167,7 @@ const satisBasla = async () => {
     if (x.alis && !sayi(x.alis)) ver(n, 'alis', `${x.ad}: alış fiyatını sayı olarak yaz ya da boş bırak.`);
   });
   const kay = $('kayma').value.trim().replace(',', '.');
-  if (!sorun && (!sayi(kay) || Number(kay) < 0.1 || Number(kay) > 49)) { sorun = 'Fiyat kayması 0,1 ile 49 arasında olmalı.'; $('kayma').focus(); }
+  if (!sorun && (!sayi(kay) || Number(kay) < 0.1 || Number(kay) > 100)) { sorun = 'Fiyat kayması 0,1 ile 100 arasında olmalı.'; $('kayma').focus(); }
   if (!sorun && mod === 'onay' && !c.adres) sorun = 'Onaylı satış için önce cüzdanını bağla.';
   if (!sorun && mod === 'oto') sorun = await botHazir();
   if (mod !== satMod() || bot?.f) return;
@@ -1195,7 +1195,7 @@ async function solTakas(o, f, c, is) {
   const oto = c.saglayici === 'bot', p = oto ? botSaglayici(o, f, is) : solAl(), WSOL = 'So11111111111111111111111111111111111111112';
   if (!p) throw new Error('Phantom bulunamadı, yeniden bağla');
   if (c.ad !== 'Solana') throw new Error('Takas yalnızca Solana ana ağında var');
-  if (!is || !/^\d+$/.test(is.ham) || adresTuru(is.giris) !== 'sol' || adresTuru(is.cikis) !== 'sol' || !(is.bps >= 0 && is.bps < 5000) || !/^[1-9]\d*$/.test(is.enaz)) throw new Error('İşlem bozuk');
+  if (!is || !/^\d+$/.test(is.ham) || adresTuru(is.giris) !== 'sol' || adresTuru(is.cikis) !== 'sol' || !(is.bps >= 0 && is.bps <= 10000) || !/^[1-9]\d*$/.test(is.enaz)) throw new Error('İşlem bozuk');
   if (!p.isConnected) await p.connect();
   if (p.publicKey.toString() !== c.adres) throw new Error(oto ? 'Bot cüzdanı değişmiş, botu yeniden başlat' : 'Phantom\'da başka hesap seçili, yeniden bağla');
   const rpc = async (method, ...params) => (await (await fetch(c.rpc, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json()).result;
