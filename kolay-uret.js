@@ -300,6 +300,12 @@ async function ucretYaz() {
 const BOTAG = { 'eth-main': 'eth', 'bsc-main': 'bnb', 'tron-main': 'tron' };
 const botKaydet = (bot, adr, ad, no) => { try { const l = JSON.parse(localStorage.getItem('tp-bot') || '[]'); if (l.some(x => x.bot === bot && x.adr === adr)) return; l.unshift({ bot, adr, ad, zaman: parseInt(no) || Date.now() }); localStorage.setItem('tp-bot', JSON.stringify(l.slice(0, 200))); } catch { } };
 const botDugme = (bot, adr, ad, no) => { botKaydet(bot, adr, ad, no); return el('a', { className: 'b', href: new URL(`satis.html#bot=${bot}&token=${adr}`, document.baseURI).href, target: '_blank', rel: 'noopener', textContent: 'Satış botuna gönder' }); };
+// Tokenı logosuyla cüzdana ekler: true eklendi, false vazgeçildi ya da cüzdan desteklemiyor
+async function cuzdanaEkle(A, adr, sembol, ondalik, logo) {
+  const c = await bagla(A), params = { type: A.tron ? 'trc20' : 'ERC20', options: { address: adr, symbol: sembol, decimals: ondalik, ...(logo ? { image: logo } : {}) } };
+  const r = await (A.tron ? tronCuzdan() : c.p).request({ method: 'wallet_watchAsset', params });
+  return !(r === false || r?.code === 4001);
+}
 const baglanti = k => AG[k.ag].ex + (AG[k.ag].tron ? '/token20/' + tGoster(k.adr) : '/token/' + E.getAddress(k.adr));
 function listeCiz() {
   const l = liste(); $('lk').hidden = !l.length;
@@ -311,15 +317,14 @@ function listeCiz() {
     kop.onclick = async () => { try { await navigator.clipboard.writeText(adr); kop.textContent = 'Kopyalandı'; } catch { kop.textContent = 'Kopyalanamadı, elle seç'; } setTimeout(() => { kop.textContent = 'Adresi kopyala'; }, 2000); };
     const cz = el('button', { type: 'button', textContent: 'Cüzdanımda göster' });
     cz.onclick = async () => { cz.disabled = true; try {
-      const c = await bagla(A), par = { address: adr, symbol: k.f.sembol, decimals: k.f.ondalik, ...(k.f.logo ? { image: k.f.logo } : {}) };
-      if (A.tron) await tronCuzdan().request({ method: 'wallet_watchAsset', params: { type: 'trc20', options: par } }); else await c.p.request({ method: 'wallet_watchAsset', params: { type: 'ERC20', options: par } });
+      await cuzdanaEkle(A, adr, k.f.sembol, k.f.ondalik, k.f.logo);
     } catch (e) { if (e?.code !== 4001) yaz('Cüzdana eklenemedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.', 1); } cz.disabled = false; };
-    s.append(el('div', { className: 'm', textContent: adr }), el('div', { className: 'r' }, kop, cz, el('a', { className: 'b', href: baglanti(k), target: '_blank', rel: 'noopener', textContent: 'Tarayıcıda aç' }), ...(BOTAG[k.ag] ? [botDugme(BOTAG[k.ag], adr, k.f.sembol, k.no)] : [])));
+    s.append(el('div', { className: 'm', textContent: adr }), el('div', { className: 'r' }, kop, cz, el('a', { className: 'b', href: baglanti(k), target: '_blank', rel: 'noopener', textContent: 'Tarayıcıda aç' }), ...(A.tron && k.f.logo ? [el('a', { className: 'b', href: baglanti(k), target: '_blank', rel: 'noopener', textContent: 'TronScan\'e logo gir' })] : []), ...(BOTAG[k.ag] ? [botDugme(BOTAG[k.ag], adr, k.f.sembol, k.no)] : [])));
     if (k.kaynak !== undefined) s.append(el('div', { className: 's', textContent: k.kaynak ? 'Kaynak kodu Sourcify\'da doğrulandı.' : 'Kaynak kodu otomatik doğrulanamadı. Token yine çalışır.' }));
     return s;
   }));
 }
-async function bitir(k) {
+async function bitir(k, yeni) {
   const sonuc = await bekle(k, m => yaz(m)), A = AG[k.ag];
   if (sonuc === 'belirsiz') { yaz('Sonuç henüz belli değil. Yeniden üretme. Sayfayı biraz sonra yenile, kaldığı yerden bakar.', 1); return; }
   k.durum = sonuc; delete k.imzali; kaydet(k);
@@ -327,6 +332,7 @@ async function bitir(k) {
   let tam = false; for (let n = 0; n < 5 && !tam; n++) try { tam = await kontrol(A, k.adr, k.f); if (!tam) await bek(2000); } catch { await bek(2000); }
   listeCiz();
   yaz([el('b', { textContent: `${k.f.ad} hazır.` }), el('div', { className: 'm', textContent: goster(A, k.adr) }), tam ? 'Kontrol edildi: ad, sembol ve arz doğru, tamamı cüzdanında.' + (k.f.logo ? ' Logo kaydı da yapıldı.' : '') : 'Token oluştu ama son kontrol yapılamadı. Tarayıcıda aç bağlantısından bak.', ...(BOTAG[k.ag] ? [el('div', { className: 'r' }, botDugme(BOTAG[k.ag], goster(A, k.adr), k.f.sembol, k.no))] : [])]);
+  if (yeni) await cuzdanaEkle(A, goster(A, k.adr), k.f.sembol, k.f.ondalik, k.f.logo).catch(() => {});   // logo cüzdanda hemen görünsün
   if (!A.tron) dogrula(k).then(d => { k.kaynak = d; kaydet(k); listeCiz(); });
 }
 async function uret() {
@@ -359,7 +365,7 @@ async function uret() {
       if (!/^0x[0-9a-f]{64}$/i.test(k.hash || '')) throw hata('Cüzdan işlem numarası vermedi. Yeniden üretmeden önce cüzdanındaki son işlemlere bak.');
       k.once = once; kaydet(k); listeCiz();
     }
-    yaz('Onaylandı, ağda oluşturuluyor. Genelde bir dakikadan kısa sürer...'); await bitir(k);
+    yaz('Onaylandı, ağda oluşturuluyor. Genelde bir dakikadan kısa sürer...'); await bitir(k, true);
   } catch (e) {
     const m = e?.message || String(e); if (e?.pin) $('pk').hidden = false;
     yaz(e?.code === 4001 || /reject|cancel|denied|declined/i.test(m) ? 'Cüzdanda onaylamadın. Token oluşturulmadı.' : e?.code === -32002 ? 'Cüzdanında bekleyen bir istek var. Cüzdanı açıp onu yanıtla.' : e?.bizim ? m : 'Hata: ' + m, 1);
@@ -437,8 +443,8 @@ const solIsaretle = () => {
   }
 };
 new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
-window.tpKolay = { T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
+window.tpKolay = { cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
-document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=5' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=10' }));
+document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=5' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=11' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();
