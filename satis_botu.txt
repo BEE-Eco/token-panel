@@ -486,7 +486,9 @@ if __name__ == "__main__":
                     raise SystemExit("Aynı satışı iki kez yapmamak için durdum. İşlemi solscan.io'da kontrol et.")
                 t["ucusta"] = 0
                 sakla(t)
-                sure = 300 if e.kod == "red" else 15 if MOD == "oto" else 60
+                # Fiyat kayma sınırını aştıysa satış yapılmamıştır, yeni fiyatla çabucak yeniden denenir.
+                oynadi = MOD == "oto" and str(e).startswith("Fiyat")
+                sure = 300 if e.kod == "red" else 4 if oynadi else 15 if MOD == "oto" else 60
                 t["bekle"] = time.time() + sure
                 yaz(f"{t['ad']}: {'onaylamadın, ' if e.kod == 'red' else ''}{sure} saniye sonra yeniden bakacağım.")
             except (requests.RequestException, KeyError, ValueError, TypeError, ZeroDivisionError):
@@ -1163,6 +1165,8 @@ const satisBasla = async () => {
     if (x.tavan ? !sayi(x.tavan) || !Number(x.tavan) : mod === 'oto') ver(n, 'tavan', `${x.ad}: tek seferde en çok kaç token satılacağını yaz.`);
     if (x.alis && !sayi(x.alis)) ver(n, 'alis', `${x.ad}: alış fiyatını sayı olarak yaz ya da boş bırak.`);
   });
+  const kay = $('kayma').value.trim().replace(',', '.');
+  if (!sorun && (!sayi(kay) || Number(kay) < 0.1 || Number(kay) > 49)) { sorun = 'Fiyat kayması 0,1 ile 49 arasında olmalı.'; $('kayma').focus(); }
   if (!sorun && mod === 'onay' && !c.adres) sorun = 'Onaylı satış için önce cüzdanını bağla.';
   if (!sorun && mod === 'oto') sorun = await botHazir();
   if (mod !== satMod() || bot?.f) return;
@@ -1170,7 +1174,7 @@ const satisBasla = async () => {
   if (sorun) return;
   baslat({
     kod: $('satiskod').textContent, dosyalar: {}, argv: ['bot.py'],
-    env: { MOD: mod, KAYMA: '49', BASLA: String(Date.now()), LISTE: JSON.stringify(satisListe.map(x => ({ ...satisIs(x), durum: eskiDurum(x) }))) },
+    env: { MOD: mod, KAYMA: $('kayma').value.trim().replace(',', '.'), BASLA: String(Date.now()), LISTE: JSON.stringify(satisListe.map(x => ({ ...satisIs(x), durum: eskiDurum(x) }))) },
     anahtarlar: Object.fromEntries(satisListe.map(x => [x.adres, { k: durumAnahtar(x), imza: durumImza(x) }])),
     cuzdan: { ...AGLAR.sol, adres: c.adres, saglayici: c.saglayici }
   });
@@ -1677,6 +1681,10 @@ $('kaydet').addEventListener('click', () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
+// Fiyat kayması: hazır değer 10, kullanıcının yazdığı bu tarayıcıda saklanır.
+$('kayma').value = '10';
+try { $('kayma').value = localStorage.getItem('satis_kayma') || '10'; } catch {}
+$('kayma').addEventListener('input', () => { try { localStorage.setItem('satis_kayma', $('kayma').value.trim()); } catch {} });
 satisCiz();
 botCiz();
 kilitHatirla();
