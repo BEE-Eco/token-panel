@@ -143,6 +143,14 @@ async function bagla(A) {
 }
 
 /* ---------- ücret ---------- */
+// Ücreti panel ağdan okuyup cüzdana verir: cüzdanın kendi önerisi deneme ağlarında gerçeğin çok üstünde olabiliyor
+async function evmUcret(A) {
+  const GWEI = 10n ** 9n, [bl, on, gc] = await Promise.all([rpc(A, 'eth_getBlockByNumber', 'latest', false), rpc(A, 'eth_maxPriorityFeePerGas').catch(() => '0x0'), rpc(A, 'eth_feeHistory', '0xa', 'latest', [50]).catch(() => null)]);
+  if (!bl?.baseFeePerGas) { const g = BigInt(await rpc(A, 'eth_gasPrice')) * 11n / 10n; return { tavan: g, alan: { gasPrice: '0x' + g.toString(16) } }; }
+  const taban = BigInt(bl.baseFeePerGas), odul = (gc?.reward || []).map(r => BigInt(r[0])).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), orta = odul.length ? odul[odul.length >> 1] : 0n;
+  const enAz = A.id === 1 || A.id === 11155111 ? GWEI / 100n : GWEI / 1000n, uc = [BigInt(on), orta, enAz].reduce((a, b) => (a > b ? a : b)), tavan = taban * 2n + uc;
+  return { tavan, alan: { maxFeePerGas: '0x' + tavan.toString(16), maxPriorityFeePerGas: '0x' + uc.toString(16) } };
+}
 const KIM = '0x000000000000000000000000000000000000dead';
 async function ucret(A, f) {
   const veri = kurulum(f);
@@ -155,8 +163,8 @@ async function ucret(A, f) {
   }
   let gaz; const tx = { from: f.sahip, data: '0x' + veri };
   try { gaz = BigInt(await rpc(A, 'eth_estimateGas', tx)); } catch (e) { if (!e.rpc) throw e; if (/insufficient/i.test(e.message)) gaz = BigInt(await rpc(A, 'eth_estimateGas', { ...tx, from: KIM })); else throw hata('Ağ deneme kurulumunu kabul etmedi, token oluşturulmadı. Neden: ' + e.message); }
-  const fiyat = BigInt(await rpc(A, 'eth_gasPrice')), sinir = gaz * 12n / 10n;
-  return { tutar: gaz * fiyat, ust: sinir * fiyat, gaz: sinir, hane: 18 };
+  const f_ = await evmUcret(A), fiyat = f_.tavan, sinir = gaz * 12n / 10n;
+  return { tutar: gaz * fiyat, ust: sinir * fiyat, gaz: sinir, alan: f_.alan, hane: 18 };
 }
 const sayiYaz = (v, h) => { const n = Number(v) / 10 ** h; return n.toLocaleString('tr-TR', { maximumSignificantDigits: 3 }); };
 const kurlar = {};
@@ -378,7 +386,7 @@ async function uret() {
       if (g && !g.result && g.code && !/DUP_TRANSACTION|SUCCESS|SERVER_BUSY|OTHER_ERROR|NO_CONNECTION|NOT_ENOUGH_EFFECTIVE/.test(g.code)) { k.durum = 'olmadi'; kaydet(k); listeCiz(); throw hata('Tron ağı işlemi kabul etmedi, token oluşturulmadı. Neden: ' + (/BAND/.test(g.code) ? 'TRX yetersiz.' : g.code)); }
     } else {
       const once = Number(await rpc(A, 'eth_getTransactionCount', c.adr, 'latest'));
-      k.hash = await c.p.request({ method: 'eth_sendTransaction', params: [{ from: c.adr, data: '0x' + kurulum(f), gas: '0x' + u.gaz.toString(16), value: '0x0' }] });
+      k.hash = await c.p.request({ method: 'eth_sendTransaction', params: [{ from: c.adr, data: '0x' + kurulum(f), gas: '0x' + u.gaz.toString(16), value: '0x0', ...u.alan }] });
       if (!/^0x[0-9a-f]{64}$/i.test(k.hash || '')) throw hata('Cüzdan işlem numarası vermedi. Yeniden üretmeden önce cüzdanındaki son işlemlere bak.');
       k.once = once; kaydet(k); listeCiz();
     }
@@ -460,8 +468,8 @@ const solIsaretle = () => {
   }
 };
 new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
-window.tpKolay = { dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
+window.tpKolay = { evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
-document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=5' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=13' }));
+document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=6' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=14' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();

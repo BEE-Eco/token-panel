@@ -3,7 +3,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('egriLansman')) return;
-const { T_jwt, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { evmUcret, T_jwt, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E;
 const SIFIR = '0x0000000000000000000000000000000000000000', ARZ = 1e9;
 const DOPPLER = { 'eth-main': ['mainnet', 'mainnet', 'ethereum'], 'base-main': ['base', 'base', 'base'], 'bsc-main': ['bsc', 'bnb', 'bsc'], 'base-sepolia': ['baseSepolia', '', ''] };
@@ -74,9 +74,9 @@ async function evmGonder(A, c, tx) {
   let gaz;
   try { gaz = BigInt(await rpc(A, 'eth_estimateGas', istekTx)) * 12n / 10n; }
   catch (e) { if (!e.rpc) throw e; if (/insufficient/i.test(e.message)) throw yetmiyor(''); throw hata('Ağ deneme işlemini kabul etmedi, işlem yapılmadı. Neden: ' + e.message.slice(0, 160)); }
-  const ust = gaz * BigInt(await rpc(A, 'eth_gasPrice')) + BigInt(tx.value || 0);
+  const uc = await evmUcret(A), ust = gaz * uc.tavan + BigInt(tx.value || 0);
   if (bakiye < ust) throw yetmiyor(`En az ${sayiYaz(ust, 18)} ${A.para} gerekli. `);
-  return { gonder: () => c.p.request({ method: 'eth_sendTransaction', params: [{ ...istekTx, gas: '0x' + gaz.toString(16) }] }), ust };
+  return { gonder: () => c.p.request({ method: 'eth_sendTransaction', params: [{ ...istekTx, gas: '0x' + gaz.toString(16), ...uc.alan }] }), ust };
 }
 
 /* ---------- SunPump (Tron) ---------- */

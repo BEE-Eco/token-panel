@@ -4,7 +4,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('tekKisilik')) return;
-const { dogrula, evmAdi, evmSec, evmSayi, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { evmUcret, dogrula, evmAdi, evmSec, evmSayi, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E, K;
 const SIFIR = '0x' + '0'.repeat(40);
 // npm: havuz kontratı (NonfungiblePositionManager). Kaynak: Uniswap, PancakeSwap ve SunSwap'ın kendi belgeleri
@@ -88,7 +88,7 @@ async function dene(A, sahip, tx, ek = 0n) {
   const bak = await paraBakiye(A, sahip), h = HANE(A);
   const az = gerek => hata(`Cüzdanda yeterli ${A.para} yok. En az ${sayiYaz(gerek, h)} ${A.para} gerekli, sende ${sayiYaz(bak, h)} ${A.para} var. Bu adım yapılmadı.`);
   if (bak < tx.value + ek) throw az(tx.value + ek);
-  let ust, limit;
+  let ust, limit, alan;
   if (A.tron) {
     const [r, c] = await Promise.all([istek(A, '/wallet/triggerconstantcontract', { owner_address: hex41(sahip), ...(tx.to ? { contract_address: hex41(tx.to) } : {}), data: tx.data.slice(2), call_value: Number(tx.value) }), istek(A, '/wallet/getchainparameters', {})]);
     if (!r.result?.result || !r.energy_used || r.transaction?.ret?.[0]?.ret === 'FAILED') throw hata('Tron ağı deneme işlemini kabul etmedi, bu adım yapılmadı.' + neden(r.constant_result?.[0]));
@@ -100,10 +100,10 @@ async function dene(A, sahip, tx, ek = 0n) {
     const t = { from: sahip, data: tx.data, value: '0x' + tx.value.toString(16), ...(tx.to ? { to: tx.to } : {}) };
     try { limit = BigInt(await rpc(A, 'eth_estimateGas', t)) * 12n / 10n; }
     catch (e) { if (!e.rpc) throw e; if (/insufficient funds/i.test(e.message)) throw hata(`Cüzdandaki ${A.para} bu işlem ve ağ ücreti için yetmiyor. Bu adım yapılmadı.`); throw hata('Ağ deneme işlemini kabul etmedi, bu adım yapılmadı. Neden: ' + cevir(e.message.slice(0, 160))); }
-    ust = limit * BigInt(await rpc(A, 'eth_gasPrice'));
+    const uc = await evmUcret(A); alan = uc.alan; ust = limit * uc.tavan;
   }
   if (bak < tx.value + ust + ek) throw az(tx.value + ust + ek);
-  return { ust, limit };
+  return { ust, limit, alan };
 }
 const cevir = m => /butce yetmedi/.test(m) ? 'bütçe hedef fiyata ulaşmaya yetmiyor. Araya başka alım girmiş olabilir.' : /havuz var/.test(m) ? 'bu token için havuz zaten açılmış.' : /odeme olmadi/.test(m) ? 'karşılık tokenı çekilemedi, bakiyeni ve onayını kontrol et.' : m;
 const neden = c => { try { return c?.startsWith('08c379a0') ? ' Neden: ' + cevir(E.AbiCoder.defaultAbiCoder().decode(['string'], '0x' + c.slice(8))[0]) : ''; } catch { return ''; } };
@@ -121,7 +121,7 @@ async function gonder(A, c, tx, u, kayit) {
     return k;
   }
   const blok = Number(await rpc(A, 'eth_blockNumber'));
-  const hash = await c.p.request({ method: 'eth_sendTransaction', params: [{ from: c.adr, ...(tx.to ? { to: tx.to } : {}), data: tx.data, value: '0x' + tx.value.toString(16), gas: '0x' + u.limit.toString(16) }] });
+  const hash = await c.p.request({ method: 'eth_sendTransaction', params: [{ from: c.adr, ...(tx.to ? { to: tx.to } : {}), data: tx.data, value: '0x' + tx.value.toString(16), gas: '0x' + u.limit.toString(16), ...u.alan }] });
   if (!/^0x[0-9a-f]{64}$/i.test(hash || '')) throw hata('Cüzdan işlem numarası vermedi. Yeniden denemeden önce cüzdanındaki son işlemlere bak.');
   const k = { hash, blok }; kayit(k); return k;
 }
@@ -363,7 +363,7 @@ async function baslat() {
     const yerel = k.adr === SIFIR;
     if (al && !yerel) { const b = await oku(A, k.adr, 'balanceOf', c.adr); if (b < v.butce) throw hata(`Cüzdanda yeterli ${k.para} yok. ${miktar(v.butce, k.dk)} ${k.para} gerekli, sende ${miktar(b, k.dk)} ${k.para} var. Token oluşturulmadı.`); }
     // Kontrat kurulduktan sonra para yetmezse ücret boşa gitmesin: lansmanın yaklaşık ücreti baştan aranır
-    const birim = A.tron ? BigInt((await istek(A, '/wallet/getchainparameters', {})).chainParameter.find(x => x.key === 'getEnergyFee')?.value || 100) : BigInt(await rpc(A, 'eth_gasPrice'));
+    const birim = A.tron ? BigInt((await istek(A, '/wallet/getchainparameters', {})).chainParameter.find(x => x.key === 'getEnergyFee')?.value || 100) : (await evmUcret(A)).tavan;
     const deger = al && yerel ? v.butce : 0n, fab = await fabrika(A, c, deger + BigInt(GAZ(A)) * birim, yaz1);
     if (logo || $('ac').value.trim()) yaz('Logo ve açıklama yükleniyor...');
     const { bilgi, logo: logoAdr } = await bilgiYukle(ad, sembol, logo, $('ac').value.trim());
