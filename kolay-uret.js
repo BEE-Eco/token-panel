@@ -311,7 +311,7 @@ async function bitir(k) {
   if (!A.tron) dogrula(k).then(d => { k.kaynak = d; kaydet(k); listeCiz(); });
 }
 async function uret() {
-  if (mesgul) return; mesgul = true; $('uret').disabled = net.disabled = true;
+  if (mesgul) return; if (agAnahtar() !== acikAg) { agDegis(); return; } mesgul = true; $('uret').disabled = net.disabled = true;
   try {
     const f = oku(), ag = acikAg, A = AG[ag];
     yaz('Hazırlanıyor...'); await yukle();
@@ -374,5 +374,7 @@ net.addEventListener('change', () => setTimeout(agDegis, 0));
 document.addEventListener('click', e => { const a = e.target.closest?.('nav a'); if (a && a.id !== 'kolayNav') goz(false); }, true);
 new MutationObserver(menu).observe(document.querySelector('nav') || document.body, { childList: true });
 if (agAnahtar()) agDegis();
+// Panel ağı kendisi de değiştirir (açılışta kayıtlı ağ, onayda Vazgeç): ekran her zaman seçili ağı göstersin
+setInterval(() => { if (!mesgul && agAnahtar() !== acikAg) agDegis(); else menu(); }, 400);
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();
