@@ -10,11 +10,13 @@ except ImportError:
 # Liste ve ayarlar sayfadan gelir.
 LISTE = json.loads(os.getenv("LISTE", "[]"))
 MOD = os.getenv("MOD", "test")                          # test, onay (Phantom) ya da oto (bot cüzdanı, onaysız)
+BASLA = float(os.getenv("BASLA") or 0) / 1000            # Başlat'a basılan an
 GERCEK = MOD in ("onay", "oto")
 KAYMA = float(os.getenv("KAYMA", "3"))                  # Kabul edilen en fazla fiyat kayması yüzdesi
 # Bot durmadan bakar. Fiyat kaynağı dakikada 300 sorguya izin verir, bu pay engellenmeyi önler (dakikada en çok 240).
 EN_AZ = 0.25
 YARIM_BEKLE = 180                                       # Yarıda kalan satışın sonucu için en çok beklenen saniye
+AYRINTI_BEKLE = 90                                      # Ayrıntısı ağa geç düşen işlem için en çok beklenen saniye
 HAVUZ_ARASI = 3                                         # Havuz beklenirken token başına deneme arası saniye (Jupiter dakikada 30 isteğe izin verir)
 PARCA_ARASI = 20                                        # Büyük satış bölünürse parçalar arası saniye
 PARA = {"SOL": None,
@@ -81,7 +83,10 @@ def alim_degeri(x, adres, usd, kur):
     m = x["meta"]
     hesap = x["transaction"]["message"]["accountKeys"]
     kisi = {h["pubkey"] for h in hesap if h["signer"]}
-    if m.get("err") or cuzdan.ADRES in kisi:
+    if m.get("err"):
+        return None
+    if cuzdan.ADRES in kisi:
+        yaz("Kendi cüzdanının işlemi görüldü, alım sayılmadı. Başka bir cüzdanın alımı bekleniyor.")
         return None
     fark, diger = {}, {}
     for liste, yon in ((m.get("preTokenBalances") or [], -1), (m.get("postTokenBalances") or [], 1)):
@@ -94,7 +99,8 @@ def alim_degeri(x, adres, usd, kur):
                 diger[k] = diger.get(k, 0) + miktar
     gelen = fark.pop(adres, 0)
     lam = {h["pubkey"]: m["postBalances"][n] - m["preBalances"][n] for n, h in enumerate(hesap)}
-    sol = sum(lam[k] for k in kisi)
+    # SOL ile sarılmış SOL aynı paradır: fazla sarılıp hesapta kalan kısım alımı gizlemesin diye birlikte sayılır.
+    sol = sum(lam[k] for k in kisi) / 1e9 + fark.pop(WSOL, 0)
     # Havuzdan likidite çekmek alım sayılmaz: orada karşı para da cüzdana gelir.
     odedi = any(v < 0 for v in fark.values()) or (not any(v > 0 for v in fark.values()) and sol < 0)
     # Token basma, airdrop ve transfer alım sayılmaz: tokenı veren bir havuz ve ödemeyi alan biri olmalı.
@@ -105,7 +111,7 @@ def alim_degeri(x, adres, usd, kur):
     if usd:
         return gelen * usd
     dolar = -min(0, fark.get(PARA["USDC"], 0)) - min(0, fark.get(PARA["USDT"], 0))
-    return dolar - (min(0, sol / 1e9) + min(0, fark.get(WSOL, 0))) * kur if dolar < 0.01 else dolar
+    return -min(0, sol) * kur if dolar < 0.01 else dolar
 
 
 def buyuk_alim(t, havuzlar, usd):
@@ -114,7 +120,6 @@ def buyuk_alim(t, havuzlar, usd):
     global ag_bekle, ag_ceza
     if time.time() < ag_bekle:
         return None
-    sonra = []
     try:
         # Her bakışta sıradaki adres sorulur: token, ardından en likit havuzlar.
         kaynak = [t["adres"]] + havuzlar[:3]
@@ -129,30 +134,43 @@ def buyuk_alim(t, havuzlar, usd):
                     t["islem"].append(x["signature"])
         # Çok hareketli tokenda geride kalmamak için en yeni işlemlere bakılır.
         t["islem"] = t["islem"][-100:]
+        t["gec"] = {i: v for i, v in t["gec"].items() if i in t["islem"]}
         if len(t["gorulen"]) > 2000:
             # Listelerde hâlâ duran işlemler unutulmaz, yoksa eski bir alım yeni sanılır.
             dur = {i for p in t["pencere"].values() for i in p}
             son = set(list(t["gorulen"])[-1000:])
             t["gorulen"] = {i: v for i, v in t["gorulen"].items() if i in dur or i in son}
         kur = sol_kuru() if t["islem"] and not usd and t["deger"] else 0
-        for _ in range(min(6, len(t["islem"]))):
-            i = t["islem"][0]
-            x = cuzdan._rpc("getTransaction", i, {"encoding": "jsonParsed", "commitment": "confirmed", "maxSupportedTransactionVersion": 1})
-            t["islem"].pop(0)
+        # Ayrıntısı henüz gelmeyen işlem sırayı tıkamaz, giderek seyrekleşerek yeniden sorulur.
+        hatalar, okundu = [], False
+        for i in [i for i in t["islem"] if t["gec"].get(i, (0, 0))[1] <= time.time()][:6]:
+            x = None
+            try:
+                x = cuzdan._rpc("getTransaction", i, {"encoding": "jsonParsed", "commitment": "confirmed", "maxSupportedTransactionVersion": 1})
+                okundu = True
+            except (requests.RequestException, cuzdan.CuzdanHatasi, KeyError, ValueError, TypeError) as e:
+                hatalar.append(e)
             if x is None:
-                # İşlem listede görünür ama ayrıntısı bir an geç gelebilir.
-                t["gorulen"][i] = t["gorulen"].get(i, 0) + 1
-                if t["gorulen"][i] < 10:
-                    sonra.append(i)
+                simdi = time.time()
+                ilk = t["gec"].get(i, (simdi, 0))[0]
+                if simdi - ilk < AYRINTI_BEKLE:
+                    t["gec"][i] = (ilk, simdi + min(5, 0.3 + (simdi - ilk) / 4))
+                else:
+                    t["islem"].remove(i)
+                    t["gec"].pop(i, None)
+                    yaz(f"{t['ad']}: bir işlemin ayrıntısı {AYRINTI_BEKLE} saniyede okunamadı, atlandı: {i}")
+                if len(hatalar) > 1 and not okundu:
+                    break                               # Tek işlem değil, ağ yanıt vermiyor
                 continue
+            t["islem"].remove(i)
+            t["gec"].pop(i, None)
             a = alim_degeri(x, t["adres"], usd, kur)
             if a is not None and a >= t["deger"]:
                 return a
-        t["islem"] += sonra
+        if hatalar and not okundu:
+            raise hatalar[0]
         ag_ceza = 0
     except (requests.RequestException, cuzdan.CuzdanHatasi, KeyError, ValueError, TypeError):
-        if sonra:
-            t["islem"] += sonra                         # Ayrıntısı geciken alımlar hata olunca kaybolmasın
         # Yalnızca ağ hata verirse beklenir: 1, 2, 4... en çok 30 saniye.
         ag_ceza = min(30, ag_ceza * 2 or 1)
         ag_bekle = time.time() + ag_ceza
@@ -293,7 +311,7 @@ def bak(t, f):
             if time.time() < t["bekle"]:
                 return
             if not t["emir"]:
-                a = buyuk_alim(t, [], 0) if t["sart"] == "alim" else 0
+                a = buyuk_alim(t, t["havuzlar"], 0) if t["sart"] == "alim" else 0
                 if a is None:
                     durum(t, f"{t['ad']}: fiyatı henüz görünmüyor, ilk alım Solana ağından izleniyor.", None)
                     return
@@ -305,6 +323,7 @@ def bak(t, f):
         durum(t, f"{t['ad']}: fiyat bulunamadı, havuzu olmayabilir.", None)
         return
     usd, lik, havuzlar = f[t["adres"]]
+    t["havuzlar"] = havuzlar
     ilk = not t["ref"]
     if ilk:
         t["ref"] = t["alis"] or usd
@@ -359,11 +378,12 @@ def hazirla():
             t["adet"] = var
         t.update(kalan=t["adet"], ref=0, tepe=0, yapilan=[], emir=None, ucusta=0, onceki=None, ucusta_an=0)
         t.update(basla=simdi, bekle=0, sorgu=0, iz_satir="", yazildi=0, saklandi=0, bos=0, bitti=False)
-        t.update(slot=0, gorulen={}, islem=[], pencere={})
+        t.update(slot=0, gorulen={}, islem=[], pencere={}, gec={}, havuzlar=[])
         if t["sart"] == "alim":
-            # Bu andan sonraki her alım sayılır, havuz sonradan bulunsa bile.
-            t["slot"] = cuzdan._rpc("getSlot", {"commitment": "confirmed"})
-            yaz(f"{t['ad']}: alımlar bu andan itibaren Solana ağından izleniyor.")
+            # Başlat'a basıldıktan sonra Python yüklenirken gelen alımlar da sayılır (bir slot yaklaşık 0,4 saniye).
+            gecen = min(180, max(0, time.time() - BASLA)) if BASLA else 0
+            t["slot"] = cuzdan._rpc("getSlot", {"commitment": "confirmed"}) - int(gecen / 0.4)
+            yaz(f"{t['ad']}: Başlat'a bastığın andan sonraki alımlar Solana ağından izleniyor.")
         if eski:
             t.update({k: eski[k] for k in ("adet", "kalan", "ref", "tepe", "yapilan", "emir", "ucusta")})
             t.update(onceki=eski.get("onceki"), ucusta_an=eski.get("ucusta_an") or 0)
@@ -387,24 +407,27 @@ if __name__ == "__main__":
             haber(f"Dikkat: {cuzdan.ADRES[:6]}...{cuzdan.ADRES[-4:]} cüzdanında ağ ücreti için SOL yok, satış başarısız olabilir. Doğru hesabı bağladığından emin ol.")
     except (requests.RequestException, cuzdan.CuzdanHatasi, KeyError, ValueError, TypeError) as e:
         raise SystemExit(f"Başlatılamadı, satış yapılmadı. {e if isinstance(e, cuzdan.CuzdanHatasi) else 'Solana ağına ulaşılamadı.'} Biraz sonra yeniden başlat.")
-    ceza = 0
+    ceza, fiyat_bekle = 0, 0
     while not all(t["bitti"] for t in LISTE):
         tur = time.time()
         sorgu = -(-sum(not t["bitti"] for t in LISTE) // 30)
-        try:
-            f = fiyatlar()
-            ceza = 0
-        except (requests.RequestException, KeyError, ValueError, TypeError):
-            # Üst üste hata olursa bekleme uzar: 2, 4, 8... en çok 60 saniye.
-            ceza = min(60, ceza * 2 or 2)
-            yaz(f"Fiyat alınamadı, {ceza} saniye sonra tekrar denenecek.")
-            time.sleep(ceza)
-            continue
+        f = None
+        if tur >= fiyat_bekle:
+            try:
+                f = fiyatlar()
+                ceza = 0
+            except (requests.RequestException, KeyError, ValueError, TypeError):
+                # Üst üste hata olursa bekleme uzar: 2, 4, 8... en çok 60 saniye.
+                ceza = min(60, ceza * 2 or 2)
+                fiyat_bekle = time.time() + ceza
+                yaz(f"Fiyat alınamadı, {ceza} saniye sonra tekrar denenecek. İlk alım izlemesi sürüyor.")
         for t in LISTE:
             if t["bitti"]:
                 continue
+            if f is None and (t["sart"] == "fiyat" or (t["yapilan"] and not t["emir"]) or (t["emir"] and t["emir"]["son"])):
+                continue                                # Bu satışlar fiyatsız karar veremez, fiyat gelince bakılır
             try:
-                bak(t, f)
+                bak(t, f or {})
             except Uygunsuz as e:
                 t["bekle"] = time.time() + 30
                 haber(f"{t['ad']}: {e}. 30 saniye sonra yeniden bakacağım.")
@@ -1079,7 +1102,7 @@ const satisBasla = async () => {
   if (sorun) return;
   baslat({
     kod: $('satiskod').textContent, dosyalar: {}, argv: ['bot.py'],
-    env: { MOD: mod, KAYMA: '49', LISTE: JSON.stringify(satisListe.map(x => ({ ...satisIs(x), durum: eskiDurum(x) }))) },
+    env: { MOD: mod, KAYMA: '49', BASLA: String(Date.now()), LISTE: JSON.stringify(satisListe.map(x => ({ ...satisIs(x), durum: eskiDurum(x) }))) },
     anahtarlar: Object.fromEntries(satisListe.map(x => [x.adres, { k: durumAnahtar(x), imza: durumImza(x) }])),
     cuzdan: { ...AGLAR.sol, adres: c.adres, saglayici: c.saglayici }
   });
