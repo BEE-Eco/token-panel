@@ -6,7 +6,7 @@ const EVM = /^0x[0-9a-fA-F]{40}$/;
 const BICIM = { sol: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/, eth: EVM, bnb: EVM, bnbu: EVM, tron: /^T[1-9A-HJ-NP-Za-km-z]{33}$/ };
 const AD = { sol: 'Solana', bnb: 'BNB', bnbu: 'BNB Uniswap', eth: 'Ethereum', tron: 'Tron' };
 // Panel ekranlarının kayıt anahtarları. Yalnızca gerçek ağlar: bot deneme ağında satmaz.
-const PANEL = [[/^tp:sol-mainnet:/, 'sol'], [/^tp:dbc:sol-mainnet$/, 'sol'], [/^tp:evm:eth-mainnet:/, 'eth'], [/^tp:evm:bsc-mainnet:/, 'bnb'], [/^tp:(evm:)?tron[a-z-]*mainnet:/, 'tron']];
+const PANEL = [[/^tp:sol-mainnet:/, 'sol'], [/^tp:dbc:sol-mainnet$/, 'sol'], [/^tp:evm:eth-main:/, 'eth'], [/^tp:evm:bsc-main:/, 'bnb'], [/^tp:tron:tron-main:/, 'tron']];
 const uygun = (bot, adr) => Object.hasOwn(BICIM, bot) && typeof adr === 'string' && BICIM[bot].test(adr);
 const oku = k => { try { const v = JSON.parse(localStorage.getItem(k)); return Array.isArray(v) ? v : []; } catch { return []; } };
 const anahtar = x => x.bot + ' ' + x.adr;
