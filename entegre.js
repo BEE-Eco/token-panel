@@ -38,13 +38,20 @@ function bot(evm) {
   const TAB = ['sol', ...evm];
   const sec = el('select'), dg = el('button', { type: 'button', textContent: 'Bota ekle' }), durum = el('p', { hidden: true });
   const panel = el('a', { href: './', target: '_blank', rel: 'noopener', textContent: "Token Paneli'ni aç" });
-  const satir = el('div', {}, sec, dg), k = el('div', { id: 'panelKutu' }, satir, durum, panel);
+  const satir = el('div', {}, sec, dg), baslik = el('strong', { textContent: 'Panelde ürettiğin tokenlar' }), k = el('div', { id: 'panelKutu' }, baslik, satir, durum, panel);
   sec.setAttribute('aria-label', 'Panelde ürettiğin tokenlar'); durum.setAttribute('role', 'status');
-  k.style.cssText = 'box-sizing:border-box;width:calc(100% - 32px);max-width:720px;margin:12px auto;padding:10px 14px;border:1px solid #c9d2e8;border-radius:10px;background:#fff;color:#0b1f4b;font:15px system-ui,sans-serif';
+  baslik.style.cssText = 'display:block;margin-bottom:6px;font-size:14px';
+  k.style.cssText = 'box-sizing:border-box;margin:0 0 16px;padding:10px 14px;border:1px solid #c9d2e8;border-radius:10px;background:#fff;color:#0b1f4b;font:15px system-ui,sans-serif';
   satir.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px';
   sec.style.cssText = 'flex:1 1 220px;width:auto;min-height:44px;margin:0'; dg.style.cssText = 'width:auto;min-height:44px;margin:0;padding:6px 16px';
   durum.style.cssText = 'margin:0 0 6px;overflow-wrap:anywhere'; panel.style.cssText = 'color:#0b1f4b;font-size:14px';
-  sol.before(k);
+  // Seçili ağın sol sütunu: Solana'da #sol, diğer ağlarda botun kendi ayar bölümü
+  const yerlestir = () => {
+    const n = [...grup.children].findIndex(b => b.getAttribute('aria-pressed') === 'true');
+    const hedef = n > 0 ? document.getElementById(TAB[n] + 'Bot')?.shadowRoot.querySelector('#ayar') : sol.querySelector('#sol') || sol;
+    if (hedef && k.parentElement !== hedef) hedef.prepend(k);
+  };
+  grup.addEventListener('click', yerlestir); yerlestir();
   const adlar = {}; let l = [], sorulan = '';
   const ciz = () => {
     const secili = l[+sec.value];
@@ -64,11 +71,8 @@ function bot(evm) {
     } catch { }
   }
   const calisiyor = x => x.bot === 'sol' ? !!document.querySelector('iframe[sandbox]') : document.getElementById(x.bot + 'Bot')?.shadowRoot.querySelector('#basla')?.textContent === 'Durdur';
-  const solKutu = () => {
-    const d = [...sol.querySelectorAll('button')].find(b => /(listeye|token) ekle|^\s*ekle\s*$/i.test(b.textContent));
-    for (let p = d?.parentElement; p; p = p === sol ? null : p.parentElement) { const i = p.querySelector('input[type=text],input:not([type])'); if (i) return [i, d]; }
-    return [null, null];
-  };
+  const solKutu = () => [sol.querySelector('#satadres'),
+    [...sol.querySelectorAll('button')].find(b => /(listeye|token) ekle|^\s*ekle\s*$/i.test(b.textContent))];
   let sira = Promise.resolve();
   const aktar = x => sira = sira.then(() => ekleBota(x)).catch(e => { console.error(e); });
   async function ekleBota(x) {
