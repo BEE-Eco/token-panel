@@ -176,7 +176,7 @@ $('egriAc').onclick = () => document.querySelector('nav a[href="#dbc"]')?.click(
 
 /* ---------- menü ---------- */
 const BIZIM = ['#karsilik', '#solo'];
-document.head.append(el('style', { textContent: 'nav[data-karsilik] a:not([data-secili]){background:transparent!important;color:inherit!important}nav a[data-bizim]{opacity:1!important;pointer-events:auto!important;cursor:pointer}nav a[data-bizim] .kar-yakinda{display:none!important}nav a[data-bizim][href="#solo"]::after{content:"yalnız Solana";margin-left:auto;font-size:12px;opacity:.7}' }));
+document.head.append(el('style', { textContent: 'nav[data-karsilik] a:not([data-secili]){background:transparent!important;color:inherit!important}nav a[data-bizim]{opacity:1!important;pointer-events:auto!important;cursor:pointer}nav a[data-bizim] .kar-yakinda{display:none!important}nav a[data-bizim][href="#solo"]{white-space:nowrap}nav a[data-bizim][href="#solo"]::after{content:"Solana";margin-left:auto;font-size:11px;opacity:.7}' }));
 const satir = h => document.querySelector(`nav a[href="${h}"]`);
 function rozet() {
   const bizim = !!agAnahtar();
