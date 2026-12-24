@@ -29,13 +29,38 @@ const yukle = async () => {
 };
 
 /* ---------- ağ okuma: bir sunucu yanıt vermezse diğerine geçer ---------- */
-async function istek(A, yol, govde) {
-  let son;
-  for (let tur = 0; tur < 2; tur++) for (const u of A.rpc) try {
+// Sunucu seçimi: ağın ilk sorusu bütün sunuculara birden gider, sonrakiler en hızlısından başlar; geciken sunucunun yanına sıradaki de sorulur.
+// Kullanıcının kendi yazdığı sunucu her zaman ilk sıradadır. İmzalı işlem gönderimi sunuculara aynı anda gitmez, sırayla denenir.
+const HIZ = {};
+const sirala = A => { const ozel = typeof rpcOku()[A.anahtar_] === 'string' && A.rpc.length > 2 ? 1 : 0, h = u => HIZ[u] ?? 1500; return [...A.rpc.slice(0, ozel), ...A.rpc.slice(ozel).sort((x, y) => h(x) - h(y))]; };
+async function sor(u, yol, govde) {
+  const t = performance.now();
+  try {
     const y = await fetch(u + yol, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(govde), signal: AbortSignal.timeout(12000) });
     if (!y.ok) throw new Error('HTTP ' + y.status);
-    return await y.json();
-  } catch (e) { son = e; if (tur) await bek(500); }
+    const j = await y.json(), g = performance.now() - t;
+    HIZ[u] = HIZ[u] === undefined || HIZ[u] >= 12000 ? g : HIZ[u] * .7 + g * .3; return j;
+  } catch (e) { HIZ[u] = 12000; throw e; }
+}
+async function istek(A, yol, govde) {
+  let son; const gonderim = /broadcast/.test(yol) || /^eth_send/.test(govde?.method || '');
+  for (let tur = 0; tur < 2; tur++) {
+    const L = sirala(A);
+    if (gonderim) { for (const u of L) try { return await sor(u, yol, govde); } catch (e) { son = e; if (tur) await bek(500); } continue; }
+    const ilk = L.every(u => HIZ[u] === undefined);
+    try {
+      return await new Promise((tamam, olmadi) => {
+        let i = 0, acik = 0, bitti = false, z;
+        const sirada = () => {
+          clearTimeout(z); if (bitti || i >= L.length) return;
+          const u = L[i++]; acik++;
+          sor(u, yol, govde).then(j => { bitti = true; clearTimeout(z); tamam(j); }, e => { son = e; acik--; if (bitti) return; if (i < L.length) sirada(); else if (!acik) olmadi(e); });
+          if (ilk) sirada(); else z = setTimeout(sirada, 1500);
+        };
+        sirada();
+      });
+    } catch (e) { son = e; await bek(500); }
+  }
   throw hata(A.ad + ' ağına ulaşılamadı. İnternetini kontrol edip yeniden dene.', { ag: true, son });
 }
 async function rpc(A, method, ...params) {
@@ -465,7 +490,7 @@ document.head.append(el('style', { textContent: '#rpcb,#ghb,#ipb{display:block!i
 // Panelin kendi RPC ayarı yalnızca Solana içindir; diğer ağlarda bu ekranların kullandığı sunucu seçilir
 const RPCYER = 'tp-rpc', rpcOku = () => { try { return JSON.parse(localStorage.getItem(RPCYER)) || {}; } catch { return {}; } };
 const hazirRpc = Object.fromEntries(Object.entries(AG).map(([k, a]) => [k, a.rpc]));
-const rpcUygula = () => { const o = rpcOku(); for (const k in AG) AG[k].rpc = typeof o[k] === 'string' && /^https:\/\//.test(o[k]) ? [o[k], ...hazirRpc[k]] : hazirRpc[k]; };
+const rpcUygula = () => { const o = rpcOku(); for (const k in AG) AG[k].anahtar_ = k, AG[k].rpc = typeof o[k] === 'string' && /^https:\/\//.test(o[k]) ? [o[k], ...hazirRpc[k]] : hazirRpc[k]; };
 rpcUygula();
 async function rpcDene(A, u) {               // adres gerçekten seçili ağın sunucusu mu
   const g = async (yol, b) => (await fetch(u + yol, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(12000) })).json();
