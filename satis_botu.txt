@@ -1433,8 +1433,8 @@ function botCiz(mesaj = '') {
   const ic = [el('h2', { textContent: 'Bot cüzdanı' })];
   if (!bc.adres) {
     ic.push(el('p', { textContent: 'Onaysız satış, Phantom\'dan ayrı yeni bir cüzdandan yapılır. İçine yalnızca satacağın tokenı ve biraz SOL koyarsın.' }),
-      form([...kutu('bcs1', 'Bot cüzdanı şifresi (en az 14 karakter)', { type: 'password', autocomplete: 'new-password' }), ...kutu('bcs2', 'Şifreyi tekrar yaz', { type: 'password', autocomplete: 'new-password' })], 'Bot cüzdanı oluştur', async () => {
-        if ($('bcs1').value.length < 14) throw new Error('Şifre en az 14 karakter olmalı.');
+      form([...kutu('bcs1', 'Bot cüzdanı şifresi (en az 10 karakter)', { type: 'password', autocomplete: 'new-password' }), ...kutu('bcs2', 'Şifreyi tekrar yaz', { type: 'password', autocomplete: 'new-password' })], 'Bot cüzdanı oluştur', async () => {
+        if ($('bcs1').value.length < 10) throw new Error('Şifre en az 10 karakter olmalı.');
         if ($('bcs1').value !== $('bcs2').value) throw new Error('İki şifre aynı değil.');
         yaz('Oluşturuluyor...');
         await bcOlustur($('bcs1').value);

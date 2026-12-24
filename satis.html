@@ -221,8 +221,12 @@ const SADE=[
 "...(x.sart === 'heralim' ? [] : [$&])"
 ],
 [
-"(bilgi = ')Havuzu henüz görünmüyor[^']*'",
-"$1Havuzu henüz görünmüyor, bot ilk alımı bekler'"
+"Bot cüzdanı şifresi \\(en az 14 karakter\\)",
+"Bot cüzdanı şifresi (en az 10 karakter)"
+],
+[
+"(?<a>\\('bcs1'\\)\\.value\\.length < )14(?<b>\\) throw new Error\\('Şifre en az )14",
+"$<a>10$<b>10"
 ]
 ];
 // Solana bölümündeki Yenile düğmesi
