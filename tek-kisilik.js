@@ -4,7 +4,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('tekKisilik')) return;
-const { cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E, K;
 const SIFIR = '0x' + '0'.repeat(40);
 // npm: havuz kontratı (NonfungiblePositionManager). Kaynak: Uniswap, PancakeSwap ve SunSwap'ın kendi belgeleri
@@ -198,7 +198,8 @@ async function bitir(k, yeni) {
   if (!g && k.tokenHazir) throw hata('Havuz kurulamadı, yalnızca ağ ücreti gitti. Token cüzdanında duruyor. Listeden "Lansmana devam et" ile yeniden deneyebilirsin.');
   if (!g) throw hata('İşlem ağda gerçekleşmedi, token oluşmadı. Yalnızca ağ ücreti gitti. Yeniden deneyebilirsin.');
   yaz([el('b', { textContent: `${k.f.ad} hazır.` }), el('div', { className: 'm', textContent: goster(A, k.adr) }), k.alindi ? `Ödediğin: ${miktar(k.odenen, k.f.dk)} ${k.f.para}. Cüzdanına gelen: ${miktar(k.alinan, k.f.dt)} ${k.f.sembol}.` : 'Eğri kuruldu ve herkese açık. Aşağıdan "Eğrinin tamamını al" ile al.']);
-  if (yeni) await cuzdanaEkle(A, goster(A, k.adr), k.f.sembol, k.f.dt, k.f.logo).catch(() => {});   // logo cüzdanda hemen görünsün
+  if (A.tron) $('d').append(el('p', { textContent: TRONNOT }));
+  else if (yeni) await cuzdanaEkle(A, goster(A, k.adr), k.f.sembol, k.f.dt, k.f.logo).catch(() => {});
 }
 
 // Tron: 1) tokenı cüzdan kurar  2) arz için izin  3) havuz ve alım tek işlemde. Yarıda kalırsa listeden sürdürülür.

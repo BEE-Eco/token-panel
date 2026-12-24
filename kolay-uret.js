@@ -300,6 +300,7 @@ async function ucretYaz() {
 const BOTAG = { 'eth-main': 'eth', 'bsc-main': 'bnb', 'tron-main': 'tron' };
 const botKaydet = (bot, adr, ad, no) => { try { const l = JSON.parse(localStorage.getItem('tp-bot') || '[]'); if (l.some(x => x.bot === bot && x.adr === adr)) return; l.unshift({ bot, adr, ad, zaman: parseInt(no) || Date.now() }); localStorage.setItem('tp-bot', JSON.stringify(l.slice(0, 200))); } catch { } };
 const botDugme = (bot, adr, ad, no) => { botKaydet(bot, adr, ad, no); return el('a', { className: 'b', href: new URL(`satis.html#bot=${bot}&token=${adr}`, document.baseURI).href, target: '_blank', rel: 'noopener', textContent: 'Satış botuna gönder' }); };
+const TRONNOT = 'Token\'ı TronLink\'e eklemek ve TronScan\'e logo girmek için yaklaşık 15 dakika bekle: yeni token önce TronScan\'de kaydolur.';
 // Tokenı logosuyla cüzdana ekler: true eklendi, false vazgeçildi ya da cüzdan desteklemiyor
 async function cuzdanaEkle(A, adr, sembol, ondalik, logo) {
   const c = await bagla(A), params = { type: A.tron ? 'trc20' : 'ERC20', options: { address: adr, symbol: sembol, decimals: ondalik, ...(logo ? { image: logo } : {}) } };
@@ -332,7 +333,9 @@ async function bitir(k, yeni) {
   let tam = false; for (let n = 0; n < 5 && !tam; n++) try { tam = await kontrol(A, k.adr, k.f); if (!tam) await bek(2000); } catch { await bek(2000); }
   listeCiz();
   yaz([el('b', { textContent: `${k.f.ad} hazır.` }), el('div', { className: 'm', textContent: goster(A, k.adr) }), tam ? 'Kontrol edildi: ad, sembol ve arz doğru, tamamı cüzdanında.' + (k.f.logo ? ' Logo kaydı da yapıldı.' : '') : 'Token oluştu ama son kontrol yapılamadı. Tarayıcıda aç bağlantısından bak.', ...(BOTAG[k.ag] ? [el('div', { className: 'r' }, botDugme(BOTAG[k.ag], goster(A, k.adr), k.f.sembol, k.no))] : [])]);
-  if (yeni) await cuzdanaEkle(A, goster(A, k.adr), k.f.sembol, k.f.ondalik, k.f.logo).catch(() => {});   // logo cüzdanda hemen görünsün
+  // TronLink yeni tokenı TronScan'de kaydolmadan eklemez ("Invalid Asset"); Tron'da pencere kendiliğinden açılmaz
+  if (A.tron) $('d').append(el('p', { textContent: TRONNOT }));
+  else if (yeni) await cuzdanaEkle(A, goster(A, k.adr), k.f.sembol, k.f.ondalik, k.f.logo).catch(() => {});
   if (!A.tron) dogrula(k).then(d => { k.kaynak = d; kaydet(k); listeCiz(); });
 }
 async function uret() {
@@ -443,8 +446,8 @@ const solIsaretle = () => {
   }
 };
 new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
-window.tpKolay = { cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
+window.tpKolay = { TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
-document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=5' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=11' }));
+document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=5' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=12' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();
