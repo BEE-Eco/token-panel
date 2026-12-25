@@ -98,6 +98,13 @@ function tronCagri(sahip, hedef, veri, deger, blok, limit, simdi) {
     ref_block_bytes: rb, ref_block_hash: ref, expiration: son, fee_limit: limit, timestamp: simdi } } };
 }
 async function sunpumpUcret(A) { return Number(BigInt('0x' + (await tronOku(A, 'mintFee()')).constant_result[0])); }
+// SunPump enerjinin büyük kısmını kendisi öder: kullanıcıya düşen payı kontratın ayarından ve kontrat sahibinin elindeki enerjiden okur
+async function sunpumpPay(A, enerji) {
+  try {
+    const c = await istek(A, '/wallet/getcontract', { value: hex41(tAdres(SUNPUMP[A.anahtar])) }), r = await istek(A, '/wallet/getaccountresource', { address: c.origin_address });
+    return c.origin_address && (r.EnergyLimit || 0) - (r.EnergyUsed || 0) > enerji && (c.origin_energy_limit || 0) >= enerji ? Math.ceil(enerji * (c.consume_user_resource_percent || 0) / 100) : enerji;
+  } catch { return enerji; }
+}
 async function sunpumpDurum(k) {
   const A = agBilgi(k.ag);
   const s = Number(BigInt('0x' + (await tronOku(A, 'getTokenState(address)', ['address'], [k.adr])).constant_result[0]));
@@ -138,7 +145,7 @@ function aciklamaYaz() {
   if (!var_) { $('ne').textContent = 'Bu deneme ağında eğrili lansman yok. Denemek için Base Sepolia ya da Tron Nile ağını seç.'; $('not').textContent = ''; return; }
   if (tron) {
     $('ne').textContent = 'SunPump eğrisinde kurulur. Fiyat alımlarla yükselir, eğri dolunca SunSwap havuzuna geçer.';
-    $('not').textContent = 'Bu yolla kurulan token SunPump sitesinde listelenmez ve logo eklenmez. Arz ve eğri değerlerini SunPump belirler.';
+    $('not').textContent = 'Bu yolla kurulan token SunPump sitesinde listelenmez ve logo eklenmez. Arz ve eğri değerlerini SunPump belirler.' + (A.test ? '' : ' Logolu çıkarmak için Tek Kişilik Lansman ekranındaki "SunPump\'ta çıkar" düğmesini kullan.');
   } else {
     $('ne').textContent = 'Arz 1 milyar. Fiyat alımlarla yükselir. Eğri dolunca "Havuza geçir" düğmesiyle Uniswap V2 havuzu kurulur.';
     $('not').textContent = 'Eğride toplanan para ve kalan tokenlar havuza kalıcı kilitlenir, sana dönmez. Alım satımdan %1 ücret alınır; payın komisyon olarak birikir ve havuza geçince çekilir. Altyapı: Doppler. Four.meme gibi bir lansman sitesinde listelenmez.';
@@ -156,7 +163,7 @@ async function ucretYaz() {
   if (!SUNPUMP[ag]) return;
   try {
     await hazirla(); const A = agBilgi(ag), m = await sunpumpUcret(A);
-    if (ag === acikAg) $('uc').textContent = `SunPump kurma ücreti ${m / 1e6} TRX, ayrıca ağ ücreti (enerjin yoksa yaklaşık 100 TRX tutabilir).`;
+    if (ag === acikAg) $('uc').textContent = `SunPump kurma ücreti ${m / 1e6} TRX, ayrıca ağ ücreti (SunPump çoğunu kendi ödediği için genelde 1-2 TRX).`;
   } catch { if (ag === acikAg) $('uc').textContent = 'Ücret şu an okunamadı.'; }
 }
 function oku() {
@@ -300,10 +307,10 @@ async function baslat() {
       const veri = secici('createAndInitPurchase(string,string)') + E.AbiCoder.defaultAbiCoder().encode(['string', 'string'], [f.ad, f.sembol]).slice(2);
       const [r, p] = await Promise.all([tronOku(A, 'createAndInitPurchase(string,string)', ['string', 'string'], [f.ad, f.sembol], c.adr, deger), istek(A, '/wallet/getchainparameters', {})]);
       const g = x => p.chainParameter.find(y => y.key === x)?.value;
-      const limit = Math.ceil(r.energy_used * (g('getEnergyFee') || 100) * 1.3), ust = deger + limit + 1000 * (g('getTransactionFee') || 1000);
+      const limit = Math.ceil(r.energy_used * (g('getEnergyFee') || 100) * 1.3), gider = Math.ceil(await sunpumpPay(A, r.energy_used) * (g('getEnergyFee') || 100) * 1.3), ust = deger + gider + 1000 * (g('getTransactionFee') || 1000);
       if (bakiye < ust) throw yetmiyor(ust);
       const blok = await istek(A, '/wallet/getnowblock', {}), t = tronCagri(hex41(c.adr), hex41(tAdres(SUNPUMP[ag])), veri, deger, blok, limit, Math.max(Date.now(), blok.block_header.raw_data.timestamp));
-      yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında onayla: ${f.ad} (${f.sembol}), gönderilecek ${deger / 1e6} TRX, ağ ücreti en çok ${Math.ceil(limit / 1e6)} TRX.`);
+      yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında onayla: ${f.ad} (${f.sembol}), gönderilecek ${deger / 1e6} TRX, ağ ücreti yaklaşık ${Math.ceil(gider / 1e6)} TRX.`);
       const im = await tronBul().trx.sign(structuredClone(t.tx)), s = im?.signature?.[0]?.replace(/^0x/, '');
       if (!/^[0-9a-f]{130}$/i.test(s || '') || im.txID !== t.tx.txID) throw hata('Cüzdan işlemi imzalamadı. Lansman yapılmadı.');
       Object.assign(k, { hash: t.tx.txID, son: t.son, imzali: byt(1, t.tx.raw_data_hex) + byt(2, s.toLowerCase()) });

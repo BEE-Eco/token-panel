@@ -20,7 +20,10 @@ const YER = {
 };
 const UCRET = { 'PancakeSwap V3': [[2500, 50], [10000, 200], [500, 10]], _: [[3000, 60], [10000, 200], [500, 10]] };
 // Lansman işleminin yaklaşık gazı; kontrat kurulmadan önceki bakiye denetimi için. Tron: ağda ölçülen 8,14 milyon enerji ve %30 pay, artı token kurulumu ve izin
-const GAZ = A => A.tron ? 11200000 : 7500000;
+// Ethereum'un yeni kuralında (Glamsterdam, EIP-8037) kontrat kurmak çok daha fazla gaz ister: kontratın ağdaki tahmininden anlaşılır, gerçek ağa geldiğinde kendiliğinden geçer
+const yeniKural = {};
+const pahali = async A => (A.id !== 1 && A.id !== 11155111) ? false : yeniKural[A.id] ??= await rpc(A, 'eth_estimateGas', { from: '0x000000000000000000000000000000000000dEaD', data: '0x' + K.hazirKod + E.AbiCoder.defaultAbiCoder().encode(['address'], [adresCoz(A, A.npm, '')]).slice(2) }).then(g => BigInt(g) > 5000000n, () => undefined);
+const GAZ = async A => A.tron ? 11200000 : await pahali(A) ? 49000000 : 7500000;
 const agBilgi = k => ({ ...AG[k], anahtar: k, ...YER[k] });
 const hazirla = async () => {
   E = await T.ethers();
@@ -367,7 +370,7 @@ async function maliyetYaz(no) {
   try {
     const v = await degerler(), { A, k } = v, yerel = k.adr === SIFIR, b = birimler[A.anahtar], al = $('al').checked;
     const birim = b && Date.now() - b.t < 60000 ? b.b : await birimOku(A); birimler[A.anahtar] = { b: birim, t: b?.b === birim ? b.t : Date.now() };
-    const kurulu = !!json(FAB, {})[A.anahtar + '#2' + sahipAdr]?.tamam, is_ = BigInt(A.tron ? (kurulu ? 8800000 : 10300000) : kurulu ? 6000000 : 7600000), var_ = A.tron && sahipAdr ? await enerji(A, sahipAdr) : 0n, ucret = birim * (is_ > var_ ? is_ - var_ : 0n), gerek = ucret + (al && yerel ? v.butce : 0n), h = HANE(A);
+    const kurulu = !!json(FAB, {})[A.anahtar + '#2' + sahipAdr]?.tamam, cok = !A.tron && await pahali(A), is_ = BigInt(A.tron ? (kurulu ? 8800000 : 10300000) : cok ? (kurulu ? 42000000 : 53000000) : kurulu ? 6000000 : 7600000), var_ = A.tron && sahipAdr ? await enerji(A, sahipAdr) : 0n, ucret = birim * (is_ > var_ ? is_ - var_ : 0n), gerek = ucret + (al && yerel ? v.butce : 0n), h = HANE(A);
     let m = `Cüzdanında gereken: yaklaşık ${sayiYaz(gerek, h)} ${A.para}${al && !yerel ? ` ve ${miktar(v.butce, k.dk)} ${k.para}` : ''} (${al ? 'bütçe ve ' : ''}ağ ücreti dahil).${var_ ? ` Cüzdanındaki ${Number(var_).toLocaleString('tr-TR')} enerji hesaba katıldı.` : ''}`, eksik = [];
     if (sahipAdr) {
       const [p, t] = await Promise.all([paraBakiye(A, sahipAdr), al && !yerel ? oku(A, k.adr, 'balanceOf', sahipAdr) : null]);
@@ -462,12 +465,12 @@ async function baslat() {
     const yerel = k.adr === SIFIR;
     if (al && !yerel) { const b = await oku(A, k.adr, 'balanceOf', c.adr); if (b < v.butce) throw hata(`Cüzdanda yeterli ${k.para} yok. ${miktar(v.butce, k.dk)} ${k.para} gerekli, sende ${miktar(b, k.dk)} ${k.para} var. Token oluşturulmadı.`); }
     // Kontrat kurulduktan sonra para yetmezse ücret boşa gitmesin: lansmanın yaklaşık ücreti baştan aranır
-    const birim = await birimOku(A);
-    const deger = al && yerel ? v.butce : 0n, fab = await fabrika(A, c, { d: deger, g: BigInt(GAZ(A)), b: birim }, yaz1);
+    const birim = await birimOku(A), gz = await GAZ(A);
+    const deger = al && yerel ? v.butce : 0n, fab = await fabrika(A, c, { d: deger, g: BigInt(gz), b: birim }, yaz1);
     if (logo || ac || Object.keys(bag).length) yaz('Logo ve bilgiler yükleniyor...');
     const { bilgi, logo: logoAdr } = await bilgiYukle(ad, sembol, logo, ac, bag);
     const kt = { no: Date.now() + '-' + Math.random().toString(36).slice(2, 7), ag, durum: 'tokenbekliyor', f: { ad, sembol, bilgi, ac, bag, logo: logoAdr, arz: String(v.arzTam), dt: v.dt, sahip: c.adr, karsi: k.adr, dk: k.dk, para: k.para, ucret: v.ucret, kok: String(v.e.kok), butce: String(v.butce), hedef: String(v.hedef), al } };
-    await tokenKur(A, c, kt, { d: deger, g: BigInt(GAZ(A) - 600000), b: birim }, fab); taslakTemizle(); await havuzKur(A, c, kt, fab);
+    await tokenKur(A, c, kt, { d: deger, g: BigInt(gz - (gz > 4e7 ? 3600000 : 600000)), b: birim }, fab); taslakTemizle(); await havuzKur(A, c, kt, fab);
   } catch (e) { hataYaz(e); }
   kilitle(false);
 }

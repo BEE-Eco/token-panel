@@ -568,6 +568,8 @@ const RPCYER = 'tp-rpc', rpcOku = () => { try { return JSON.parse(localStorage.g
 const hazirRpc = Object.fromEntries(Object.entries(AG).map(([k, a]) => [k, a.rpc]));
 const rpcUygula = () => { const o = rpcOku(); for (const k in AG) AG[k].anahtar_ = k, AG[k].rpc = typeof o[k] === 'string' && /^https:\/\//.test(o[k]) ? [o[k], ...hazirRpc[k]] : hazirRpc[k]; };
 rpcUygula();
+// Solana'nın kendi açık sunucusu tarayıcıdan gelen istekleri reddediyor (403): panelin RPC kutusu boşsa çalışan ücretsiz sunucu yazılır, RPC düğmesinden değiştirilebilir
+try { if (!/^https:\/\/(?!api\.mainnet-beta\.solana\.com)/.test(localStorage.getItem('tp:rpc:sol-mainnet') || '')) localStorage.setItem('tp:rpc:sol-mainnet', 'https://solana-rpc.publicnode.com'); } catch { }
 async function rpcDene(A, u) {               // adres gerçekten seçili ağın sunucusu mu
   const g = async (yol, b) => (await fetch(u + yol, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b), signal: AbortSignal.timeout(12000) })).json();
   if (A.tron) return (await g('/wallet/getblockbynum', { num: 0 })).blockID?.endsWith(A.id.toString(16).padStart(8, '0'));
@@ -631,6 +633,6 @@ window.fetch = function (i, o) {
   } catch { }
   return y;
 };
-document.head.append(el('script', { src: 'cuzdan.js?v=4' }), el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=8' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=30' }));
+document.head.append(el('script', { src: 'cuzdan.js?v=4' }), el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=9' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=31' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();
