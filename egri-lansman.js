@@ -163,7 +163,7 @@ async function ucretYaz() {
   if (!SUNPUMP[ag]) return;
   try {
     await hazirla(); const A = agBilgi(ag), m = await sunpumpUcret(A);
-    if (ag === acikAg) $('uc').textContent = `SunPump kurma ücreti ${m / 1e6} TRX, ayrıca ağ ücreti (SunPump çoğunu kendi ödediği için genelde 1-2 TRX).`;
+    if (ag === acikAg) $('uc').textContent = `SunPump kurma ücreti ${m / 1e6} TRX, ayrıca ağ ücreti (${A.test ? 'enerjin yoksa yaklaşık 100 TRX tutabilir' : 'SunPump çoğunu kendi ödediği için genelde 1-2 TRX'}).`;
   } catch { if (ag === acikAg) $('uc').textContent = 'Ücret şu an okunamadı.'; }
 }
 function oku() {
