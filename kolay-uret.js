@@ -7,7 +7,7 @@ const AG = {
   'bsc-main':     { id: 56,       ad: 'BNB Chain', para: 'BNB', kur: 'BNBUSDT', ex: 'https://bscscan.com', rpc: ['https://bsc-dataseed.bnbchain.org', 'https://bsc-rpc.publicnode.com'] },
   'eth-sepolia':  { id: 11155111, test: 1, ad: 'Ethereum Sepolia', para: 'ETH', ex: 'https://sepolia.etherscan.io', rpc: ['https://ethereum-sepolia-rpc.publicnode.com', 'https://sepolia.drpc.org'] },
   'base-sepolia': { id: 84532,    test: 1, ad: 'Base Sepolia', para: 'ETH', ex: 'https://sepolia.basescan.org', rpc: ['https://sepolia.base.org', 'https://base-sepolia-rpc.publicnode.com'] },
-  'bsc-testnet':  { id: 97,       test: 1, ad: 'BNB Testnet', para: 'tBNB', ex: 'https://testnet.bscscan.com', rpc: ['https://bsc-testnet-rpc.publicnode.com', 'https://data-seed-prebsc-1-s1.bnbchain.org:8545'] },
+  'bsc-testnet':  { id: 97,       test: 1, ad: 'BNB Testnet', para: 'tBNB', ex: 'https://testnet.bscscan.com', rpc: ['https://bsc-testnet-rpc.publicnode.com', 'https://bsc-testnet.drpc.org'] },
   'tron-main':    { id: 728126428, tron: 1, ad: 'Tron', para: 'TRX', kur: 'TRXUSDT', ex: 'https://tronscan.org/#', rpc: ['https://tron-rpc.publicnode.com', 'https://api.trongrid.io'] },
   'tron-nile':    { id: 3448148188, tron: 1, test: 1, ad: 'Tron Nile', para: 'TRX', ex: 'https://nile.tronscan.org/#', rpc: ['https://nile.trongrid.io', 'https://api.nileex.io'] }
 };
@@ -210,10 +210,10 @@ async function ucret(A, f) {
   return { tutar: gaz * fiyat, ust: sinir * fiyat, gaz: sinir, alan: f_.alan, hane: 18 };
 }
 const sayiYaz = (v, h) => { const n = Number(v) / 10 ** h; return n.toLocaleString('tr-TR', { maximumSignificantDigits: 3 }); };
-const kurlar = {};
-const kur = async A => {       // iki ayrı fiyat sitesi: biri yanıt vermezse lansman fiyat yüzünden durmasın
+const kurlar = {}, KURAD = { ETHUSDT: 'ethereum', BNBUSDT: 'binancecoin', TRXUSDT: 'tron' };
+const kur = async A => {       // üç ayrı fiyat sitesi: biri yanıt vermezse lansman fiyat yüzünden durmasın
   if (!A.kur) return 0; if (kurlar[A.kur]) return kurlar[A.kur];
-  for (const [u, al] of [['https://data-api.binance.vision/api/v3/ticker/price?symbol=' + A.kur, j => j.price], ['https://api.coinbase.com/v2/prices/' + A.kur.replace('USDT', '-USD') + '/spot', j => j.data.amount]])
+  for (const [u, al] of [['https://data-api.binance.vision/api/v3/ticker/price?symbol=' + A.kur, j => j.price], ['https://api.coinbase.com/v2/prices/' + A.kur.replace('USDT', '-USD') + '/spot', j => j.data.amount], ['https://api.coingecko.com/api/v3/simple/price?vs_currencies=usd&ids=' + KURAD[A.kur], j => j[KURAD[A.kur]].usd]])
     try { const n = Number(al(await (await fetch(u, { signal: AbortSignal.timeout(8000) })).json())); if (n > 0) return kurlar[A.kur] = n; } catch { }
   return 0;
 };

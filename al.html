@@ -53,7 +53,7 @@ const say = (t, ok) => { const m = $('#msg'); m.innerHTML = t; m.className = 'ms
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const short = a => a ? a.slice(0, 4) + '…' + a.slice(-4) : '';
 const fromUnits = (v, dec) => { const b = BigInt(v), d = 10n ** BigInt(dec); const f = (b % d).toString().padStart(dec, '0').replace(/0+$/, ''); return (b / d).toLocaleString('tr-TR') + (f ? ',' + f : ''); };
-const NETS = { 'sol-devnet': { rpc: 'https://api.devnet.solana.com', ex: 'devnet', name: 'Solana Devnet (test ağı)' }, 'sol-mainnet': { rpc: 'https://api.mainnet-beta.solana.com', ex: '', name: 'Solana Mainnet' } };
+const NETS = { 'sol-devnet': { rpc: 'https://api.devnet.solana.com', ex: 'devnet', name: 'Solana Devnet (test ağı)' }, 'sol-mainnet': { rpc: 'https://solana-rpc.publicnode.com', ex: '', name: 'Solana Mainnet' } };
 const exq = ex => ex ? '?cluster=' + ex : '';
 
 const EVM_MODE = location.hash.startsWith('#evm.');
@@ -185,7 +185,7 @@ async function evmInit() {
   const ENETS = {
     'eth-sepolia': { id: 11155111, name: 'Ethereum Sepolia (test ağı)', cur: 'ETH', rpc: 'https://ethereum-sepolia-rpc.publicnode.com', ex: 'https://sepolia.etherscan.io' },
     'base-sepolia': { id: 84532, name: 'Base Sepolia (test ağı)', cur: 'ETH', rpc: 'https://sepolia.base.org', ex: 'https://sepolia.basescan.org' },
-    'bsc-testnet': { id: 97, name: 'BNB Testnet (test ağı)', cur: 'tBNB', rpc: 'https://data-seed-prebsc-1-s1.bnbchain.org:8545', ex: 'https://testnet.bscscan.com' },
+    'bsc-testnet': { id: 97, name: 'BNB Testnet (test ağı)', cur: 'tBNB', rpc: 'https://bsc-testnet-rpc.publicnode.com', ex: 'https://testnet.bscscan.com' },
     'eth-main': { id: 1, name: 'Ethereum Mainnet', cur: 'ETH', rpc: 'https://ethereum-rpc.publicnode.com', ex: 'https://etherscan.io' },
     'base-main': { id: 8453, name: 'Base Mainnet', cur: 'ETH', rpc: 'https://mainnet.base.org', ex: 'https://basescan.org' },
     'bsc-main': { id: 56, name: 'BNB Chain Mainnet', cur: 'BNB', rpc: 'https://bsc-dataseed.bnbchain.org', ex: 'https://bscscan.com' }
