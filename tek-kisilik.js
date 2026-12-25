@@ -387,13 +387,10 @@ const FYER = 'tek-form', FORM = ['ka', 'kaA', 'on', 'ar', 'bu', 'he', 'uc', 'al'
 const formYaz = () => { if (!acikAg) return; try { const f = formOku(); f[acikAg] = Object.fromEntries(FORM.map(i => [i, i === 'al' ? $(i).checked : $(i).value])); f.taslak = Object.fromEntries(TASLAK.map(i => [i, $(i).value])); localStorage.setItem(FYER, JSON.stringify(f)); } catch { } };
 const ekAc = () => { if (['ac', 'si', 'xx', 'tg'].some(i => $(i).value)) $('dh').open = true; };   // dolu alan gizli kalmasın
 const taslakTemizle = () => { for (const i of TASLAK) $(i).value = ''; $('dh').open = false; formYaz(); isimBak(); };
-// Bilinen sembolle aynı ya da ona çok benzeyen adlar ve Türkçe harfler kurmadan önce söylenir
-const BILINEN = 'USDT USDC USDD TUSD FDUSD BUSD DAI USDE PYUSD ETH WETH STETH BTC WBTC BTCB BNB WBNB TRX WTRX SOL XRP DOGE SHIB PEPE ADA AVAX LINK UNI CAKE SUN JST BTT WIN TON DOT LTC MATIC POL ARB OP AAVE MKR'.split(' ');
-const sirali = s => [...s].sort().join(''), benzer = s => { const t = s.toUpperCase().replace(/0/g, 'O').replace(/[^A-Z]/g, ''); return BILINEN.find(x => x === t) || BILINEN.find(x => x.includes('USD') && sirali(x) === sirali(t)) || ''; };
+// Türkçe harfler kurmadan önce söylenir
 const TR = { ç: 'c', Ç: 'C', ğ: 'g', Ğ: 'G', ı: 'i', İ: 'I', ö: 'o', Ö: 'O', ş: 's', Ş: 'S', ü: 'u', Ü: 'U' }, sade = s => s.replace(/[çÇğĞıİöÖşŞüÜ]/g, h => TR[h]);
 function isimBak() {
-  const ad = $('ad').value, se = $('se').value, b = benzer(se.trim()), l = [];
-  if (b) l.push(`${se.trim().toUpperCase() === b ? `${b} bilinen bir tokenın sembolü.` : `${se.trim()} sembolü ${b} ile karışır.`} Cüzdanlar ve siteler bu tokenı sahte diye işaretleyebilir. `);
+  const ad = $('ad').value, se = $('se').value, l = [];
   if (sade(ad + se) !== ad + se) { const d = el('button', { type: 'button', textContent: `Düzelt: ${sade(ad)} (${sade(se)})` }); d.onclick = () => { $('ad').value = sade(ad); $('se').value = sade(se); formYaz(); isimBak(); ozetle(); }; l.push('Türkçe harfler bazı cüzdan ve sitelerde bozuk görünebilir. ', d); }
   $('im').replaceChildren(...l); $('im').hidden = !l.length;
 }
