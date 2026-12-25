@@ -529,7 +529,9 @@ async function kontrolEt(k) {
   return !al ? '' : sat_ ? 'Havuz çalışıyor: alım tamam, satış tamam.' : 'Havuz kontrolü: alım tamam, satış geçmedi.';
 }
 const atobM = h => { try { return String.fromCharCode(...h.match(/../g).map(x => parseInt(x, 16))); } catch { return ''; } };
-const kontrol = k => kontroller[k.ag + k.adr] ||= kontrolEt(k).catch(() => '').then(m => { if (!m) delete kontroller[k.ag + k.adr]; return m; });
+// Alım geçmediyse ve havuzda hiç likidite yoksa neden budur
+const bosBak = async (k, m) => /alım geçmedi/.test(m) && (await havuzOku(k)).L === 0 ? 'Havuz boş: likiditesi çekilmiş, alım satım yok.' : m;
+const kontrol = k => kontroller[k.ag + k.adr] ||= kontrolEt(k).then(m => bosBak(k, m).catch(() => m)).catch(() => '').then(m => { if (!m) delete kontroller[k.ag + k.adr]; return m; });
 async function basla(k, herCuzdan) {
   if (agAnahtar() !== k.ag) throw hata('Önce yukarıdan bu tokenın ağını seç.');
   await hazirla(); const A = agBilgiEk(k.ag); yaz('Cüzdanında bağlantıyı onayla...'); const c = await bagla(A);
