@@ -300,7 +300,7 @@ select{width:100%;min-height:48px;font:inherit;border:1px solid light-dark(#d0d8
 <div id="ozet" hidden></div>
 <button id="bas"></button></form><div id="d" role="status" hidden></div>
 <p class="s" id="not"></p></div>
-<div class="k" id="lk" hidden><h3>Tek kişilik lansmanlarım</h3><div class="r"><button type="button" id="yen">Fiyatları yenile</button></div><div id="l"></div></div>`;
+<div class="k" id="lk"><h3>Tek kişilik lansmanlarım</h3><label for="za">Cüzdan adresi (cüzdan bağlı olmasa da liste gelir)</label><div class="r"><input id="za" autocomplete="off" spellcheck="false" placeholder="T... ya da 0x..." style="flex:1 1 220px"><button type="button" id="zb">Zincirden getir</button><button type="button" id="yen">Fiyatları yenile</button></div><p class="s" id="zd"></p><div id="l"></div></div>`;
 const $ = i => kok.getElementById(i);
 ana.after(kutu);
 let acikAg = '', mesgul = false, onayli = '', cizNo = 0;
@@ -581,6 +581,52 @@ function cekKutusu(k, h) {
   return el('div', {}, el('p', { textContent: h ? `Cüzdanına gelecek: yaklaşık ${miktar(h.para, k.f.dk)} ${k.f.para} ve ${miktar(h.token, k.f.dt)} ${k.f.sembol}. Likiditenin tamamı çekilir, geri konmazsa bu havuzda alım satım durur.` : 'Bu havuzdaki likiditen zaten çekilmiş.' }), ...(h ? [el('div', { className: 'r' }, b)] : []));
 }
 
+/* ---------- lansmanları zincirden bulma ---------- */
+// Likidite NFT'leri cüzdanda durur; bu paneldeki token kontratı contractURI() ile tanınır. Böylece liste her cihazda gelir, cüzdan kurulu olmasa da
+const ADYER = 'tek-adres', adYaz = (tur, a) => { try { localStorage.setItem(ADYER, JSON.stringify({ ...json(ADYER, {}), [tur]: a })); } catch { } };
+const bulA = () => new E.Interface(['function balanceOf(address) view returns (uint256)', 'function tokenOfOwnerByIndex(address,uint256) view returns (uint256)', 'function positions(uint256) view returns (uint96,address,address token0,address token1,uint24 ucret,int24,int24,uint128 likidite,uint256,uint256,uint128 borc0,uint128 borc1)', 'function contractURI() view returns (string)', 'function name() view returns (string)', 'function symbol() view returns (string)', 'function decimals() view returns (uint8)', 'function totalSupply() view returns (uint256)', 'function getPool(address,address,uint24) view returns (address)']);
+async function bilgiOku(uri) {
+  const h = /^ipfs:\/\/(\w{46,})$/.exec(uri || '')?.[1]; if (!h) return {};
+  try {
+    const y = await fetch(GECIT + h, { signal: AbortSignal.timeout(20000) }); if (!y.ok) return {}; const b = await y.json(), m = v => typeof v === 'string' ? v : '', w = v => /^https:\/\//.test(m(v)) ? v : '';
+    const r = /^ipfs:\/\/(\w{46,})$/.exec(m(b.image))?.[1], bag = Object.fromEntries([['site', w(b.external_link)], ['x', w(b.links?.x)], ['tg', w(b.links?.telegram)]].filter(x => x[1]));
+    return { logo: r ? GECIT + r : '', ac: m(b.description).slice(0, 500), bag };
+  } catch { return {}; }
+}
+async function agdaBul(ag, S) {
+  const A = agBilgi(ag), i = bulA(), npm = adresCoz(A, A.npm, ''), o = async (to, ad, ...p) => i.decodeFunctionResult(ad, await cagir(A, SIFIR, to, i.encodeFunctionData(ad, p))), bir = async (...p) => (await o(...p))[0];
+  const n = Number(await bir(npm, 'balanceOf', S)); let yeni = 0; if (!n) return 0;
+  const [weth, fab] = (await Promise.all([oku(A, npm, 'WETH9'), oku(A, npm, 'factory')])).map(x => x.toLowerCase());
+  for (let s = n - 1; s >= Math.max(0, n - 50); s--) {
+    const no = await bir(npm, 'tokenOfOwnerByIndex', S, s), poz = String(no), p = await o(npm, 'positions', no), bos = !p.likidite && !p.borc0 && !p.borc1, L = liste(), var_ = L.find(k => k.ag === ag && k.poz === poz);
+    if (var_) { if (bos && !var_.cekildi) { var_.cekildi = true; kaydet(var_); yeni++; } continue; }
+    let adr = '', bilgi = '', karsi = ''; const c = [p.token0.toLowerCase(), p.token1.toLowerCase()];
+    for (const [x, y] of [c, [c[1], c[0]]]) if (!adr && x !== weth) try { bilgi = await bir(x, 'contractURI'); if (bilgi && !/^ipfs:/.test(bilgi)) continue; adr = x; karsi = y; } catch (e) { if (e?.ag) throw e; }
+    if (!adr) continue;
+    const yerel = karsi === weth, [ad, sembol, dt, arz, havuz, para, dk, b] = await Promise.all([bir(adr, 'name'), bir(adr, 'symbol'), bir(adr, 'decimals'), bir(adr, 'totalSupply'), bir(fab, 'getPool', adr, karsi, p.ucret), yerel ? AG[ag].para : bir(karsi, 'symbol'), yerel ? HANE(A) : bir(karsi, 'decimals'), bilgiOku(bilgi)]);
+    const para_ = await bir(karsi, 'balanceOf', havuz), eski = L.find(k => k.ag === ag && k.adr === adr);
+    const f = { ad, sembol, bilgi, ac: b.ac || '', bag: b.bag || {}, logo: b.logo || '', dt: Number(dt), dk: Number(dk), arz: String(arz / 10n ** dt), ucret: Number(p.ucret), karsi: yerel ? SIFIR : karsi, para, al: true, sahip: S };
+    kaydet({ ...(eski || { no: `z-${ag}-${poz}`, f }), ag, durum: 'tamam', adr, havuz: havuz.toLowerCase(), poz, alindi: para_ > 0n || bos, ...(bos ? { cekildi: true } : {}) }); yeni++;
+  }
+  return yeni;
+}
+let araniyor = false;
+async function zincirdenGetir(metin, sessiz) {
+  if (araniyor) return; araniyor = true; $('zb').disabled = true; const m = (t, h) => { if (!sessiz) { $('zd').textContent = t; $('zd').className = h ? 'h' : 's'; } };
+  try {
+    await hazirla(); const a = String(metin).trim(), tron = /^T/.test(a); let S;
+    try { S = adresCoz(tron ? agBilgi('tron-main') : { ...agBilgi('eth-main'), tron: 0 }, a, ''); } catch { throw hata('Cüzdan adresini tam yaz: Tron için T ile, diğerleri için 0x ile başlar.'); }
+    m('Ağlarda aranıyor...'); const aglar = Object.keys(YER).filter(k => !!AG[k].tron === tron), kotu = []; let yeni = 0;
+    await Promise.all(aglar.map(async k => { try { yeni += await agdaBul(k, S); } catch { kotu.push(AG[k].ad); } }));
+    adYaz(tron ? 'tron' : 'evm', a); if (yeni || !sessiz) listeCiz();
+    const say_ = liste().filter(k => k.f?.sahip === S && k.durum === 'tamam').length;
+    m((say_ ? `Bu cüzdanın ${say_} lansmanı listede.` : 'Bu cüzdanda panelden kurulmuş lansman bulunamadı.') + (kotu.length ? ` Okunamayan ağlar: ${kotu.join(', ')}. Biraz sonra yeniden dene.` : ''), !!kotu.length);
+  } catch (e) { m(e?.bizim ? e.message : 'Zincir şu an okunamadı, yeniden dene.', 1); }
+  araniyor = false; $('zb').disabled = false;
+}
+let bakildi = '';
+const kendiliginden = () => { if (!acikAg) return; const tur = AG[acikAg].tron ? 'tron' : 'evm', a = json(ADYER, {})?.[tur]; if (!a || bakildi.includes(tur)) return; bakildi += tur; zincirdenGetir(a, true); };
+
 /* ---------- liste ---------- */
 async function fiyatOku(k) {
   const A = agBilgi(k.ag), i = new E.Interface(['function slot0() view returns (uint160)']), data = i.encodeFunctionData('slot0');
@@ -589,7 +635,7 @@ async function fiyatOku(k) {
   return (BigInt(k.adr) < BigInt(karsiA) ? p : 1 / p) * 10 ** (k.f.dt - k.f.dk);
 }
 async function listeCiz() {
-  const l = liste().filter(k => AG[k.ag]), no = ++cizNo; $('lk').hidden = !l.length; if (!l.length) return;
+  const l = liste().filter(k => AG[k.ag]), no = ++cizNo; $('yen').hidden = !l.length; if (!l.length) return;
   try { await hazirla(); } catch { return; }
   if (no !== cizNo) return;
   $('l').replaceChildren(...l.map(k => {
@@ -604,7 +650,7 @@ async function listeCiz() {
     cz.onclick = async () => { cz.disabled = true; try { await cuzdanaEkle(A, adr, k.f.sembol, k.f.dt, k.f.logo); } catch (e) { if (e?.code !== 4001) yaz('Cüzdana eklenemedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.', 1); } cz.disabled = false; };
     r.append(cz);
     if (A.poz) r.append(bag('Likiditeyi yönet', A.poz(k.poz)));
-    if (!k.alindi && !k.cekildi) { const b = el('button', { type: 'button', textContent: 'Eğrinin tamamını al' }); b.onclick = () => sonradanAl(k); r.append(b); }
+    if (!k.alindi && !k.cekildi && k.fab) { const b = el('button', { type: 'button', textContent: 'Eğrinin tamamını al' }); b.onclick = () => sonradanAl(k); r.append(b); }
     const hv = el('div'), alt = el('div'); let acikK = '';
     const ac = (ad, dugme, icerik) => { dugme.onclick = async () => { if (mesgul) return; if (acikK === ad) { acikK = ''; alt.replaceChildren(); return; } acikK = ad; alt.replaceChildren(el('p', { className: 's', textContent: 'Ağdan okunuyor...' })); try { const x = await icerik(); if (acikK === ad) alt.replaceChildren(x); } catch (e) { if (acikK === ad) alt.replaceChildren(el('p', { className: 's', textContent: e?.bizim ? e.message : 'Şu an okunamadı, yeniden dene.' })); } }; r.append(dugme); };
     if (!k.cekildi) {
@@ -621,7 +667,7 @@ async function listeCiz() {
 }
 $('f').onsubmit = e => { e.preventDefault(); baslat(); };
 const logoVar = logoBagla($('lo'));
-$('yen').onclick = listeCiz;
+$('yen').onclick = listeCiz; $('zb').onclick = () => zincirdenGetir($('za').value); $('za').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('zb').click(); } };
 $('pb').onclick = () => { $('pk').hidden = !$('pk').hidden; if (!$('pk').hidden) $('pi').focus(); };
 $('ps').onclick = async () => {
   const j = $('pi').value.trim();
@@ -631,7 +677,7 @@ $('ps').onclick = async () => {
 };
 pinataYaz();
 $('cuD').onclick = async () => { try { await evmSec(); bagliAdr = sahipAdr = ''; cuzdanYaz(); } catch (e) { if (e?.code !== 4001) hataYaz(e); } };
-$('cuB').onclick = async () => { try { await hazirla(); yaz('Cüzdanında bağlantıyı onayla...'); const A = agBilgi(acikAg); bagliYaz(A, await bagla(A)); yaz(''); } catch (e) { hataYaz(e); } };
+$('cuB').onclick = async () => { try { await hazirla(); yaz('Cüzdanında bağlantıyı onayla...'); const A = agBilgi(acikAg); bagliYaz(A, await bagla(A)); yaz(''); $('za').value = bagliAdr; zincirdenGetir(bagliAdr); } catch (e) { hataYaz(e); } };
 for (const i of ['ar', 'bu', 'he', 'kaA', 'se']) $(i).oninput = ozetle;
 { const t = formOku().taslak || {}; for (const i of TASLAK) if (t[i]) $(i).value = t[i]; ekAc(); }
 $('f').addEventListener('input', () => { formYaz(); isimBak(); }); $('f').addEventListener('change', formYaz);
@@ -662,7 +708,7 @@ const agDegis = () => {
   const ag = agAnahtar(); rozet();
   if (!ag) { acikAg = ''; if (!kutu.hidden) { goz(false); satir()?.click(); } return; }
   if (ag !== acikAg && !mesgul) {
-    const ilk = !acikAg; acikAg = ag; onayli = ''; yaz(''); agYaz();
+    const ilk = !acikAg; acikAg = ag; onayli = ''; yaz(''); agYaz(); { const v = json(ADYER, {})?.[AG[ag].tron ? 'tron' : 'evm']; $('za').value = v || ''; } if (!kutu.hidden) kendiliginden();
     // Sayfa bu ekranların adresiyle açıldıysa ya da Solana'dan gelindiyse panelin giriş kutusu yerine ekranın kendisi açılır
     if (ilk && kutu.hidden && ['#solo', '#dbc', '#karsilik'].includes(location.hash)) setTimeout(() => document.querySelector(`nav a[href="${location.hash}"]`)?.click(), 0);
   } else { cuzdanYaz(); if ($('pk').hidden) pinataYaz(); }
@@ -670,7 +716,7 @@ const agDegis = () => {
 // window üzerinde dinlenir: diğer ekranların belge dinleyicilerinden önce çalışır
 addEventListener('click', e => {
   const a = e.target.closest?.('nav a'); if (!a || a.id === 'botNav') return;
-  if (a.getAttribute('href') === '#solo' && agAnahtar()) { e.preventDefault(); e.stopImmediatePropagation(); digerleriniKapat(); agDegis(); goz(true); pinataYaz(); listeCiz(); } else goz(false);
+  if (a.getAttribute('href') === '#solo' && agAnahtar()) { e.preventDefault(); e.stopImmediatePropagation(); digerleriniKapat(); agDegis(); goz(true); pinataYaz(); listeCiz(); kendiliginden(); } else goz(false);
 }, true);
 net.addEventListener('change', () => setTimeout(agDegis, 0));
 setInterval(agDegis, 400); agDegis();
