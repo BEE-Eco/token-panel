@@ -82,20 +82,23 @@ const bagEkle = (m, u) => $('bag').append(el('a', { className: 'd', href: u, tar
 bagEkle(A.tron ? 'TronScan\'de aç' : 'Gezginde aç', A.ex + (A.tron ? '/token20/' : '/token/') + adr);
 
 let logo = '';
-const bilgi = cagir(T, 'e8a3d485').then(yazi).then(u => ipfs(u)).then(async u => {
-  if (!u) return; const b = await (await fetch(u, { signal: AbortSignal.timeout(20000) })).json(); logo = ipfs(b.image);
-  if (logo) { $('logo').onload = () => { $('logo').hidden = false; $('harf').hidden = true; }; $('logo').src = logo; }
+// Logo sunucusu ara sıra geç yanıt verir: bilgi ve resim birkaç kez denenir
+const bek = s => new Promise(r => setTimeout(r, s)), yenile = async f => { for (let n = 0; ; n++) try { return await f(); } catch (e) { if (n > 2) throw e; await bek(1500 * (n + 1)); } };
+const resim = u => yenile(() => new Promise((t, o) => { const i = new Image(); i.onload = t; i.onerror = o; i.src = u; })).then(() => { $('logo').src = u; $('logo').hidden = false; $('harf').hidden = true; }).catch(() => {});
+const bilgi = yenile(() => cagir(T, 'e8a3d485')).then(yazi).then(u => ipfs(u)).then(async u => {
+  if (!u) return; const b = await yenile(async () => { const y = await fetch(u, { signal: AbortSignal.timeout(20000) }); if (!y.ok) throw 0; return y.json(); }); logo = ipfs(b.image);
+  if (logo) resim(logo);
   if (typeof b.description === 'string') goster('ac', b.description.slice(0, 500));
   for (const [m, x] of [['Site', b.external_link], ['X', b.links?.x], ['Telegram', b.links?.telegram]]) if (web(x)) bagEkle(m, x);
 }).catch(() => {});
 
-(async () => {                               // fiyat ve havuzdaki para
+yenile(async () => {                        // fiyat ve havuzdaki para
   if (!H) return; const [s, t0, t1] = await Promise.all([cagir(H, '3850c7bd'), cagir(H, '0dfe1681'), cagir(H, 'd21220a7')]), a0 = t0.slice(24, 64), a1 = t1.slice(24, 64);
   if (a0 !== T && a1 !== T) return; const k = a0 === T ? a1 : a0;
   const [ks, kh, kb] = await Promise.all([cagir(k, '95d89b41').then(yazi), cagir(k, '313ce567').then(r => Number(sayi(r))), cagir(k, '70a08231' + H.padStart(64, '0')).then(sayi)]);
   const r = Number(sayi(s)) / 2 ** 96, p = (a0 === T ? r * r : 1 / (r * r)) * 10 ** (hane - kh), para = /^W(ETH|BNB|TRX)$/i.test(ks) ? A.para : ks, var_ = Number(kb) / 10 ** kh;
   if (var_ < 1e-9) return; $('fiyat').textContent = `${bicim(p)} ${para}`; $('havuz').textContent = `Havuzdaki para: ${bicim(var_)} ${para}`; $('fk').hidden = false;
-})().catch(() => {});
+}).catch(() => {});
 
 const kopya = (i, v) => { const b = $(i), m = b.textContent; b.onclick = async () => { try { await navigator.clipboard.writeText(v); b.textContent = 'Kopyalandı'; } catch { b.textContent = 'Kopyalanamadı'; } setTimeout(() => { b.textContent = m; }, 1800); }; };
 kopya('ka', adr); kopya('kb', location.href);
@@ -112,7 +115,7 @@ async function evmEkle(p) {
 async function tronEkle(w) { await w.request({ method: 'tron_requestAccounts' }).catch(() => {}); return w.request({ method: 'wallet_watchAsset', params: { type: 'trc20', options: { address: adr, symbol: sembol, decimals: hane, ...(logo ? { image: logo } : {}) } } }); }
 async function dene(f) {
   $('ekle').disabled = true; $('sec').hidden = true; not('Cüzdanında onayla...');
-  try { await bilgi; const r = await f(); not(r === false || r?.code === 4001 ? 'Cüzdanda onaylamadın.' : `${sembol} cüzdanına eklendi.`); }
+  try { await Promise.race([bilgi, bek(8000)]); const r = await f(); not(r === false || r?.code === 4001 ? 'Cüzdanda onaylamadın.' : `${sembol} cüzdanına eklendi.`); }
   catch (e) { not(e?.code === 4001 ? 'Cüzdanda onaylamadın.' : 'Cüzdan eklemeyi kabul etmedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.'); }
   $('ekle').disabled = false;
 }
