@@ -157,7 +157,8 @@ async function bagla(A) {
   if (!p) throw hata(telefon ? 'Cüzdan bulunamadı. Bu sayfayı MetaMask ya da Trust Wallet uygulamasının içindeki tarayıcıdan aç.' : 'Cüzdan bulunamadı. MetaMask ya da Trust Wallet eklentisini kur, sonra sayfayı yenile.');
   const adr = (await p.request({ method: 'eth_requestAccounts' }))?.[0];
   if (!adr) throw hata('Cüzdan hesap vermedi. Kilidini açıp yeniden dene.');
-  const cid = '0x' + A.id.toString(16), hangi = async () => Number(await p.request({ method: 'eth_chainId' }));
+  const cid = '0x' + A.id.toString(16), agaGec = async () => {
+  const hangi = async () => Number(await p.request({ method: 'eth_chainId' }));
   if (await hangi() !== A.id) {
     try { await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: cid }] }); }
     catch (e) {
@@ -167,7 +168,19 @@ async function bagla(A) {
     for (let n = 0; n < 10 && await hangi() !== A.id; n++) await bek(300);
     if (await hangi() !== A.id) throw hata(`Cüzdan ${A.ad} ağına geçmedi. Cüzdanında ağı elle seçip yeniden dene.`);
   }
-  return { adr: adr.toLowerCase(), p };
+  };
+  await agaGec();
+  // Cüzdan bu hesabın iznini unuttuysa (4100) işlem hiç gönderilmemiştir: izin yenilenir ve aynı istek bir kez daha yapılır
+  const izinli = { request: async q => {
+    try { return await p.request(q); } catch (e) {
+      if (e?.code !== 4100 || !/^(eth_sendTransaction|wallet_watchAsset)$/.test(q.method)) throw e;
+      await p.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] });
+      const h = (await p.request({ method: 'eth_accounts' })) || [];
+      if (!h.some(x => x.toLowerCase() === adr.toLowerCase())) throw hata(`Cüzdanda ${adr.slice(0, 6)}…${adr.slice(-4)} hesabını seçip yeniden dene.`);
+      await agaGec(); return p.request(q);
+    }
+  } };
+  return { adr: adr.toLowerCase(), p: izinli };
 }
 
 /* ---------- ücret ---------- */
