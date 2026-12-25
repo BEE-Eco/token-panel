@@ -301,7 +301,7 @@ select{width:100%;min-height:48px;font:inherit;border:1px solid light-dark(#d0d8
 <div class="k" id="lk" hidden><h3>Tek kişilik lansmanlarım</h3><div class="r"><button type="button" id="yen">Fiyatları yenile</button></div><div id="l"></div></div>`;
 const $ = i => kok.getElementById(i);
 ana.after(kutu);
-let acikAg = '', mesgul = false, onayli = '', isimOnay = '', cizNo = 0;
+let acikAg = '', mesgul = false, onayli = '', cizNo = 0;
 const yaz = (m, h) => { $('d').className = h ? 'h' : ''; $('d').replaceChildren(...[].concat(m)); $('d').hidden = !m; };
 const yaz1 = m => yaz(m);
 const bicim = (n, h = 6) => n.toLocaleString('tr-TR', n && Math.abs(n) < 0.001 ? { maximumSignificantDigits: 3, maximumFractionDigits: 20 } : { maximumFractionDigits: h });
@@ -448,8 +448,7 @@ async function baslat() {
     yaz('Hazırlanıyor...'); await hazirla(); const v = await degerler(), { A, k } = v;
     const im = [ag, ad, sembol].join('|'), ayni = liste().find(x => x.durum !== 'olmadi' && [x.ag, x.f.ad, x.f.sembol].join('|') === im);
     if (ayni && onayli !== im) { onayli = im; throw hata(ayni.durum === 'token' ? 'Bu tokenın lansmanı yarım kaldı. Aşağıdaki listeden "Lansmana devam et" ile sürdür. Yine de yenisini istiyorsan düğmeye bir daha bas.' : 'Bu ad ve sembolle bu ağda zaten bir lansmanın var. İkincisini istiyorsan düğmeye bir daha bas.'); }
-    if (!AG[ag].test && benzer(sembol) && isimOnay !== im) { isimOnay = im; throw hata(`${sembol} sembolü ${benzer(sembol)} ile karışır, bu gerçek ağ. Yine de kurmak istiyorsan düğmeye bir daha bas.`); }
-    onayli = ''; isimOnay = '';
+    onayli = '';
     yaz('Cüzdanında bağlantıyı onayla...'); const c = await bagla(A); bagliYaz(A, c);
     const npm = adresCoz(A, A.npm, 'Havuz kontratı'), hf = await oku(A, npm, 'factory');
     if (Number(await oku(A, hf, 'feeAmountTickSpacing', v.ucret)) !== v.aralik) throw hata(`${A.dex} bu alım-satım ücretini desteklemiyor. Başka ücret seç.`, { alan: 'uc' });
