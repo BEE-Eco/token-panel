@@ -203,6 +203,7 @@ async function bitir(k, yeni, p) {
   if (!g && k.tokenHazir) throw hata('Havuz kurulamadı, yalnızca ağ ücreti gitti. Token cüzdanında duruyor. Listeden "Lansmana devam et" ile yeniden deneyebilirsin.');
   if (!g) throw hata('İşlem ağda gerçekleşmedi, token oluşmadı. Yalnızca ağ ücreti gitti. Yeniden deneyebilirsin.');
   yaz([el('b', { textContent: `${k.f.ad} hazır.` }), el('div', { className: 'm', textContent: goster(A, k.adr) }), k.alindi ? `Ödediğin: ${miktar(k.odenen, k.f.dk)} ${k.f.para}. Cüzdanına gelen: ${miktar(k.alinan, k.f.dt)} ${k.f.sembol}.` : 'Eğri kuruldu ve herkese açık. Aşağıdan "Eğrinin tamamını al" ile al.', el('div', { className: 'r' }, disBag('Token sayfasını aç', tokenSayfasi(k.ag, goster(A, k.adr), goster(A, k.havuz))))]);
+  { const p = el('p'); $('d').append(p); kontrol(k).then(m => { p.textContent = m; }); }
   if (A.tron) { $('d').append(el('p', { textContent: TRONNOT })); if (yeni) tronscanIzle(k.ag, goster(A, k.adr), { ad: k.f.ad, sembol: k.f.sembol, ondalik: k.f.dt, logo: k.f.logo }, m => yaz(m), () => !mesgul); }
   else if (yeni) await cuzdanaEkle(A, goster(A, k.adr), k.f.sembol, k.f.dt, k.f.logo).catch(() => {});
 }
@@ -513,6 +514,22 @@ async function havuzOku(k, kim = k.f.sahip) {
   return { kok: BigInt(k.adr) < BigInt(karsiA) ? s : 1 / s, L: Number(L), para, bak };
 }
 const satisTahmin = (k, h, miktar_) => { const net_ = Number(miktar_) * (1 - k.f.ucret / 1e6), s2 = 1 / (1 / h.kok + net_ / h.L); return h.L ? { gelir: h.L * (h.kok - s2), fiyat: s2 * s2 * 10 ** (k.f.dt - k.f.dk) } : null; };
+// Havuz kontrolü: küçük bir alım ve aldığının satışı ağda yalnızca denenir; işlem gönderilmez, ücret ve onay yoktur. Kaynak: havuz-kontrol.sol
+const KONTROL = '60806040526108eb803803601f19601f8201166080016080811060018060401b038211176100845760c09282916040526080391261007f5761003f6100f1565b61004960a0610107565b61005360c0610107565b61005d60e0610107565b90610100519262ffffff8416840361007f57610120519460ff86168614610204575b600080fd5b634e487b7160e01b600052604160045260246000fd5b601f909101601f19168101906001600160401b038211908210176100bd57604052565b610084565b604051906100d26101008361009a565b565b604051906100d260e08361009a565b906100d2604051928361009a565b608051906001600160a01b038216820361007f57565b51906001600160a01b038216820361007f57565b634e487b7160e01b600052601160045260246000fd5b60001981146101405760010190565b61011b565b9081602091031261007f575190565b6001600160a01b03909116815260200190565b6040513d6000823e3d90fd5b9060048110156101845760051b0190565b634e487b7160e01b600052603260045260246000fd5b600091031261007f57565b6001600160a01b039091168152602081019190915260400190565b156101c757565b60405162461bcd60e51b8152602060048201526008602482015267616c696d20626f7360c01b6044820152606490fd5b9190820391821161014057565b60009586956001600160a01b0380861696929593949081168714903490821590816104af575b508161025d575b60408051602081018c81528183018e90529061025b9080606081015b0390601f198201815261009a565bf35b9193959799509193959750610455575b610282911561044d57805b8385878a8a610841565b901561044857506040516370a0823160e01b81526001600160a01b038316939092602084806102b43060048301610154565b0381885afa9384156103e657600094610427575b5083966102d68515156101c0565b6040516370a0823160e01b815296602088806102f53060048301610154565b03818d5afa9788156103e657600098610406575b50863b1561007f576000604051809863095ea7b360e01b82528183816103338c88600484016101a5565b03925af19687156103e65761034d976103eb575b5061070d565b5061036c57506040915061025b61024d60005b93388080808080610231565b602060405180946370a0823160e01b8252818061038c3060048301610154565b03915afa80156103e6576103b261025b9261024d926040966000916103b7575b506101f7565b610360565b6103d9915060203d6020116103df575b6103d1818361009a565b810190610145565b386103ac565b503d6103c7565b610167565b806103fa60006104009361009a565b8061019a565b38610347565b61042091985060203d6020116103df576103d1818361009a565b9638610309565b61044191945060203d6020116103df576103d1818361009a565b92386102c8565b6108e2565b600090610278565b873b1561007f5760405163095ea7b360e01b8152916000838061047c858b600484016101a5565b0381838d5af19283156103e6576102829361049a575b50915061026d565b806103fa60006104a99361009a565b38610492565b9a9491509892600098929798506104c660806100e3565b6101f4815297610bb860208a015261271060408a0152606460608a015260005b6004811080610591575b1561052d57610528906105218c8f8c8c8f92349461051b610512893497610173565b5162ffffff1690565b93610841565b5050610131565b6104e6565b50929897509298909399506040516370a0823160e01b8152602081806105563060048301610154565b03818c5afa9081156103e657600091610572575b50903861022a565b61058b915060203d6020116103df576103d1818361009a565b3861056a565b506040516370a0823160e01b8152602081806105b03060048301610154565b0381895afa9081156103e6576000916105cb575b50156104f0565b6105e3915060203d81116103df576103d1818361009a565b386105c4565b90610258820180921161014057565b6001600160a01b039091169052565b81516001600160a01b03908116825260208084015182169083015260408084015162ffffff16908301526060808401518216908301526080808401519083015260a0808401519083015260c0808401519083015260e09283015116918101919091526101000190565b81516001600160a01b03908116825260208084015182169083015260408084015162ffffff16908301526060808401518216908301526080808401519083015260a0808401519083015260c092830151169181019190915260e00190565b3d15610708573d906001600160401b0382116100bd57604051916106fc601f8201601f19166020018461009a565b82523d6000602084013e565b606090565b600095869591949092869060ff166002036107ba57509161075a610794949261074e6107a29561074561073e6100d4565b96876105f8565b602086016105f8565b62ffffff166040840152565b61076730606084016105f8565b60808201528460a08201528460c08201526040519283916304e45aaf60e01b602084015260248301610670565b03601f19810183528261009a565b905b82602083519301915af1906107b76106ce565b90565b909261083b936107fc61079496946107f06107d4426105e9565b936107e76107e06100c2565b98896105f8565b602088016105f8565b62ffffff166040860152565b61080930606086016105f8565b608084015260a083015260c0820181905260e082015260405163414bf38960e01b602082015292839160248301610607565b906107a4565b929360009694879692600260ff8992161488146108c2575091610874610794949261074e6108ae9561074561073e6100d4565b61088130606084016105f8565b60808201528560a08201528560c08201526040519283916304e45aaf60e01b602084015260248301610670565b915b602083519301915af1906107b76106ce565b90926108dc936107fc61079496946107f06107d4426105e9565b916108b0565b602081519101fdfe';
+const kontroller = {};
+async function kontrolEt(k) {
+  await hazirla(); const A = agBilgi(k.ag), [ham, tur] = TAKAS[k.ag], R = adresCoz(A, ham, ''), w = (await oku(A, adresCoz(A, A.npm, ''), 'WETH9')).toLowerCase(), yerel = k.f.karsi === SIFIR, q = yerel ? w : k.f.karsi;
+  const yuk = yerel ? BigInt(k.f.butce || 0) / 1000n || (A.tron ? 10000n : 10n ** 12n) : A.tron ? 100000n : 10n ** 12n, deger = yuk > 10n ** 15n ? 10n ** 15n : yuk;
+  const data = KONTROL + E.AbiCoder.defaultAbiCoder().encode(['address', 'address', 'address', 'address', 'uint24', 'uint8'], [R, w, q, k.adr, k.f.ucret, tur]).slice(2); let c;
+  if (A.tron) {
+    const r = await istek(A, '/wallet/triggerconstantcontract', { owner_address: hex41(k.f.sahip), data, call_value: Number(deger) }); c = r.constant_result?.[0] || '';
+    if (r.transaction?.ret?.[0]?.ret === 'FAILED') { if (/balance/i.test(atobM(r.result?.message))) return ''; return 'Havuz kontrolü: alım geçmedi.' + neden(c); } c = '0x' + c;
+  } else try { c = await rpc(A, 'eth_call', { from: k.f.sahip, data: '0x' + data, value: '0x' + deger.toString(16) }, 'latest'); } catch (e) { if (!e.rpc || !/revert/i.test(e.message)) return ''; return 'Havuz kontrolü: alım geçmedi.' + (/reverted: ./.test(e.message) ? ' Neden: ' + cevir(e.message.slice(0, 160)) : ''); }
+  if (c.length !== 130) return ''; const [al, sat_] = [c.slice(0, 66), '0x' + c.slice(66)].map(BigInt);
+  return !al ? '' : sat_ ? 'Havuz çalışıyor: alım tamam, satış tamam.' : 'Havuz kontrolü: alım tamam, satış geçmedi.';
+}
+const atobM = h => { try { return String.fromCharCode(...h.match(/../g).map(x => parseInt(x, 16))); } catch { return ''; } };
+const kontrol = k => kontroller[k.ag + k.adr] ||= kontrolEt(k).catch(() => '').then(m => { if (!m) delete kontroller[k.ag + k.adr]; return m; });
 async function basla(k, herCuzdan) {
   if (agAnahtar() !== k.ag) throw hata('Önce yukarıdan bu tokenın ağını seç.');
   await hazirla(); const A = agBilgiEk(k.ag); yaz('Cüzdanında bağlantıyı onayla...'); const c = await bagla(A);
@@ -658,17 +675,18 @@ async function listeCiz() {
     r.append(cz);
     if (A.poz) r.append(bag('Likiditeyi yönet', A.poz(k.poz)));
     if (!k.alindi && !k.cekildi && k.fab) { const b = el('button', { type: 'button', textContent: 'Eğrinin tamamını al' }); b.onclick = () => sonradanAl(k); r.append(b); }
-    const hv = el('div'), alt = el('div'); let acikK = '';
+    const hv = el('div'), ko = el('div', { className: 's' }), alt = el('div'); let acikK = '';
     const ac = (ad, dugme, icerik) => { dugme.onclick = async () => { if (mesgul) return; if (acikK === ad) { acikK = ''; alt.replaceChildren(); return; } acikK = ad; alt.replaceChildren(el('p', { className: 's', textContent: 'Ağdan okunuyor...' })); try { const x = await icerik(); if (acikK === ad) alt.replaceChildren(x); } catch (e) { if (acikK === ad) alt.replaceChildren(el('p', { className: 's', textContent: e?.bizim ? e.message : 'Şu an okunamadı, yeniden dene.' })); } }; r.append(dugme); };
     if (!k.cekildi) {
       if (k.alindi) ac('sat', el('button', { type: 'button', textContent: 'Sat' }), async () => { const { c } = await basla(k, true); yaz(''); return satKutusu(k, { ...await havuzOku(k, c.adr), kim: bagliAdr }); });
       ac('cek', el('button', { type: 'button', textContent: 'Likiditeyi çek' }), async () => cekKutusu(k, await cekHazirla(k)));
       havuzOku(k).then(h => { if (no === cizNo) hv.textContent = `Havuzdaki para: ${miktar(h.para, k.f.dk)} ${k.f.para}`; }).catch(() => {});
+      kontrol(k).then(m => { if (no === cizNo) ko.textContent = m; });
     } else hv.textContent = 'Likiditeyi çektin.';
     const hvz = goster(A, k.havuz); r.append(bag('Token sayfası', tokenSayfasi(k.ag, adr, hvz)));
     if (A.tron || !AG[k.ag].test) ac('ts', el('button', { type: 'button', textContent: A.tron ? 'TronScan' : 'Logo başvurusu' }), async () => (A.tron ? tronscanKutu : basvuruKutu)(k.ag, adr, { ...k.f, ...(k.f.bag || {}) }, hvz));
     ac('ag', el('button', { type: 'button', textContent: 'Başka ağda kur' }), async () => el('div', { className: 'r' }, ...[...net.options].filter(o => { const a = agAnahtar(o.textContent); return a && a !== k.ag && !o.disabled; }).map(o => { const b = el('button', { type: 'button', textContent: AG[agAnahtar(o.textContent)].ad }); b.onclick = () => baskaAg(k, o); return b; })));
-    s.append(el('div', { className: 'm', textContent: adr }), fi, hv, el('div', { className: 's', textContent: `Likidite NFT no: ${k.poz}${k.kaynak ? '. Kaynak kodu Sourcify\'da doğrulandı.' : ''}` }), r, alt);
+    s.append(el('div', { className: 'm', textContent: adr }), fi, hv, ko, el('div', { className: 's', textContent: `Likidite NFT no: ${k.poz}${k.kaynak ? '. Kaynak kodu Sourcify\'da doğrulandı.' : ''}` }), r, alt);
     fiyatOku(k).then(p => { if (no === cizNo) fi.textContent = `Havuzdaki fiyat: ${bicim(p)} ${k.f.para}`; }).catch(() => { fi.textContent = 'Fiyat şu an okunamadı.'; });
     return s;
   }));
@@ -743,6 +761,6 @@ addEventListener('click', e => {
 }, true);
 net.addEventListener('change', () => setTimeout(agDegis, 0));
 setInterval(agDegis, 400); agDegis();
-window.tpTek = { egri, tronTx, YER, TAKAS, hazirla };
+window.tpTek = { kontrolEt, egri, tronTx, YER, TAKAS, hazirla };
 hazirla().then(async () => { for (const k of liste().filter(x => /bekliyor$/.test(x.durum) && (x.hash || x.toplu))) await (k.durum === 'bekliyor' ? bitir(k) : tokenBekle(k)).catch(hataYaz); }).catch(() => {});
 })();
