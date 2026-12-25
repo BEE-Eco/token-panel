@@ -124,8 +124,8 @@ dispatchEvent(new Event('eip6963:requestProvider'));
 // Birden çok EVM cüzdanı varsa hangisinin kullanılacağını kullanıcı seçer; seçim bu tarayıcıda saklanır
 const CUZYER = 'tp-evm-cuzdan', cuzSecili = () => { try { return localStorage.getItem(CUZYER) || ''; } catch { return ''; } };
 const evmSecili = () => evmler.get(cuzSecili()) || (evmler.size === 1 ? [...evmler.values()][0] : null);
-const evmBul = () => evmSecili()?.provider || (evmler.size ? null : window.ethereum);
-const evmAdi = () => evmSecili()?.info.name || (evmler.size ? '' : window.ethereum ? 'Tarayıcı cüzdanı' : '');
+const evmBul = () => evmSecili()?.provider || (evmler.size ? null : window.ethereum || window.tpCuzdan?.evm());
+const evmAdi = () => evmSecili()?.info.name || (evmler.size ? '' : window.ethereum ? 'Tarayıcı cüzdanı' : window.tpCuzdan?.evm() ? window.tpCuzdan.ad('evm') : '');
 function evmSec() {                          // seçilen cüzdanın adı; vazgeçilirse 4001
   return new Promise((tamam, olmaz) => {
     document.getElementById('cuzSec')?.remove();
@@ -136,11 +136,13 @@ function evmSec() {                          // seçilen cüzdanın adı; vazge�
   });
 }
 // TronLink yoksa Trust Wallet: eklenti trustwallet.tronLink, telefon uygulaması trustwallet.tron olarak gelir
-const tronCuzdan = () => window.tronLink || (window.tronWeb ? { tronWeb: window.tronWeb } : null) || window.trustwallet?.tronLink || window.trustwallet?.tron || null;
-const tronAdi = () => { const w = tronCuzdan(); return !w ? '' : w === window.trustwallet?.tronLink || w === window.trustwallet?.tron ? 'Trust Wallet' : 'TronLink'; };
+const tronCuzdan = () => window.tronLink || (window.tronWeb ? { tronWeb: window.tronWeb } : null) || window.trustwallet?.tronLink || window.trustwallet?.tron || window.tpCuzdan?.tron() || null;
+const tronAdi = () => { const w = tronCuzdan(); return !w ? '' : w === window.tpCuzdan?.tron() ? window.tpCuzdan.ad('tron') : w === window.trustwallet?.tronLink || w === window.trustwallet?.tron ? 'Trust Wallet' : 'TronLink'; };
 const tronBul = () => tronCuzdan()?.tronWeb || window.tronWeb;
 const telefon = /Android|iPhone|iPad/i.test(navigator.userAgent);
 async function bagla(A) {
+  // Tarayıcıda cüzdan yoksa telefondaki cüzdan uygulamasına bağlanılır
+  if (A.tron ? !tronCuzdan() || tronCuzdan() === window.tpCuzdan?.tron() : !evmler.size && !window.ethereum) await window.tpCuzdan?.hazirla(A);
   if (A.tron) {
     const w = tronCuzdan();
     if (!w) throw hata(window.trustwallet ? 'Trust Wallet bulundu ama bu eklenti sitelere Tron bağlantısı açmıyor. Bilgisayarda TronLink kullan ya da bu sayfayı telefonda Trust Wallet uygulamasının içindeki tarayıcıdan aç.' : telefon ? 'Tron cüzdanı bulunamadı. Bu sayfayı TronLink ya da Trust Wallet uygulamasının içindeki tarayıcıdan aç.' : 'Tron cüzdanı bulunamadı. TronLink ya da Trust Wallet eklentisini kur, sonra sayfayı yenile.');
@@ -577,8 +579,32 @@ const solIsaretle = () => {
 };
 new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
 const logoVar = logoBagla($('lo'));
-window.tpKolay = { enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
+window.tpKolay = { uzakCuzdan: tron => !!(tron ? window.tpCuzdan?.tron() && tronCuzdan() === window.tpCuzdan.tron() : !evmler.size && !window.ethereum && window.tpCuzdan?.evm()), enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
-document.head.append(el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=8' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=24' }));
+// Cüzdan uygulamasının içinde açılınca aynı ağ ve ekranla başlar
+{ const q = new URLSearchParams(location.search), ag = q.get('ag'), e = q.get('ekran'); if (AG[ag]) { history.replaceState(null, '', location.pathname + (/^(solo|dbc)$/.test(e) ? '#' + e : '')); const o = [...net.options].find(x => agAnahtar(x.textContent) === ag); if (o && agAnahtar() !== ag) { net.value = o.value; net.dispatchEvent(new Event('change', { bubbles: true })); } } }
+// Solana logoları GitHub'a yüklenir; aynı logo ayrıca Pinata'ya da konur. Ana işlemi bekletmez, hata verirse ana işlemi etkilemez
+const PINLOGO = 'tp-pin-logo', pinLogoVar = {};
+const bilgiVer = (m, u) => { document.getElementById('pinBilgi')?.remove(); const k = el('div', { id: 'pinBilgi' }, m + ' ', ...(u ? [el('a', { href: u, target: '_blank', rel: 'noopener', textContent: 'Aç' })] : [])); k.setAttribute('role', 'status'); k.style.cssText = 'position:fixed;z-index:99998;left:12px;right:12px;bottom:12px;max-width:440px;margin:auto;background:#0b1f4b;color:#fff;border-radius:12px;padding:12px 16px;font:15px/1.5 system-ui,sans-serif'; const a = k.querySelector('a'); if (a) a.style.cssText = 'color:#fff;font-weight:700'; document.body.append(k); setTimeout(() => k.remove(), 9000); };
+async function logoyuPinle(b64_) {
+  const s = String(b64_).replace(/\s/g, ''), tip = /^iVBORw0KGgo/.test(s) ? 'png' : /^\/9j\//.test(s) ? 'jpeg' : /^UklGR/.test(s) ? 'webp' : /^R0lGOD/.test(s) ? 'gif' : ''; if (!tip) return;
+  const iz = s.length + ':' + s.slice(-60); if (pinLogoVar[iz]) return; pinLogoVar[iz] = 1;
+  if (!pinVar()) { delete pinLogoVar[iz]; bilgiVer('Logo GitHub\'a yüklendi. Pinata\'ya da yüklenmesi için üstteki IPFS düğmesinden anahtarını gir.'); return; }
+  try {
+    const u = GECIT + await pinle(await pinOku(), new Blob([coz64(s)], { type: 'image/' + tip }), 'logo.' + (tip === 'jpeg' ? 'jpg' : tip));
+    try { const l = JSON.parse(localStorage.getItem(PINLOGO) || '[]'); l.unshift({ t: Date.now(), u }); localStorage.setItem(PINLOGO, JSON.stringify(l.slice(0, 100))); } catch { }
+    bilgiVer('Logo Pinata\'ya da yüklendi.', u);
+  } catch { delete pinLogoVar[iz]; bilgiVer('Logo Pinata\'ya yüklenemedi, GitHub\'daki duruyor.'); }
+}
+const asilFetch = window.fetch;
+window.fetch = function (i, o) {
+  const y = asilFetch.apply(this, arguments);
+  try {
+    const u = typeof i === 'string' ? i : i?.url || String(i);
+    if (/^https:\/\/api\.github\.com\/repos\/[^?]+\/(contents|git\/blobs)\b/.test(u) && /^(PUT|POST)$/i.test(o?.method || '') && typeof o.body === 'string') y.then(r => { if (r.ok) { const b = JSON.parse(o.body); if (b.encoding !== 'utf-8') return logoyuPinle(b.content); } }).catch(() => {});
+  } catch { }
+  return y;
+};
+document.head.append(el('script', { src: 'cuzdan.js?v=1' }), el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=8' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=25' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();
