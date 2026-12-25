@@ -9,7 +9,7 @@ const telefon = /Android|iPhone|iPad/i.test(navigator.userAgent), TRONZ = { 'tro
 const zincir = A => A.tron ? TRONZ[anahtar(A)] : 'eip155:' + A.id, anahtar = A => Object.keys(AG).find(k => AG[k].id === A.id && !!AG[k].tron === !!A.tron);
 const hepsi = tron => Object.keys(AG).filter(k => !!AG[k].tron === tron && (!tron || TRONZ[k])).map(k => zincir(AG[k]));
 const YONTEM = ['eth_sendTransaction', 'personal_sign', 'eth_signTypedData_v4', 'wallet_switchEthereumChain', 'wallet_addEthereumChain', 'wallet_watchAsset'];
-document.head.append(el('style', { textContent: '#cuzBag{box-sizing:border-box;margin:auto;border:0;border-radius:16px;padding:24px;width:min(400px,calc(100vw - 32px));background:#fff;color:#0b1f4b;font:16px/1.5 system-ui,sans-serif}#cuzBag::backdrop{background:rgba(11,31,75,.5)}#cuzBag h2{margin:0 0 14px;font-size:20px}#cuzBag p{margin:0 0 14px;color:#5a6788}#cuzBag div{display:grid;gap:8px}#cuzBag a,#cuzBag button,#cuzBar a{display:flex;align-items:center;justify-content:center;min-height:50px;box-sizing:border-box;width:100%;font:inherit;font-weight:700;border-radius:10px;border:1px solid #d0d8e8;background:#fff;color:#0b1f4b;padding:8px 16px;cursor:pointer;text-decoration:none}#cuzBag a[aria-disabled]{opacity:.5;pointer-events:none}#cuzBag svg{width:100%;height:auto;display:block;margin:0 auto 14px;max-width:280px}#cuzBar{position:fixed;z-index:99999;left:12px;right:12px;bottom:12px;max-width:440px;margin:auto;background:#0b1f4b;color:#fff;border-radius:14px;padding:12px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;font:16px/1.4 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.3)}#cuzBar a{width:auto;flex:none;min-height:44px;border:0}' }));
+document.head.append(el('style', { textContent: '#cuzBag{box-sizing:border-box;margin:auto;border:0;border-radius:16px;padding:24px;width:min(400px,calc(100vw - 32px));background:#fff;color:#0b1f4b;font:16px/1.5 system-ui,sans-serif}#cuzBag::backdrop{background:rgba(11,31,75,.5)}#cuzBag h2{margin:0 0 14px;font-size:20px}#cuzBag p{margin:0 0 14px;color:#5a6788}#cuzBag div{display:grid;gap:8px}#cuzBag a,#cuzBag button,#cuzBar a{display:flex;align-items:center;justify-content:center;min-height:50px;box-sizing:border-box;width:100%;font:inherit;font-weight:700;border-radius:10px;border:1px solid #d0d8e8;background:#fff;color:#0b1f4b;padding:8px 16px;cursor:pointer;text-decoration:none}#cuzBag a[aria-disabled]{opacity:.5;pointer-events:none}#cuzBag svg{width:100%;height:auto;display:block;margin:0 auto 14px;max-width:340px}#cuzBar{position:fixed;z-index:99999;left:12px;right:12px;bottom:12px;max-width:440px;margin:auto;background:#0b1f4b;color:#fff;border-radius:14px;padding:12px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;font:16px/1.4 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.3)}#cuzBar a{width:auto;flex:none;min-height:44px;border:0}' }));
 
 /* ---------- WalletConnect ---------- */
 let c = null, yukleniyor = null; const otur = { evm: null, tron: null }, aktif = { evm: 0, tron: '' };
@@ -37,7 +37,17 @@ async function sor(t, z, method, params) {
 const evm = { request: async ({ method, params = [] }) => {
   if (method === 'eth_accounts' || method === 'eth_requestAccounts') return [hesap(otur.evm, 'eip155:' + aktif.evm)].filter(Boolean);
   if (method === 'eth_chainId') return '0x' + aktif.evm.toString(16);
-  if (method === 'wallet_switchEthereumChain') { const id = Number(params[0].chainId); if (!hesap(otur.evm, 'eip155:' + id)) await baglan(AG[Object.keys(AG).find(k => !AG[k].tron && AG[k].id === id)]); aktif.evm = id; return null; }
+  // Ağ telefondaki cüzdanda yoksa önce oraya eklenir; cüzdan eklediği ağı bağlantıya koymazsa bir kez yeniden bağlanılır
+  if (method === 'wallet_switchEthereumChain') { const id = Number(params[0].chainId); if (!hesap(otur.evm, 'eip155:' + id)) throw Object.assign(new Error('Ağ bağlantıda yok'), { code: 4902 }); aktif.evm = id; return null; }
+  if (method === 'wallet_addEthereumChain') {
+    const id = Number(params[0].chainId), z = 'eip155:' + id;
+    if (!hesap(otur.evm, z)) {
+      try { await sor('evm', 'eip155:' + aktif.evm, method, params); } catch (e) { if (e?.code === 4001) throw e; }
+      for (let n = 0; n < 16 && !hesap(otur.evm, z); n++) await new Promise(r => setTimeout(r, 500));
+      if (!hesap(otur.evm, z)) { const A = AG[Object.keys(AG).find(k => !AG[k].tron && AG[k].id === id)]; await window.tpCuzdan.kes('evm'); await baglan(A); if (!hesap(otur.evm, z)) throw hata(`Cüzdanında ${A.ad} ağı yok. Ağı cüzdanına ekleyip yeniden bağlan.`); }
+    }
+    aktif.evm = id; return null;
+  }
   if (!otur.evm?.namespaces.eip155.methods.includes(method)) throw Object.assign(new Error('Desteklenmiyor'), { code: 4200 });
   return sor('evm', 'eip155:' + aktif.evm, method, params);
 } };
@@ -57,7 +67,7 @@ const icinde = {                              // panel cüzdan uygulamasının t
   'Trust Wallet': A => `https://link.trustwallet.com/open_url?coin_id=${A.tron ? 195 : 60}&url=${encodeURIComponent(adres(A))}`,
   TronLink: A => 'tronlinkoutside://pull.activity?param=' + encodeURIComponent(JSON.stringify({ action: 'open', actionId: String(Date.now()), callbackUrl: location.origin, dappIcon: location.origin + location.pathname + 'simge/192.png', dappName: 'Token Paneli', url: adres(A), protocol: 'TronLink', version: '1.0', chainId: '0x2b6653dc' }))
 };
-const wcAc = { MetaMask: u => 'https://metamask.app.link/wc?uri=' + encodeURIComponent(u), 'Trust Wallet': u => 'https://link.trustwallet.com/wc?uri=' + encodeURIComponent(u), 'Başka cüzdan': u => u };
+const wcAc = { MetaMask: u => 'metamask://wc?uri=' + encodeURIComponent(u), 'Trust Wallet': u => 'trust://wc?uri=' + encodeURIComponent(u), 'Başka cüzdan': u => u };
 function baglan(A) {
   document.getElementById('cuzBag')?.remove();
   return new Promise((tamam, olmaz) => {
@@ -70,12 +80,13 @@ function baglan(A) {
     not.textContent = KOD ? (telefon ? 'Cüzdanını seç.' : 'Karekod hazırlanıyor...') : 'Panel seçtiğin cüzdanın içinde açılır.';
     w.append(el('h2', { textContent: 'Cüzdanı bağla' }), not, ic); document.body.append(w); w.showModal();
     if (KOD) (async () => {
-      await istemci(); if (bitti) return; const z = zincir(A), ad = A.tron ? 'tron' : 'eip155', zler = [z, ...hepsi(!!A.tron).filter(x => x !== z)];
-      const { uri, approval } = await c.connect({ optionalNamespaces: { [ad]: { chains: zler, methods: A.tron ? ['tron_signTransaction', 'tron_signMessage'] : YONTEM, events: A.tron ? [] : ['chainChanged', 'accountsChanged'] } } });
+      const SURE = new Promise((_, o) => setTimeout(() => o(hata('Bağlantı sunucusuna ulaşılamadı. Bu internet ağı engelliyor olabilir, başka bir internetle dene.')), 25000));
+      await Promise.race([istemci(), SURE]); if (bitti) return; const z = zincir(A), ad = A.tron ? 'tron' : 'eip155', zler = [z, ...hepsi(!!A.tron).filter(x => x !== z)];
+      const { uri, approval } = await Promise.race([SURE, c.connect({ optionalNamespaces: { [ad]: { chains: zler, methods: A.tron ? ['tron_signTransaction', 'tron_signMessage'] : YONTEM, events: A.tron ? [] : ['chainChanged', 'accountsChanged'] } } })]);
       for (const a of wl) { a.href = a.wc(uri); a.removeAttribute('aria-disabled'); }
-      if (!telefon) { const q = window.tpWC.qrcode(0, 'M'); q.addData(uri); q.make(); not.textContent = 'Telefonundaki cüzdan uygulamasıyla karekodu okut.'; not.insertAdjacentHTML('afterend', q.createSvgTag({ cellSize: 4, margin: 8, scalable: true })); }
-      const s = await approval(); try { localStorage.setItem('tp-wc', '1'); } catch { } otur[tur(A)] = s; aktif[tur(A)] = A.tron ? z : A.id;
-      if (!hesap(s, z)) return son(olmaz, hata(`Cüzdan ${A.ad} ağını bağlantıya eklemedi. Cüzdanında bu ağı açıp yeniden bağlan.`));
+      if (!telefon) { const q = window.tpWC.qrcode(0, 'L'); q.addData(uri); q.make(); not.textContent = 'Telefonundaki cüzdan uygulamasıyla karekodu okut.'; not.insertAdjacentHTML('afterend', q.createSvgTag({ cellSize: 4, margin: 8, scalable: true })); }
+      const s = await approval(); try { localStorage.setItem('tp-wc', '1'); } catch { } otur[tur(A)] = s; const ilk = hesaplar(s)[0]?.split(':'); aktif[tur(A)] = A.tron ? z : hesap(s, z) ? A.id : Number(ilk?.[1]);
+      if (!hesap(s, z) && (A.tron || !ilk)) return son(olmaz, hata(`Cüzdan ${A.ad} ağını bağlantıya eklemedi. Cüzdanında bu ağı açıp yeniden bağlan.`));
       son(tamam);
     })().catch(e => son(olmaz, e?.bizim ? e : e?.code === 5000 || /reject|declin/i.test(e?.message || '') ? Object.assign(new Error('Reddedildi'), { code: 4001 }) : hata('Cüzdan bağlantısı kurulamadı. Yeniden dene.')));
   });
@@ -85,7 +96,7 @@ window.tpCuzdan = {
   yol, evm: () => otur.evm ? evm : null, tron: () => otur.tron ? tron : null, ad: t => String(otur[t]?.peer?.metadata?.name || 'Cüzdan').slice(0, 40),
   hazirla: async A => {                       // eklenti yokken: kayıtlı bağlantı bu ağı içeriyorsa sürer, yoksa pencere açılır
     if (!yol()) return false; if (KOD) await istemci().catch(() => {}); const t = tur(A), z = zincir(A);
-    if (!hesap(otur[t], z)) await baglan(A); aktif[t] = A.tron ? z : A.id; return true;
+    if (A.tron ? !hesap(otur[t], z) : !hesaplar(otur[t]).length) await baglan(A); if (hesap(otur[t], z)) aktif[t] = A.tron ? z : A.id; return true;
   },
   kes: async t => { const s = otur[t]; otur[t] = null; if (!otur.evm && !otur.tron) try { localStorage.removeItem('tp-wc'); } catch { } if (s) await c.disconnect({ topic: s.topic, reason: { code: 6000, message: 'Kullanıcı bağlantıyı kesti' } }).catch(() => {}); }
 };

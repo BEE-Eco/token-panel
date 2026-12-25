@@ -1,8 +1,0 @@
-<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Deneme</title><body>
-<select id="net"><option>Base · Sepolia (test)</option></select><nav><a href="#solo">Tek Kişilik Lansman</a></nav><main></main><pre id="gunluk" style="white-space:pre-wrap"></pre>
-<script>
-const G = m => document.getElementById('gunluk').textContent += new Date().toISOString().slice(14, 23) + ' ' + String(m).slice(0, 400) + '\n';
-for (const t of ['error', 'warn']) { const e = console[t]; console[t] = (...a) => { G(t + ': ' + a.map(x => x?.message || (typeof x === 'object' ? JSON.stringify(x) : x)).join(' ')); e(...a); }; }
-addEventListener('error', e => G('HATA ' + e.message)); addEventListener('unhandledrejection', e => G('RED ' + (e.reason?.message || JSON.stringify(e.reason))));
-const W = WebSocket; window.WebSocket = class extends W { constructor(u, p) { super(u, p); G('ws ' + String(u).replace(/auth=[^&]+/, 'auth=..')); this.addEventListener('open', () => G('ws acik')); this.addEventListener('close', e => G('ws kapandi ' + e.code + ' ' + e.reason)); this.addEventListener('message', e => G('ws mesaj ' + String(e.data).slice(0, 160))); } };
-</script><script src="kolay-uret.js?v=39"></script></body></html>
