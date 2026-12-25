@@ -93,6 +93,7 @@ function baglan(A) {
 }
 const yol = () => telefon || !!KOD;
 window.tpCuzdan = {
+  adres: (t, A) => hesap(otur[t], zincir(A)) || (t === 'evm' ? hesaplar(otur.evm)[0]?.split(':')[2] || '' : ''),
   yol, evm: () => otur.evm ? evm : null, tron: () => otur.tron ? tron : null, ad: t => String(otur[t]?.peer?.metadata?.name || 'Cüzdan').slice(0, 40),
   hazirla: async A => {                       // eklenti yokken: kayıtlı bağlantı bu ağı içeriyorsa sürer, yoksa pencere açılır
     if (!yol()) return false; if (KOD) await istemci().catch(() => {}); const t = tur(A), z = zincir(A);

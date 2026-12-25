@@ -334,8 +334,15 @@ async function degerler() {
 // Tron'da hangi cüzdanın bulunduğu yazılır; eklenti siteye görünmüyorsa neden bağlanmadığı belli olsun
 let bagliAdr = '', sahipAdr = ''; const cuDyazi = $('cuD').textContent;
 const bagliYaz = (A, c) => { sahipAdr = c.adr; bagliAdr = goster(A, c.adr); cuzdanYaz(); ozetle(); };
+// Telefondaki cüzdanla süren bağlantıda adres bellidir: sayfa yenilense de bağlı sayılır, kısa adresi görünür ve listesi gelir
+let uzakIs = '';
+function uzakEsitle(A) {
+  if (!E || mesgul) return; const h = window.tpCuzdan.adres(A.tron ? 'tron' : 'evm', A); if (!h || h.toLowerCase() === bagliAdr.toLowerCase()) return;
+  try { sahipAdr = A.tron ? adresCoz(agBilgi(acikAg), h, '') : h.toLowerCase(); bagliAdr = goster(A, sahipAdr); } catch { return; }
+  ozetle(); if (uzakIs !== bagliAdr) { uzakIs = bagliAdr; $('za').value = bagliAdr; zincirdenGetir(bagliAdr); }
+}
 function cuzdanYaz() {
-  const A = AG[acikAg]; $('cu').hidden = !A; if (!A) return;
+  const A = AG[acikAg]; $('cu').hidden = !A; if (!A) return; if (uzakCuzdan(A.tron)) uzakEsitle(A);
   const ad = A.tron ? tronAdi() : evmAdi(); const uzak = uzakCuzdan(A.tron), yolVar = !ad && !evmSayi() && !!window.tpCuzdan?.yol() && !(A.tron && window.trustwallet); $('cuD').hidden = !uzak && (A.tron || evmSayi() < 2 || !ad); $('cuD').textContent = uzak ? 'Bağlantıyı kes' : cuDyazi;
   const y = yolVar ? 'Cüzdan bağlı değil.' : !A.tron && !ad ? (evmSayi() > 1 ? `${evmSayi()} cüzdan bulundu.` : 'Cüzdan bu tarayıcıda görünmüyor. MetaMask ya da Trust Wallet eklentisini kur, sonra sayfayı yenile.') : bagliAdr ? `${ad} bağlı: ${bagliAdr.slice(0, 6)}…${bagliAdr.slice(-4)}` : ad ? `${ad} bulundu.` : window.trustwallet ? 'Trust Wallet bulundu ama bu eklenti sitelere Tron bağlantısı açmıyor. Bilgisayarda TronLink kullan ya da bu sayfayı telefonda Trust Wallet uygulamasının içindeki tarayıcıdan aç.' : 'Tron cüzdanı bu tarayıcıda görünmüyor. TronLink ya da Trust Wallet eklentisini kur, açık olduğunu kontrol et, sonra sayfayı yenile.';
   if ($('cuY').textContent !== y) $('cuY').textContent = y;
