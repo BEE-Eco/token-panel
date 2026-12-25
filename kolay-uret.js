@@ -179,7 +179,9 @@ function evmSec() {                          // seçilen cüzdanın adı; vazge�
 }
 // TronLink yoksa Trust Wallet: eklenti trustwallet.tronLink, telefon uygulaması trustwallet.tron olarak gelir
 const tronCuzdan = () => window.tronLink || (window.tronWeb ? { tronWeb: window.tronWeb } : null) || window.trustwallet?.tronLink || window.trustwallet?.tron || window.tpCuzdan?.tron() || null;
-const tronAdi = () => { const w = tronCuzdan(); return !w ? '' : w === window.tpCuzdan?.tron() ? window.tpCuzdan.ad('tron') : w === window.trustwallet?.tronLink || w === window.trustwallet?.tron ? 'Trust Wallet' : 'TronLink'; };
+// Trust Wallet eklentisi window.tronLink'i kendi üstüne alır; adı o yüzden sunucusundan da anlaşılır
+const tronTrust = w => { const t = window.trustwallet; return !!t && (w === t.tronLink || w === t.tron || (!!w.tronWeb && w.tronWeb === t.tronLink?.tronWeb) || /twnodes\.com/.test(w.tronWeb?.fullNode?.host || '')); };
+const tronAdi = () => { const w = tronCuzdan(); return !w ? '' : w === window.tpCuzdan?.tron() ? window.tpCuzdan.ad('tron') : tronTrust(w) ? 'Trust Wallet' : 'TronLink'; };
 const tronBul = () => tronCuzdan()?.tronWeb || window.tronWeb;
 const telefon = /Android|iPhone|iPad/i.test(navigator.userAgent);
 async function bagla(A) {
