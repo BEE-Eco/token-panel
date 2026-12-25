@@ -605,6 +605,6 @@ window.fetch = function (i, o) {
   } catch { }
   return y;
 };
-document.head.append(el('script', { src: 'cuzdan.js?v=1' }), el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=8' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=25' }));
+document.head.append(el('script', { src: 'cuzdan.js?v=2' }), el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=8' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=25' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();

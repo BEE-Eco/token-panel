@@ -3,7 +3,7 @@
    boşsa telefonda panel, seçilen cüzdan uygulamasının içindeki tarayıcıda açılır. */
 (() => {
 const T = window.tpKolay; if (!T || window.tpCuzdan) return;
-const { AG, agAnahtar, hata, tGoster } = T, KOD = window.TP_WC_KOD || '';
+const { AG, agAnahtar, hata, tGoster } = T, KOD = window.TP_WC_KOD ?? 'ca49b9cdf591f66936b9e54b9865c9a3';
 const el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
 const telefon = /Android|iPhone|iPad/i.test(navigator.userAgent), TRONZ = { 'tron-main': 'tron:0x2b6653dc', 'tron-nile': 'tron:0xcd8690dc' };
 const zincir = A => A.tron ? TRONZ[anahtar(A)] : 'eip155:' + A.id, anahtar = A => Object.keys(AG).find(k => AG[k].id === A.id && !!AG[k].tron === !!A.tron);
