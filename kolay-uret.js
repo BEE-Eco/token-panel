@@ -489,14 +489,49 @@ function basvuruKutu(ag, adr, t, havuz) {
   return el('div', {}, el('div', { className: 'r' }, ...(t.logo ? [logoDugme(t, 64), logoDugme(t, 256)] : []), kopDugme('Adres', adr), kopDugme('Token sayfası adresi', tokenSayfasi(ag, adr, havuz)), ...(t.ac ? [kopDugme('Açıklama', t.ac)] : []), ...(t.site ? [kopDugme('Site', t.site)] : []), ...(t.x ? [kopDugme('X', t.x)] : []), ...(t.tg ? [kopDugme('Telegram', t.tg)] : [])),
     el('b', { textContent: g }), el('p', { className: 's', textContent: `Açılan sayfada More > Update Token Info. İlk seferinde ${g} hesabınla girip token'ı kuran cüzdanla imzalarsın. 64×64 logoyu yükle.` }), el('div', { className: 'r' }, disBag(g + ' sayfasını aç', AG[ag].ex + '/token/' + adr)), ...geckoForm(ag, adr, havuz));
 }
+// Logoyu ve bilgileri TronScan'e panelden gönderir: sitesindeki formun yaptığı iki istek, iki mesaj imzası, ücret yok.
+// Logo yüklemesinin cevabı tarayıcıda okunamayabilir; o zaman dosya adresi önceden bilindiği için devam edilir ve sonuç kayıttan doğrulanır
+const TSLOGO = { 'tron-main': 'https://static.tronscan.org/production/upload/logo/new/', 'tron-nile': 'https://nile.tronscan.org/upload/logo/new/' };
+async function tronscanImza(o) {
+  const w = tronBul(), content = JSON.stringify(o), sig = await w.trx.sign(w.toHex(content, false));
+  if (typeof sig !== 'string' || !sig) throw hata('Cüzdan imza vermedi.'); return { content, sig };
+}
+async function tronscanGonder(ag, adr, t, havuz, eposta, yaz) {
+  const A = AG[ag], v = await tronscanOku(ag, adr).catch(() => null); if (!v) throw hata('TronScan tokenı henüz kaydetmedi. Birkaç dakika sonra yeniden dene.');
+  yaz('Cüzdan bağlanıyor...'); await bagla(A);
+  const cz = tronBul().defaultAddress.base58; const sahip = v.issuer_addr || v.issue_address; if (sahip && cz !== sahip) throw hata(`Bu tokenı ${sahip.slice(0, 6)}…${sahip.slice(-4)} kurmuş. TronLink'te o cüzdana geçip yeniden bas.`);
+  yaz('Logo hazırlanıyor...'); const y = await fetch(logoAdresi(t.logo), { signal: AbortSignal.timeout(20000) }); if (!y.ok) throw hata('Logo getirilemedi, yeniden dene.');
+  const kaynak = await y.blob(); let b = null; for (const px of [256, 200, 128, 100]) { b = await logoBoy(kaynak, px); if (b.size <= 200 * 1024) break; }
+  const oz = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer()))].map(x => x.toString(16).padStart(2, '0')).join('');
+  yaz('TronLink\'te 1. imza: logo.'); const i1 = await tronscanImza({ issuer_addr: cz, id: adr, type: 'trc20', action: 'update', timestamp: Date.now(), file_sha256: oz });
+  yaz('Logo gönderiliyor...'); const f = new FormData(); f.append('body', JSON.stringify(i1)); f.append('file', b, adr + '.png');
+  let url = TSLOGO[ag] + adr + '.png', dosya = adr + '.png', okundu = false;
+  try { const c = await (await fetch(TSAPI[ag] + '/upload/logo', { method: 'POST', body: f, credentials: 'omit' })).json(); okundu = true; if (String(c.retCode) !== '0') throw hata('TronScan logoyu kabul etmedi: ' + [].concat(c.retMsg || c.msg || '').join(' ')); url = c.data?.logo_url || url; dosya = c.data?.file_name || dosya; } catch (e) { if (okundu) throw e; }
+  const su = Date.now(), ond = Number(v.decimals ?? t.ondalik ?? 0), arz = String(v.total_supply_with_decimals || BigInt(String(t.arz || 0).replace(/\D/g, '') || 0) * 10n ** BigInt(ond));
+  const kur = Date.parse(String(v.issue_time || v.date_created || '').replace(' ', 'T') + 'Z');
+  yaz('TronLink\'te 2. imza: token bilgileri.');
+  const i2 = await tronscanImza({ name: t.ad, contract_name: 'SabitArzToken', symbol: t.sembol, token_desc: (t.ac || `${t.ad} (${t.sembol}) is a fixed-supply TRC20 token.`).slice(0, 200), total_supply: arz, decimals: ond, issuer_addr: cz, icon_url: `${url}?t=${su}`, git_hub: '', contract_address: adr, contract_created_ratio: kur || '', home_page: t.site || tokenSayfasi(ag, adr, havuz), email: eposta, white_paper: '', social_media: [['Twitter', t.x], ['Telegram', t.tg]].filter(x => x[1]).map(([method, l]) => ({ method, active: true, link: [l] })), issue_time: su, timestamp: su, file_name: dosya });
+  yaz('Bilgiler gönderiliyor...'); const c2 = await (await fetch(TSAPI[ag] + '/trc20tokens/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(i2), credentials: 'omit' })).json();
+  if (String(c2.retCode) !== '0') throw hata('TronScan kabul etmedi: ' + [].concat(c2.retMsg || c2.msg || 'sebep yazmadı').join(' '));
+  yaz('Gönderildi, kayıt kontrol ediliyor...');
+  for (let n = 0; n < 10; n++) { await bek(4000); const k = await tronscanOku(ag, adr).catch(() => null); if (logoGirilmis(k)) { const g = await new Promise(o => { const m = new Image(); m.onload = () => o(m.naturalWidth > 1); m.onerror = () => o(false); m.src = k.icon_url; }); return g ? 'Logo TronScan\'e girdi. TronLink\'te birazdan görünür.' : 'Bilgiler girdi ama logo dosyası yüklenmemiş görünüyor. "Formu aç" ile yükleyebilirsin.'; } }
+  return 'TronScan kabul etti, logo henüz kayıtta görünmüyor. İnceleme bekliyor olabilir.';
+}
+function tronscanYolla(ag, adr, t, havuz) {
+  let e0 = ''; try { e0 = localStorage.getItem('tp:eposta') || ''; } catch { }
+  const g = el('input', { type: 'email', placeholder: 'E-posta (TronScan istiyor, bir kez yazılır)', value: e0, autocomplete: 'email' }), b = el('button', { type: 'button', textContent: 'Logoyu TronScan\'e gönder' }), d = el('p', { className: 's' });
+  b.onclick = async () => { const m = g.value.trim(); if (!/^\S+@\S+\.\S+$/.test(m)) { d.textContent = 'E-postanı yaz.'; g.focus(); return; } try { localStorage.setItem('tp:eposta', m); } catch { }
+    b.disabled = true; try { d.textContent = await tronscanGonder(ag, adr, t, havuz, m, x => { d.textContent = x; }); } catch (e) { d.textContent = /declin|reject|cancel/i.test(String(e?.message || e)) ? 'Cüzdanda reddettin, TronScan\'deki kayıt değişmedi.' : e?.message || String(e); } b.disabled = false; };
+  return [g, el('div', { className: 'r' }, b), d];
+}
 function tronscanKutu(ag, adr, t, havuz) {
   const A = AG[ag], du = el('p', { className: 's', textContent: 'TronScan okunuyor...' }), bag = (m, h) => el('a', { className: 'b', href: h, target: '_blank', rel: 'noopener', textContent: m });
   const kop = (m, v) => { const b = el('button', { type: 'button', textContent: m }); b.onclick = async () => { try { await navigator.clipboard.writeText(v); b.textContent = 'Kopyalandı'; } catch { b.textContent = 'Kopyalanamadı'; } setTimeout(() => { b.textContent = m; }, 1500); }; return b; };
   tronscanOku(ag, adr).then(v => { du.textContent = !v ? 'TronScan tokenı henüz kaydetmedi, yaklaşık 15 dakika sürer.' : logoGirilmis(v) ? 'TronScan\'de kayıtlı, logosu girilmiş.' : /^[34]$/.test(v.level) ? 'TronScan bu tokenı güvensiz işaretleyip gizlemiş, formu kabul etmeyebilir.' : 'TronScan\'de kayıtlı, logosu yok.'; }).catch(() => { du.textContent = 'TronScan durumu şu an okunamadı.'; });
   const l = el('button', { type: 'button', textContent: '100×100 logoyu indir' });
   l.onclick = async () => { l.disabled = true; try { const y = await fetch(logoAdresi(t.logo), { signal: AbortSignal.timeout(20000) }); if (!y.ok) throw 0; indir(t.sembol + '-100.png', await logoBoy(await y.blob(), 100)); l.textContent = 'İndirildi'; } catch { l.textContent = 'İndirilemedi, yeniden dene'; } l.disabled = false; };
-  const s = [du, el('b', { textContent: 'Logo' }), el('div', { className: 'r' }, ...(t.logo ? [l] : []), kop('Açıklama', t.ac || `${t.ad} (${t.sembol}) is a fixed-supply TRC20 token.`), kop('Site', t.site || tokenSayfasi(ag, adr, havuz)), ...(t.x ? [kop('X', t.x)] : []), ...(t.tg ? [kop('Telegram', t.tg)] : []), bag('Formu aç', `${A.ex.replace('/#', '')}/tokens/update/${adr}?type=trc20`)),
-    el('p', { className: 's', textContent: 'Formda açıklama, logo, site ve e-posta zorunlu. Tokenı kuran cüzdanla imzalarsın, logo TronLink\'e buradan gelir.' })];
+  const s = [du, el('b', { textContent: 'Logo' }), ...(t.logo && tronBul()?.toHex ? tronscanYolla(ag, adr, t, havuz) : []), el('div', { className: 'r' }, ...(t.logo ? [l] : []), kop('Açıklama', t.ac || `${t.ad} (${t.sembol}) is a fixed-supply TRC20 token.`), kop('Site', t.site || tokenSayfasi(ag, adr, havuz)), ...(t.x ? [kop('X', t.x)] : []), ...(t.tg ? [kop('Telegram', t.tg)] : []), bag('Formu aç', `${A.ex.replace('/#', '')}/tokens/update/${adr}?type=trc20`)),
+    el('p', { className: 's', textContent: 'Elle göndermek istersen: "Formu aç". Açıklama, logo, site ve e-posta zorunlu.' })];
   if (t.tron) {
     const k = el('button', { type: 'button', textContent: 'Kaynak dosyasını indir' }); k.onclick = async () => { await yukle(); indir('SabitArzToken.sol', new Blob([K.tron.kaynak], { type: 'text/plain' })); };
     s.push(el('b', { textContent: 'Kod doğrulama' }), el('p', { className: 's', textContent: 'Main Contract: SabitArzToken. Compiler: tron_v0.8.20. License: MIT. Optimization: Activated. Runs: 200. Diğerleri olduğu gibi kalır.' }), el('div', { className: 'r' }, k, kop('Adres', adr), bag('Doğrulama sayfası', A.ex + '/contracts/verify')));
