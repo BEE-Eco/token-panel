@@ -4,7 +4,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('tekKisilik')) return;
-const { uzakCuzdan, enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { tokenSayfasi, basvuruKutu, disBag, uzakCuzdan, enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E, K;
 const SIFIR = '0x' + '0'.repeat(40);
 // npm: havuz kontratı (NonfungiblePositionManager). Kaynak: Uniswap, PancakeSwap ve SunSwap'ın kendi belgeleri
@@ -202,7 +202,7 @@ async function bitir(k, yeni, p) {
   kaydet(k); listeCiz();
   if (!g && k.tokenHazir) throw hata('Havuz kurulamadı, yalnızca ağ ücreti gitti. Token cüzdanında duruyor. Listeden "Lansmana devam et" ile yeniden deneyebilirsin.');
   if (!g) throw hata('İşlem ağda gerçekleşmedi, token oluşmadı. Yalnızca ağ ücreti gitti. Yeniden deneyebilirsin.');
-  yaz([el('b', { textContent: `${k.f.ad} hazır.` }), el('div', { className: 'm', textContent: goster(A, k.adr) }), k.alindi ? `Ödediğin: ${miktar(k.odenen, k.f.dk)} ${k.f.para}. Cüzdanına gelen: ${miktar(k.alinan, k.f.dt)} ${k.f.sembol}.` : 'Eğri kuruldu ve herkese açık. Aşağıdan "Eğrinin tamamını al" ile al.']);
+  yaz([el('b', { textContent: `${k.f.ad} hazır.` }), el('div', { className: 'm', textContent: goster(A, k.adr) }), k.alindi ? `Ödediğin: ${miktar(k.odenen, k.f.dk)} ${k.f.para}. Cüzdanına gelen: ${miktar(k.alinan, k.f.dt)} ${k.f.sembol}.` : 'Eğri kuruldu ve herkese açık. Aşağıdan "Eğrinin tamamını al" ile al.', el('div', { className: 'r' }, disBag('Token sayfasını aç', tokenSayfasi(k.ag, goster(A, k.adr), goster(A, k.havuz))))]);
   if (A.tron) { $('d').append(el('p', { textContent: TRONNOT })); if (yeni) tronscanIzle(k.ag, goster(A, k.adr), { ad: k.f.ad, sembol: k.f.sembol, ondalik: k.f.dt, logo: k.f.logo }, m => yaz(m), () => !mesgul); }
   else if (yeni) await cuzdanaEkle(A, goster(A, k.adr), k.f.sembol, k.f.dt, k.f.logo).catch(() => {});
 }
@@ -658,7 +658,8 @@ async function listeCiz() {
       ac('cek', el('button', { type: 'button', textContent: 'Likiditeyi çek' }), async () => cekKutusu(k, await cekHazirla(k)));
       havuzOku(k).then(h => { if (no === cizNo) hv.textContent = `Havuzdaki para: ${miktar(h.para, k.f.dk)} ${k.f.para}`; }).catch(() => {});
     } else hv.textContent = 'Likiditeyi çektin.';
-    if (A.tron) ac('ts', el('button', { type: 'button', textContent: 'TronScan' }), async () => tronscanKutu(k.ag, adr, { ...k.f, ...(k.f.bag || {}) }));
+    const hvz = goster(A, k.havuz); r.append(bag('Token sayfası', tokenSayfasi(k.ag, adr, hvz)));
+    if (A.tron || !AG[k.ag].test) ac('ts', el('button', { type: 'button', textContent: A.tron ? 'TronScan' : 'Logo başvurusu' }), async () => (A.tron ? tronscanKutu : basvuruKutu)(k.ag, adr, { ...k.f, ...(k.f.bag || {}) }, hvz));
     ac('ag', el('button', { type: 'button', textContent: 'Başka ağda kur' }), async () => el('div', { className: 'r' }, ...[...net.options].filter(o => { const a = agAnahtar(o.textContent); return a && a !== k.ag && !o.disabled; }).map(o => { const b = el('button', { type: 'button', textContent: AG[agAnahtar(o.textContent)].ad }); b.onclick = () => baskaAg(k, o); return b; })));
     s.append(el('div', { className: 'm', textContent: adr }), fi, hv, el('div', { className: 's', textContent: `Likidite NFT no: ${k.poz}${k.kaynak ? '. Kaynak kodu Sourcify\'da doğrulandı.' : ''}` }), r, alt);
     fiyatOku(k).then(p => { if (no === cizNo) fi.textContent = `Havuzdaki fiyat: ${bicim(p)} ${k.f.para}`; }).catch(() => { fi.textContent = 'Fiyat şu an okunamadı.'; });

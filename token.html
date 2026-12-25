@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Token</title>
+<link rel="icon" href="simge/192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--card:light-dark(#fff,#0f1b3d);--ink:light-dark(#0b1f4b,#e8ecf7);--mut:light-dark(#5a6788,#9aa6c6);--line:light-dark(#d0d8e8,#2a3a68);--acc:#e0115f}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;padding:16px}
+main{width:100%;max-width:440px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:28px 24px}
+.top{display:flex;gap:16px;align-items:center}
+#logo,#harf{width:80px;height:80px;border-radius:50%;flex:none;object-fit:cover}
+#harf{display:grid;place-items:center;background:var(--bg);font-weight:700;font-size:30px}
+h1{margin:0;font-size:28px;line-height:1.15;overflow-wrap:anywhere}
+.s{color:var(--mut);font-size:15px;margin:0}
+#fiyat{font-size:32px;font-weight:700;line-height:1.2;margin:22px 0 2px;overflow-wrap:anywhere}
+#ac{margin:18px 0 0;overflow-wrap:anywhere}
+#adr{font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;margin:4px 0 0}
+.b{margin-top:20px}
+button,a.d{display:flex;align-items:center;justify-content:center;width:100%;min-height:50px;font:inherit;font-weight:700;border-radius:10px;border:1px solid var(--line);background:none;color:inherit;padding:8px 14px;cursor:pointer;text-decoration:none}
+button.ana{border:0;background:var(--acc);color:#fff;font-size:17px;margin-top:22px}
+button:disabled{opacity:.6}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.iki{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px}
+#not{margin:12px 0 0}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><img id="logo" alt="" hidden><div id="harf" hidden></div><div><h1 id="ad">Yükleniyor...</h1><p class="s" id="alt"></p></div></div>
+<div id="ic" hidden>
+<div id="fk" hidden><p id="fiyat"></p><p class="s" id="havuz"></p></div>
+<p id="ac" hidden></p>
+<div class="b"><p class="s">Token adresi</p><p id="adr"></p></div>
+<button class="ana" id="ekle" type="button">Cüzdanıma ekle</button>
+<div class="iki" id="sec" hidden></div>
+<p id="not" role="status" hidden></p>
+<div class="iki"><button type="button" id="ka">Adresi kopyala</button><button type="button" id="kb">Bağlantıyı kopyala</button></div>
+<div class="iki" id="bag"></div>
+</div>
+</main>
+<script>
+(async () => {
+const AG = {
+  'eth-main': { id: 1, ad: 'Ethereum', para: 'ETH', ex: 'https://etherscan.io', rpc: ['https://ethereum-rpc.publicnode.com', 'https://eth.drpc.org'] },
+  'base-main': { id: 8453, ad: 'Base', para: 'ETH', ex: 'https://basescan.org', rpc: ['https://mainnet.base.org', 'https://base-rpc.publicnode.com'] },
+  'bsc-main': { id: 56, ad: 'BNB Chain', para: 'BNB', ex: 'https://bscscan.com', rpc: ['https://bsc-dataseed.bnbchain.org', 'https://bsc-rpc.publicnode.com'] },
+  'eth-sepolia': { id: 11155111, test: 1, ad: 'Ethereum Sepolia', para: 'ETH', ex: 'https://sepolia.etherscan.io', rpc: ['https://ethereum-sepolia-rpc.publicnode.com', 'https://sepolia.drpc.org'] },
+  'base-sepolia': { id: 84532, test: 1, ad: 'Base Sepolia', para: 'ETH', ex: 'https://sepolia.basescan.org', rpc: ['https://sepolia.base.org', 'https://base-sepolia-rpc.publicnode.com'] },
+  'bsc-testnet': { id: 97, test: 1, ad: 'BNB Testnet', para: 'tBNB', ex: 'https://testnet.bscscan.com', rpc: ['https://bsc-testnet-rpc.publicnode.com', 'https://data-seed-prebsc-1-s1.bnbchain.org:8545'] },
+  'tron-main': { tron: 1, ad: 'Tron', para: 'TRX', ex: 'https://tronscan.org/#', rpc: ['https://tron-rpc.publicnode.com', 'https://api.trongrid.io'] },
+  'tron-nile': { tron: 1, test: 1, ad: 'Tron Nile', para: 'TRX', ex: 'https://nile.tronscan.org/#', rpc: ['https://nile.trongrid.io', 'https://api.nileex.io'] }
+};
+const $ = i => document.getElementById(i), q = new URLSearchParams(location.search), A = AG[q.get('ag')], adr = q.get('t') || '', GECIT = 'https://gateway.pinata.cloud/ipfs/';
+const el = (t, o) => Object.assign(document.createElement(t), o), goster = (i, m) => { $(i).textContent = m; $(i).hidden = !m; };
+const ALF = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const onalti = a => /^0x[0-9a-f]{40}$/i.test(a) ? a.slice(2).toLowerCase() : /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a) ? [...a].reduce((n, c) => n * 58n + BigInt(ALF.indexOf(c)), 0n).toString(16).padStart(50, '0').slice(2, 42) : '';
+const T = onalti(adr), H = onalti(q.get('h') || '');
+if (!A || !T || !!A.tron !== adr.startsWith('T')) { $('ad').textContent = 'Token bulunamadı'; goster('alt', 'Bağlantı eksik ya da hatalı.'); return; }
+
+async function cagir(k, veri) {              // salt okuma; bir sunucu yanıt vermezse diğeri
+  let son;
+  for (const u of A.rpc) try {
+    const y = await fetch(u + (A.tron ? '/wallet/triggerconstantcontract' : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(12000), body: JSON.stringify(A.tron ? { owner_address: '41' + '0'.repeat(40), contract_address: '41' + k, data: veri } : { jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: '0x' + k, data: '0x' + veri }, 'latest'] }) });
+    if (!y.ok) throw new Error('HTTP ' + y.status); const j = await y.json(), r = A.tron ? j.constant_result?.[0] : j.result?.slice(2);
+    if (!r) throw new Error('yanıt yok'); return r;
+  } catch (e) { son = e; }
+  throw son;
+}
+const sayi = r => BigInt('0x' + r.slice(0, 64)), yazi = r => { const n = Number(BigInt('0x' + r.slice(64, 128))); return new TextDecoder().decode(Uint8Array.from(r.slice(128, 128 + n * 2).match(/../g) || [], x => parseInt(x, 16))); };
+const bicim = (n, h = 4) => { if (!n) return '0'; const b = Math.abs(n) < 1 ? Math.min(20, h - 1 - Math.floor(Math.log10(Math.abs(n)))) : Math.abs(n) < 1000 ? h : 0; return n.toLocaleString('tr-TR', { maximumFractionDigits: b }); };
+const ipfs = u => { const h = /^ipfs:\/\/(\w{46,})$/.exec(u || '')?.[1]; return h ? GECIT + h : ''; }, web = u => /^https:\/\/[^\s"<>]+$/.test(u || '') ? u : '';
+
+let ad, sembol, hane, arz;
+try { [ad, sembol, hane, arz] = await Promise.all([cagir(T, '06fdde03').then(yazi), cagir(T, '95d89b41').then(yazi), cagir(T, '313ce567').then(r => Number(sayi(r))), cagir(T, '18160ddd').then(sayi)]); }
+catch { $('ad').textContent = 'Token okunamadı'; goster('alt', `${A.ad} ağı şu an yanıt vermedi. Sayfayı yenile.`); return; }
+$('ad').textContent = ad; document.title = `${ad} (${sembol})`; goster('alt', `${sembol} · ${A.ad}${A.test ? ' (test ağı)' : ''} · arz ${bicim(Number(arz) / 10 ** hane)}`);
+$('adr').textContent = adr; $('ic').hidden = false; $('harf').textContent = [...sembol][0] || '?'; $('harf').hidden = false;
+const bagEkle = (m, u) => $('bag').append(el('a', { className: 'd', href: u, target: '_blank', rel: 'noopener noreferrer', textContent: m }));
+bagEkle(A.tron ? 'TronScan\'de aç' : 'Gezginde aç', A.ex + (A.tron ? '/token20/' : '/token/') + adr);
+
+let logo = '';
+const bilgi = cagir(T, 'e8a3d485').then(yazi).then(u => ipfs(u)).then(async u => {
+  if (!u) return; const b = await (await fetch(u, { signal: AbortSignal.timeout(20000) })).json(); logo = ipfs(b.image);
+  if (logo) { $('logo').onload = () => { $('logo').hidden = false; $('harf').hidden = true; }; $('logo').src = logo; }
+  if (typeof b.description === 'string') goster('ac', b.description.slice(0, 500));
+  for (const [m, x] of [['Site', b.external_link], ['X', b.links?.x], ['Telegram', b.links?.telegram]]) if (web(x)) bagEkle(m, x);
+}).catch(() => {});
+
+(async () => {                               // fiyat ve havuzdaki para
+  if (!H) return; const [s, t0, t1] = await Promise.all([cagir(H, '3850c7bd'), cagir(H, '0dfe1681'), cagir(H, 'd21220a7')]), a0 = t0.slice(24, 64), a1 = t1.slice(24, 64);
+  if (a0 !== T && a1 !== T) return; const k = a0 === T ? a1 : a0;
+  const [ks, kh, kb] = await Promise.all([cagir(k, '95d89b41').then(yazi), cagir(k, '313ce567').then(r => Number(sayi(r))), cagir(k, '70a08231' + H.padStart(64, '0')).then(sayi)]);
+  const r = Number(sayi(s)) / 2 ** 96, p = (a0 === T ? r * r : 1 / (r * r)) * 10 ** (hane - kh), para = /^W(ETH|BNB|TRX)$/i.test(ks) ? A.para : ks, var_ = Number(kb) / 10 ** kh;
+  if (var_ < 1e-9) return; $('fiyat').textContent = `${bicim(p)} ${para}`; $('havuz').textContent = `Havuzdaki para: ${bicim(var_)} ${para}`; $('fk').hidden = false;
+})().catch(() => {});
+
+const kopya = (i, v) => { const b = $(i), m = b.textContent; b.onclick = async () => { try { await navigator.clipboard.writeText(v); b.textContent = 'Kopyalandı'; } catch { b.textContent = 'Kopyalanamadı'; } setTimeout(() => { b.textContent = m; }, 1800); }; };
+kopya('ka', adr); kopya('kb', location.href);
+
+/* ---------- cüzdana ekleme ---------- */
+const evmler = new Map(); addEventListener('eip6963:announceProvider', e => { if (e.detail?.info?.rdns) evmler.set(e.detail.info.rdns, e.detail); }); dispatchEvent(new Event('eip6963:requestProvider'));
+const telefon = /Android|iPhone|iPad/i.test(navigator.userAgent), not = m => goster('not', m);
+async function evmEkle(p) {
+  const c = '0x' + A.id.toString(16);
+  if (Number(await p.request({ method: 'eth_chainId' })) !== A.id) try { await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: c }] }); }
+    catch (e) { if (e?.code === 4001) throw e; await p.request({ method: 'wallet_addEthereumChain', params: [{ chainId: c, chainName: A.ad, nativeCurrency: { name: A.para, symbol: A.para, decimals: 18 }, rpcUrls: A.rpc, blockExplorerUrls: [A.ex] }] }); }
+  return p.request({ method: 'wallet_watchAsset', params: { type: 'ERC20', options: { address: adr, symbol: sembol, decimals: hane, ...(logo ? { image: logo } : {}) } } });
+}
+async function tronEkle(w) { await w.request({ method: 'tron_requestAccounts' }).catch(() => {}); return w.request({ method: 'wallet_watchAsset', params: { type: 'trc20', options: { address: adr, symbol: sembol, decimals: hane, ...(logo ? { image: logo } : {}) } } }); }
+async function dene(f) {
+  $('ekle').disabled = true; $('sec').hidden = true; not('Cüzdanında onayla...');
+  try { await bilgi; const r = await f(); not(r === false || r?.code === 4001 ? 'Cüzdanda onaylamadın.' : `${sembol} cüzdanına eklendi.`); }
+  catch (e) { not(e?.code === 4001 ? 'Cüzdanda onaylamadın.' : 'Cüzdan eklemeyi kabul etmedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.'); }
+  $('ekle').disabled = false;
+}
+const sec = l => { $('sec').replaceChildren(...l); $('sec').hidden = false; }, u = encodeURIComponent(location.href), ac = (m, h) => el('a', { className: 'd', href: h, textContent: m });
+$('ekle').onclick = () => {
+  if (A.tron) {
+    const w = window.tronLink || window.trustwallet?.tronLink || window.trustwallet?.tron; if (w?.request) return dene(() => tronEkle(w));
+    if (telefon) { not('Hangi cüzdanı kullanıyorsun?'); return sec([ac('TronLink', 'tronlinkoutside://pull.activity?param=' + encodeURIComponent(JSON.stringify({ action: 'open', actionId: String(Date.now()), callbackUrl: location.origin, dappIcon: new URL('simge/192.png', location.href).href, dappName: sembol, url: location.href, protocol: 'TronLink', version: '1.0', chainId: '0x2b6653dc' }))), ac('Trust Wallet', 'https://link.trustwallet.com/open_url?coin_id=195&url=' + u)]); }
+    return not('Bu tarayıcıda Tron cüzdanı yok. Bağlantıyı telefonunda ya da TronLink kurulu bir tarayıcıda aç.');
+  }
+  const l = [...evmler.values()]; if (l.length === 1) return dene(() => evmEkle(l[0].provider));
+  if (l.length > 1) { not('Hangi cüzdana eklensin?'); return sec(l.map(x => { const b = el('button', { type: 'button', textContent: String(x.info.name).slice(0, 40) }); b.onclick = () => dene(() => evmEkle(x.provider)); return b; })); }
+  if (window.ethereum) return dene(() => evmEkle(window.ethereum));
+  if (telefon) { not('Hangi cüzdanı kullanıyorsun?'); return sec([ac('MetaMask', 'https://link.metamask.io/dapp/' + location.href.replace(/^https:\/\//, '')), ac('Trust Wallet', 'https://link.trustwallet.com/open_url?coin_id=60&url=' + u)]); }
+  not('Bu tarayıcıda cüzdan yok. Bağlantıyı telefonunda ya da MetaMask kurulu bir tarayıcıda aç.');
+};
+})();
+</script>
+</body>
+</html>

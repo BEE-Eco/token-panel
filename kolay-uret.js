@@ -431,7 +431,20 @@ async function tronscanIzle(ag, adr, t, bildir, bos = () => true) {
     bildir(`${t.ad} TronScan'de kaydoldu.${t.logo ? ' Listeden "TronScan" ile logosunu girebilirsin.' : ''}`); await cuzdanaEkle(AG[ag], adr, t.sembol, t.ondalik, t.logo).catch(() => {}); return;
   }
 }
-function tronscanKutu(ag, adr, t) {
+// Token sayfası: şifresiz açılır, token bilgisini zincirden okur, tek dokunuşla cüzdana logosuyla ekletir
+const tokenSayfasi = (ag, adr, havuz) => new URL(`token.html?ag=${ag}&t=${adr}${havuz ? '&h=' + havuz : ''}`, document.baseURI).href;
+const kopDugme = (m, v) => { const b = el('button', { type: 'button', textContent: m }); b.onclick = async () => { try { await navigator.clipboard.writeText(v); b.textContent = 'Kopyalandı'; } catch { b.textContent = 'Kopyalanamadı'; } setTimeout(() => { b.textContent = m; }, 1500); }; return b; };
+const disBag = (m, h) => el('a', { className: 'b', href: h, target: '_blank', rel: 'noopener', textContent: m });
+const logoDugme = (t, px) => { const l = el('button', { type: 'button', textContent: `${px}×${px} logoyu indir` }); l.onclick = async () => { l.disabled = true; try { const y = await fetch(logoAdresi(t.logo), { signal: AbortSignal.timeout(20000) }); if (!y.ok) throw 0; indir(`${t.sembol}-${px}.png`, await logoBoy(await y.blob(), px)); l.textContent = 'İndirildi'; } catch { l.textContent = 'İndirilemedi, yeniden dene'; } l.disabled = false; }; return l; };
+const GECKO = { 'eth-main': 'eth', 'base-main': 'base', 'bsc-main': 'bsc', 'tron-main': 'tron' };
+const geckoForm = (ag, adr, havuz) => GECKO[ag] && havuz ? [el('b', { textContent: 'GeckoTerminal' }), el('p', { className: 's', textContent: 'Birçok cüzdan ve uygulama logoyu buradan alır. Form token ve havuz adresin dolu açılır.' }), el('div', { className: 'r' }, disBag('Formu aç', `https://www.geckoterminal.com/request-form/update-token?network=${GECKO[ag]}&address=${havuz}&token_address=${adr}`))] : [];
+// Gerçek EVM ağlarında logo başvurusu: metinler ve doğru ölçüde logo hazır gelir
+function basvuruKutu(ag, adr, t, havuz) {
+  const g = /^bsc/.test(ag) ? 'BscScan' : /^base/.test(ag) ? 'BaseScan' : 'Etherscan';
+  return el('div', {}, el('div', { className: 'r' }, ...(t.logo ? [logoDugme(t, 64), logoDugme(t, 256)] : []), kopDugme('Adres', adr), kopDugme('Token sayfası adresi', tokenSayfasi(ag, adr, havuz)), ...(t.ac ? [kopDugme('Açıklama', t.ac)] : []), ...(t.site ? [kopDugme('Site', t.site)] : []), ...(t.x ? [kopDugme('X', t.x)] : []), ...(t.tg ? [kopDugme('Telegram', t.tg)] : [])),
+    el('b', { textContent: g }), el('p', { className: 's', textContent: `Açılan sayfada More > Update Token Info. İlk seferinde ${g} hesabınla girip token'ı kuran cüzdanla imzalarsın. 64×64 logoyu yükle.` }), el('div', { className: 'r' }, disBag(g + ' sayfasını aç', AG[ag].ex + '/token/' + adr)), ...geckoForm(ag, adr, havuz));
+}
+function tronscanKutu(ag, adr, t, havuz) {
   const A = AG[ag], du = el('p', { className: 's', textContent: 'TronScan okunuyor...' }), bag = (m, h) => el('a', { className: 'b', href: h, target: '_blank', rel: 'noopener', textContent: m });
   const kop = (m, v) => { const b = el('button', { type: 'button', textContent: m }); b.onclick = async () => { try { await navigator.clipboard.writeText(v); b.textContent = 'Kopyalandı'; } catch { b.textContent = 'Kopyalanamadı'; } setTimeout(() => { b.textContent = m; }, 1500); }; return b; };
   tronscanOku(ag, adr).then(v => { du.textContent = !v ? 'TronScan tokenı henüz kaydetmedi, yaklaşık 15 dakika sürer.' : logoGirilmis(v) ? 'TronScan\'de kayıtlı, logosu girilmiş.' : /^[34]$/.test(v.level) ? 'TronScan bu tokenı güvensiz işaretleyip gizlemiş, formu kabul etmeyebilir.' : 'TronScan\'de kayıtlı, logosu yok.'; }).catch(() => { du.textContent = 'TronScan durumu şu an okunamadı.'; });
@@ -442,7 +455,7 @@ function tronscanKutu(ag, adr, t) {
     const k = el('button', { type: 'button', textContent: 'Kaynak dosyasını indir' }); k.onclick = async () => { await yukle(); indir('SabitArzToken.sol', new Blob([K.tron.kaynak], { type: 'text/plain' })); };
     s.push(el('b', { textContent: 'Kod doğrulama' }), el('p', { className: 's', textContent: 'Main Contract: SabitArzToken. Compiler: tron_v0.8.20. License: MIT. Optimization: Activated. Runs: 200. Diğerleri olduğu gibi kalır.' }), el('div', { className: 'r' }, k, kop('Adres', adr), bag('Doğrulama sayfası', A.ex + '/contracts/verify')));
   }
-  return el('div', {}, ...s);
+  return el('div', {}, ...s, ...geckoForm(ag, adr, havuz));
 }
 
 // Tokenı logosuyla cüzdana ekler: true eklendi, false vazgeçildi ya da cüzdan desteklemiyor
@@ -464,8 +477,8 @@ function listeCiz() {
     cz.onclick = async () => { cz.disabled = true; try {
       await cuzdanaEkle(A, adr, k.f.sembol, k.f.ondalik, k.f.logo);
     } catch (e) { if (e?.code !== 4001) yaz('Cüzdana eklenemedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.', 1); } cz.disabled = false; };
-    const ts = el('div'), tsb = el('button', { type: 'button', textContent: 'TronScan' }); tsb.onclick = () => ts.childNodes.length ? ts.replaceChildren() : ts.append(tronscanKutu(k.ag, adr, k.f));
-    s.append(el('div', { className: 'm', textContent: adr }), el('div', { className: 'r' }, kop, cz, el('a', { className: 'b', href: baglanti(k), target: '_blank', rel: 'noopener', textContent: 'Tarayıcıda aç' }), ...(A.tron ? [tsb] : []), ...(BOTAG[k.ag] ? [botDugme(BOTAG[k.ag], adr, k.f.sembol, k.no)] : [])));
+    const ts = el('div'), tsb = el('button', { type: 'button', textContent: A.tron ? 'TronScan' : 'Logo başvurusu' }); tsb.onclick = () => ts.childNodes.length ? ts.replaceChildren() : ts.append((A.tron ? tronscanKutu : basvuruKutu)(k.ag, adr, k.f));
+    s.append(el('div', { className: 'm', textContent: adr }), el('div', { className: 'r' }, kop, cz, el('a', { className: 'b', href: baglanti(k), target: '_blank', rel: 'noopener', textContent: 'Tarayıcıda aç' }), disBag('Token sayfası', tokenSayfasi(k.ag, adr)), ...(A.tron || !A.test ? [tsb] : []), ...(BOTAG[k.ag] ? [botDugme(BOTAG[k.ag], adr, k.f.sembol, k.no)] : [])));
     s.append(ts); if (k.kaynak !== undefined) s.append(el('div', { className: 's', textContent: k.kaynak ? 'Kaynak kodu Sourcify\'da doğrulandı.' : 'Kaynak kodu otomatik doğrulanamadı. Token yine çalışır.' }));
     return s;
   }));
@@ -592,7 +605,7 @@ const solIsaretle = () => {
 };
 new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
 const logoVar = logoBagla($('lo'));
-window.tpKolay = { uzakCuzdan: tron => !!(tron ? window.tpCuzdan?.tron() && tronCuzdan() === window.tpCuzdan.tron() : !evmler.size && !window.ethereum && window.tpCuzdan?.evm()), enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
+window.tpKolay = { tokenSayfasi, basvuruKutu, disBag, uzakCuzdan: tron => !!(tron ? window.tpCuzdan?.tron() && tronCuzdan() === window.tpCuzdan.tron() : !evmler.size && !window.ethereum && window.tpCuzdan?.evm()), enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
 // Cüzdan uygulamasının içinde açılınca aynı ağ ve ekranla başlar
 { const q = new URLSearchParams(location.search), ag = q.get('ag'), e = q.get('ekran'); if (AG[ag]) { history.replaceState(null, '', location.pathname + (/^(solo|dbc)$/.test(e) ? '#' + e : '')); const o = [...net.options].find(x => agAnahtar(x.textContent) === ag); if (o && agAnahtar() !== ag) { net.value = o.value; net.dispatchEvent(new Event('change', { bubbles: true })); } } }
@@ -618,6 +631,6 @@ window.fetch = function (i, o) {
   } catch { }
   return y;
 };
-document.head.append(el('script', { src: 'cuzdan.js?v=2' }), el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=8' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=25' }));
+document.head.append(el('script', { src: 'cuzdan.js?v=2' }), el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=8' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=26' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();
