@@ -4,7 +4,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('tekKisilik')) return;
-const { tokenSayfasi, basvuruKutu, disBag, uzakCuzdan, enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan, enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E, K;
 const SIFIR = '0x' + '0'.repeat(40);
 // npm: havuz kontratı (NonfungiblePositionManager). Kaynak: Uniswap, PancakeSwap ve SunSwap'ın kendi belgeleri
@@ -299,7 +299,7 @@ select{width:100%;min-height:48px;font:inherit;border:1px solid light-dark(#d0d8
 <div class="onay"><input type="checkbox" id="al" checked><label for="al">Kurarken tamamını da al (araya bot giremez)</label></div></details>
 <div id="ozet" hidden></div>
 <button id="bas"></button></form><div id="d" role="status" hidden></div>
-<p class="s" id="not"></p></div>
+<p class="s" id="not"></p><div id="sp" hidden><div class="r"><button type="button" id="spB">SunPump'ta çıkar</button></div><p class="s">Logon TronScan ve TronLink'te kendiliğinden görünür. Açılışı yaklaşık 20 TRX, havuzu SunPump yönetir. Arz ve fiyat ayarları orada geçmez.</p><div id="spK"></div></div></div>
 <div class="k" id="lk"><h3>Tek kişilik lansmanlarım</h3><label for="za">Cüzdan adresi (cüzdan bağlı olmasa da liste gelir)</label><div class="r"><input id="za" autocomplete="off" spellcheck="false" placeholder="T... ya da 0x..." style="flex:1 1 220px"><button type="button" id="zb">Zincirden getir</button><button type="button" id="yen">Fiyatları yenile</button></div><p class="s" id="zd"></p><div id="l"></div></div>`;
 const $ = i => kok.getElementById(i);
 ana.after(kutu);
@@ -379,7 +379,7 @@ async function maliyetYaz(no) {
 const birimOku = async A => A.tron ? BigInt((await istek(A, '/wallet/getchainparameters', {})).chainParameter.find(x => x.key === 'getEnergyFee')?.value || 100) : (await evmUcret(A)).tavan;
 function agYaz() {
   const A = AG[acikAg], Y = YER[acikAg], esk = $('ka').value;
-  $('b').textContent = `Tek Kişilik Lansman · ${A.ad}`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : '';
+  $('sp').hidden = acikAg !== 'tron-main'; $('spK').replaceChildren(); $('b').textContent = `Tek Kişilik Lansman · ${A.ad}`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : '';
   $('ne').textContent = `Token ve eğri ${Y.dex} üzerinde kurulur. Başlangıç fiyatı sıfıra çok yakındır. Eğrinin tamamını bütçen kadar ödeyerek alırsın, arzın neredeyse tamamı cüzdanına gelir, fiyat hedef fiyata çıkar. Kendi testin içindir: fiyatın arkasında sadece senin koyduğun para durur, birkaç token satılırsa fiyat düşer.`;
   $('not').textContent = `Cüzdan bu ağda ilk sefer ${AG[acikAg].tron ? '3, sonra 2 onay ister: token, havuz' : '4, sonra 3 onay ister: token, izin, havuz'} ve alım (${Object.keys(Y.para).join(' ya da ') || 'başka token'} seçersen 1 ya da 2 onay daha). Havuzdaki para kilitli değildir: likidite NFT'si cüzdanına gelir, istediğinde aşağıdaki listeden "Likiditeyi çek" ile geri alırsın. Token'da sonradan basma, dondurma ve vergi yoktur. Ad, sembol ve ayarlar sonradan değiştirilemez.`;
   bagliAdr = sahipAdr = ''; cuzdanYaz();
@@ -692,6 +692,21 @@ $('f').addEventListener('input', () => { formYaz(); isimBak(); }); $('f').addEve
 for (const i of ['on', 'uc']) $(i).onchange = ozetle;
 for (const i of ['ka', 'al']) $(i).onchange = etiket;
 $('lo').onchange = () => { if ($('lo').files[0] && !pinVar()) $('pk').hidden = false; };
+
+/* ---------- SunPump: logo kendi sayfasından yüklendiği için bilgiler hazırlanır, lansman orada onaylanır ---------- */
+const SUN = 'https://sunpump.meme/launch', mobil = /Android|iPhone|iPad/i.test(navigator.userAgent);
+const tlAc = () => 'tronlinkoutside://pull.activity?param=' + encodeURIComponent(JSON.stringify({ action: 'open', actionId: String(Date.now()), callbackUrl: location.origin, dappIcon: location.origin + location.pathname.replace(/[^/]*$/, '') + 'simge/192.png', dappName: 'SunPump', url: SUN, protocol: 'TronLink', version: '1.0', chainId: '0x2b6653dc' }));
+function sunPump() {
+  const o = i => $(i).value.trim(), g = $('lo').files[0], ad = o('ad'), se = o('se'), ac = (o('ac') || ad).slice(0, 256);
+  const in_ = () => { const u = URL.createObjectURL(g); el('a', { href: u, download: `${se || 'token'}-logo.${g.type === 'image/png' ? 'png' : 'jpg'}` }).click(); setTimeout(() => URL.revokeObjectURL(u), 10000); };
+  const eksik = [!ad && 'token adı', !se && 'sembol', !g && 'logo'].filter(Boolean), nt = eksik.length ? `Yukarıda eksik: ${eksik.join(', ')}. Doldurup düğmeye yeniden bas ya da SunPump'ta yaz.` : ad.length > 20 ? 'SunPump token adına en fazla 20 karakter alıyor, adı orada kısalt.' : '';
+  const cz = mobil && !window.tronLink && !window.tronWeb, lg = el('button', { type: 'button', textContent: 'Logoyu yeniden indir', onclick: in_ });
+  $('spK').replaceChildren(el('div', { className: 'r' }, ...[['Ad', ad], ['Sembol', se], ['Açıklama', ac], ['Site', o('si')], ['Telegram', o('tg')], ['X', o('xx')]].filter(x => x[1]).map(x => kopDugme(x[0], x[1])), ...(g ? [lg] : [])),
+    el('div', { className: 'r' }, cz ? el('a', { className: 'b', href: tlAc(), textContent: 'SunPump\'ı TronLink\'te aç' }) : disBag('SunPump\'ı aç', SUN)),
+    el('p', { className: 's', textContent: nt || (g ? 'Logo indirildi. ' : '') + 'Düğmelere dokununca bilgi kopyalanır, SunPump\'ta aynı isimli kutuya yapıştır.' }));
+  if (g) in_(); if (!mobil && !eksik.length) window.open(SUN, '_blank', 'noopener');
+}
+$('spB').onclick = sunPump;
 
 /* ---------- menü ---------- */
 document.head.append(el('style', { textContent: 'nav[data-tek] a:not([href="#solo"]){background:transparent!important;color:inherit!important}nav a[data-tek-satir]{opacity:1!important;pointer-events:auto!important;cursor:pointer}nav a[data-tek-satir] .tek-yakinda{display:none!important}' }));
