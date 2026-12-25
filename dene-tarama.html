@@ -4,6 +4,7 @@ while(!window.tpTek)await new Promise(r=>setTimeout(r,200));
 const T=tpKolay,E=await T.ethers(),{AG}=T,{YER,TAKAS,egri}=tpTek,K=await(await fetch('kolay-uret-kontrat.json?v=2')).json(),L=await(await fetch('tek-kisilik-kontrat.json?v=2')).json();
 const coz=(A,a)=>A.tron?'0x'+E.toBeHex(E.decodeBase58(a),25).slice(4,44):a.toLowerCase(),sifir='0x'+'0'.repeat(40),abi=E.AbiCoder.defaultAbiCoder();
 async function post(u,g){const t=performance.now(),r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(g),signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('HTTP '+r.status);return[await r.json(),Math.round(performance.now()-t)]}
+if(location.search==='?sep'){}
 // 1) sunucular
 y('== SUNUCULAR');await Promise.all(Object.entries(AG).flatMap(([k,A])=>A.rpc.map(async u=>{try{const[j,t]=A.tron?await post(u+'/wallet/getnowblock',{}):await post(u,{jsonrpc:'2.0',id:1,method:'eth_chainId',params:[]});const iyi=A.tron?!!j.blockID:Number(j.result)===A.id;y(k,u,iyi?'tamam':'YANLIS '+JSON.stringify(j).slice(0,80),t+'ms')}catch(e){y(k,u,'HATA',e.message)}})));
 // 2) kontratlar ve tam prova

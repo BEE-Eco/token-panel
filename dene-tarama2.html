@@ -1,0 +1,15 @@
+<!doctype html><meta charset=utf-8><meta name=robots content=noindex><body><pre id=c></pre><iframe id=x hidden></iframe><script type=module>
+const c=document.getElementById('c'),y=(...a)=>c.textContent+=a.join(' ')+'\n';
+const post=async(u,g)=>{const t=performance.now(),r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(g),signal:AbortSignal.timeout(15000)});const m=await r.text();return[r.status,m,Math.round(performance.now()-t)]};
+await Promise.all(['https://bsc-testnet.drpc.org','https://bsc-testnet.bnbchain.org','https://data-seed-prebsc-2-s1.bnbchain.org:8545','https://api.zan.top/bsc-testnet','https://bnb-testnet.api.onfinality.io/public'].map(async u=>{try{const[s,m,t]=await post(u,{jsonrpc:'2.0',id:1,method:'eth_chainId',params:[]});y('BNBT',u,s,m.slice(0,60),t)}catch(e){y('BNBT',u,'HATA',e.message)}}));
+await Promise.all(['https://solana-rpc.publicnode.com','https://api.mainnet-beta.solana.com','https://solana.drpc.org','https://api.mainnet.solana.com','https://solana.api.onfinality.io/public'].map(async u=>{try{const[s,m,t]=await post(u,{jsonrpc:'2.0',id:1,method:'getLatestBlockhash',params:[]});y('SOL',u,s,m.slice(0,90),t)}catch(e){y('SOL',u,'HATA',e.message)}}));
+for(const u of['https://api.coinbase.com/v2/prices/ETH-USD/spot','https://api.coinbase.com/v2/exchange-rates?currency=ETH','https://api.kraken.com/0/public/Ticker?pair=ETHUSD','https://api.coingecko.com/api/v3/simple/price?ids=ethereum,binancecoin,tron&vs_currencies=usd','https://api.exchange.coinbase.com/products/ETH-USD/ticker'])try{const r=await fetch(u);y('KUR',u,r.status,(await r.text()).slice(0,90))}catch(e){y('KUR',u,'HATA',e.message)}
+const h=await(await fetch('dene-tarama.html')).text(),KOD=/const KOD="([0-9a-f]+)"/.exec(h)[1];
+const E=await import('./ethers-6.13.4.min.js'),K=await(await fetch('kolay-uret-kontrat.json?v=2')).json(),L=await(await fetch('tek-kisilik-kontrat.json?v=2')).json();
+const S='https://ethereum-sepolia-rpc.publicnode.com',D='0x000000000000000000000000000000000000dEaD',B='0xdA4a622984c24484fdD264102d1B327bB3De867F';
+const enc=E.AbiCoder.defaultAbiCoder(),A=10n**15n,q=async(ad,p,...x)=>{const[s,m]=await post(S,{jsonrpc:'2.0',id:1,method:'eth_call',params:[p,'latest',...x]});y('SEP',ad,m.slice(0,260))};
+y('bakiye',(await post(S,{jsonrpc:'2.0',id:1,method:'eth_getBalance',params:[D,'latest']}))[1].slice(0,90),(await post(S,{jsonrpc:'2.0',id:1,method:'eth_getCode',params:[D,'latest']}))[1].slice(0,90));
+const tk='0x'+K.kod+enc.encode(['string','string','uint8','uint256','address','string'],['P','P',18,10n**24n,B,'']).slice(2),fb='0x'+L.hazirKod+enc.encode(['address'],['0x1238536071E1c677A632429e3655c799b22cDA52']).slice(2);
+await q('token',{from:B,data:tk});await q('fab',{from:B,data:fb});
+const f=document.getElementById('x');f.src='dene-tarama.html?sep';y('BITTI');
+</script>
