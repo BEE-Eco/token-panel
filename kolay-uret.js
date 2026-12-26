@@ -575,9 +575,9 @@ async function kontratIndir(ag, adr, ad) {     // indirir, ne indirdiğini söyl
   const c = A.tron ? await istek(A, '/wallet/getcontract', { value: T0 }) : null, kod = (A.tron ? c.bytecode || '' : await rpc(A, 'eth_getCode', adr, 'latest')).replace(/^0x/, '').toLowerCase();
   if (!kod) throw hata(`Bu adreste ${A.ad} ağında kontrat yok.`);
   const bas = (n, s, o) => [`${ad || n} | ${A.ad} | ${adr}`, `Kontrat: ${n} | Derleyici: ${s} | Optimizasyon: ${o?.optimizer?.enabled ? 'açık, ' + o.optimizer.runs : 'kapalı'} | EVM: ${o?.evmVersion || 'varsayılan'}`];
-  // Tron dosyası olduğu gibi verilir: TronScan doğrulaması aynı metni ister
-  if (A.tron && kodTutar(K.tron.kod, kod)) { ver('sol', K.tron.kaynak); return 'Kontratın kaynak kodu indirildi. Ağdaki kodla aynı.'; }
-  for (const x of [K, TK]) if (x && [x.kod, x.hazirKod].some(k => k && kodTutar(k, kod))) { ver('sol', solDosya(bas('SabitArzToken', x.surum, x.girdi.settings), x.surum, x.girdi.sources)); return 'Kontratın kaynak kodu indirildi. Ağdaki kodla aynı.'; }
+  // Tron dosyası olduğu gibi ve kendi adıyla verilir: dosya adı da derlenen koda işlenir, TronScan aynısını ister
+  if (A.tron && kodTutar(K.tron.kod, kod)) { indir('SabitArzToken.sol', new Blob([K.tron.kaynak], { type: 'text/plain' })); return 'Kontratın kaynak kodu indirildi. Ağdaki kodla aynı. TronScan doğrulaması için dosya adını değiştirme (SabitArzToken.sol). Main Contract: SabitArzToken, Compiler: tron_v0.8.20, Optimization: Activated, Runs: 200.'; }
+  for (const x of [K, TK]) if (x && [x.kod, x.hazirKod].some(k => k && kodTutar(k, kod))) { ver('sol', solDosya(bas('SabitArzToken', x.surum, x.girdi.settings), x.surum, x.girdi.sources)); return 'Kontratın kaynak kodu indirildi. Ağdaki kodla aynı.' + (A.tron ? ' Bu token eski sürümle, Tron\'un kendi derleyicisi dışında derlendi. TronScan doğrulaması tutmaz.' : ''); }
   if (!A.tron) try {
     const y = await fetch(`https://sourcify.dev/server/v2/contract/${A.id}/${E.getAddress(adr)}?fields=sources,compilation`, { signal: AbortSignal.timeout(15000) }), s = y.ok ? await y.json() : null;
     if (s?.match && s.sources && Object.keys(s.sources).length) { const d = s.compilation || {}; ver('sol', solDosya(bas(d.name || 'Token', d.compilerVersion || '', d.compilerSettings), d.compilerVersion || '^0.8.0', s.sources)); return 'Kontratın kaynak kodu Sourcify\'dan indirildi.'; }
