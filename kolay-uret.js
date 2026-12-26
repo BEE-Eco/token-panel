@@ -177,20 +177,63 @@ function evmSec() {                          // seçilen cüzdanın adı; vazge�
     w.append(el('h2', { textContent: 'Hangi cüzdanla bağlanılsın?' }), el('div', {}, ...d, v)); document.body.append(w); w.showModal();
   });
 }
-// TronLink yoksa Trust Wallet: eklenti trustwallet.tronLink, telefon uygulaması trustwallet.tron olarak gelir
-const tronCuzdan = () => window.tronLink || (window.tronWeb ? { tronWeb: window.tronWeb } : null) || window.trustwallet?.tronLink || window.trustwallet?.tron || window.tpCuzdan?.tron() || null;
+// Sayfaya kendini ekleyen Tron cüzdanı. TronLink yoksa Trust Wallet: eklenti trustwallet.tronLink, telefon uygulaması trustwallet.tron olarak gelir
+const tronIc = () => window.tronLink || (window.tronWeb ? { tronWeb: window.tronWeb } : null) || window.trustwallet?.tronLink || window.trustwallet?.tron || null;
+// MetaMask Tron'u ayrı bir yoldan açar (metamask-tron.js). İşlemi panel kurar ve gönderir, MetaMask yalnızca imzalar
+const mmVar = () => [...evmler.keys()].some(x => /^io\.metamask/.test(x));
+let mmA = null, mmYuk = null, mmDenensin = false;
+const mmAc = () => mmYuk ||= (async () => {
+  const ad = '@tronweb3/tronwallet-adapter-metamask-tron';
+  if (!window[ad]) await new Promise((t, o) => { const s = el('script', { src: 'metamask-tron.js?v=1' }); s.onload = t; s.onerror = () => o(hata('MetaMask bağlantı dosyası yüklenemedi, internetini kontrol et.')); document.head.append(s); });
+  return mmA = new window[ad].MetaMaskAdapter({ openAppWithDeeplink: false, openUrlWhenWalletNotFound: false });
+})().catch(e => { mmYuk = null; throw e; });
+const MMYOK = 'MetaMask, Tron\'da kontrat kurmayı henüz desteklemiyor. Bu adım için TronLink kullan.';
+const mmHata = e => /not supported/i.test(e?.message || '') ? hata(MMYOK + ' Hiçbir işlem gönderilmedi.') : /reject|denied|cancel|declin/i.test(e?.message || '') ? Object.assign(new Error('Reddedildi'), { code: 4001 }) : /already pending|already processing/i.test(e?.message || '') ? Object.assign(new Error(), { code: -32002 }) : e?.bizim ? e : hata('MetaMask: ' + String(e?.message || e || 'yanıt vermedi').slice(0, 160));
+const mm = {
+  tronWeb: { get defaultAddress() { return { base58: mmA?.connected && mmA.address || false }; }, trx: { sign: async tx => {
+    const s = tx.raw_data?.contract?.[0]?.parameter?.value?.owner_address, a = mmA?.address;
+    if (!a || !s || tGoster('0x' + s.slice(2)) !== a) throw hata('MetaMask\'ta seçili Tron hesabı değişti. Doğru hesabı seçip yeniden dene. Hiçbir işlem yapılmadı.');
+    try { return await mmA.signTransaction(tx); } catch (e) { throw mmHata(e); }
+  } } },
+  baglan: async A => {
+    await mmAc(); try { if (!mmA.connected) await mmA.connect(); if (mmA.connected && mmA.address) await mmA.switchChain('0x' + A.id.toString(16)); } catch (e) { throw mmHata(e); }
+    if (!mmA.address) throw hata('MetaMask Tron hesabı vermedi. MetaMask\'ı güncelle, bağlantı penceresinde Tron hesabı olan bir hesap seç. Yalnızca özel anahtarla eklenen hesaplarda Tron olmaz.');
+  },
+  request: async () => { throw Object.assign(new Error('Desteklenmiyor'), { code: 4200 }); }
+};
+// Birden çok Tron cüzdanı varsa hangisinin kullanılacağını kullanıcı seçer; seçim bu tarayıcıda saklanır
+const TCUZYER = 'tp-tron-cuzdan', tronSecim = () => { try { return localStorage.getItem(TCUZYER) || ''; } catch { return ''; } };
+const tronSay = () => (tronIc() ? 1 : 0) + (mmVar() ? 1 : 0);
+const tronCuzdan = () => mmVar() && tronSecim() === 'mm' ? mm : tronIc() || window.tpCuzdan?.tron() || (mmVar() ? mm : null);
+function tronSec() {                         // vazgeçilirse 4001
+  return new Promise((tamam, olmaz) => {
+    document.getElementById('cuzSec')?.remove(); let secildi = false;
+    const w = el('dialog', { id: 'cuzSec' }), v = el('button', { type: 'button', textContent: 'Vazgeç' }), ic = tronIc();
+    const d = [[ic && 'ic', ic && tronTrust(ic) ? 'Trust Wallet' : 'TronLink'], [mmVar() && 'mm', 'MetaMask']].filter(x => x[0]).map(([k, ad]) => { const b = el('button', { type: 'button', textContent: ad }); b.onclick = () => { try { localStorage.setItem(TCUZYER, k); } catch { } secildi = true; w.remove(); tamam(ad); }; return b; });
+    v.onclick = () => w.close(); w.onclose = () => { w.remove(); if (!secildi) olmaz(Object.assign(new Error('Cüzdan seçilmedi.'), { code: 4001 })); };
+    w.append(el('h2', { textContent: 'Tron için hangi cüzdan?' }), el('div', {}, ...d, v)); document.body.append(w); w.showModal();
+  });
+}
+// Kolay Üret ve Eğrili Lansman'da hangi Tron cüzdanının kullanılacağını gösteren satır; tek cüzdan varsa görünmez
+function tronSatir() {
+  const y = el('span'), b = el('button', { type: 'button', textContent: 'Değiştir' }), s = el('div', { className: 'r', hidden: true }, y, b); y.style.alignSelf = 'center';
+  b.onclick = () => tronSec().then(ciz, () => {});
+  const ciz = () => { s.hidden = !AG[agAnahtar()]?.tron || tronSay() < 2; const m = 'Tron cüzdanı: ' + tronAdi(); if (y.textContent !== m) y.textContent = m; };
+  setInterval(ciz, 700); return s;
+}
 // Trust Wallet eklentisi window.tronLink'i kendi üstüne alır; adı o yüzden sunucusundan da anlaşılır
 const tronTrust = w => { const t = window.trustwallet; return !!t && (w === t.tronLink || w === t.tron || (!!w.tronWeb && w.tronWeb === t.tronLink?.tronWeb) || /twnodes\.com/.test(w.tronWeb?.fullNode?.host || '')); };
-const tronAdi = () => { const w = tronCuzdan(); return !w ? '' : w === window.tpCuzdan?.tron() ? window.tpCuzdan.ad('tron') : tronTrust(w) ? 'Trust Wallet' : 'TronLink'; };
+const tronAdi = () => { const w = tronCuzdan(); return !w ? '' : w === mm ? 'MetaMask' : w === window.tpCuzdan?.tron() ? window.tpCuzdan.ad('tron') : tronTrust(w) ? 'Trust Wallet' : 'TronLink'; };
 const tronBul = () => tronCuzdan()?.tronWeb || window.tronWeb;
 const telefon = /Android|iPhone|iPad/i.test(navigator.userAgent);
 async function bagla(A) {
   // Tarayıcıda cüzdan yoksa telefondaki cüzdan uygulamasına bağlanılır
   if (A.tron ? !tronCuzdan() || tronCuzdan() === window.tpCuzdan?.tron() : !evmler.size && !window.ethereum) await window.tpCuzdan?.hazirla(A);
   if (A.tron) {
+    if (tronSay() > 1 && !tronSecim()) await tronSec();
     const w = tronCuzdan();
-    if (!w) throw hata(window.trustwallet ? 'Trust Wallet bulundu ama bu eklenti sitelere Tron bağlantısı açmıyor. Bilgisayarda TronLink kullan ya da bu sayfayı telefonda Trust Wallet uygulamasının içindeki tarayıcıdan aç.' : telefon ? 'Tron cüzdanı bulunamadı. Bu sayfayı TronLink ya da Trust Wallet uygulamasının içindeki tarayıcıdan aç.' : 'Tron cüzdanı bulunamadı. TronLink ya da Trust Wallet eklentisini kur, sonra sayfayı yenile.');
-    try { const y = await w.request?.({ method: 'tron_requestAccounts' }); if (y?.code === 4001) throw y; if (y?.code === 4000) throw Object.assign(new Error(), { code: -32002 }); } catch (e) { if (e?.code === 4001 || e?.code === -32002) throw e; }
+    if (!w) throw hata(window.trustwallet ? 'Trust Wallet bulundu ama bu eklenti sitelere Tron bağlantısı açmıyor. Bilgisayarda TronLink kullan ya da bu sayfayı telefonda Trust Wallet uygulamasının içindeki tarayıcıdan aç.' : telefon ? 'Tron cüzdanı bulunamadı. Bu sayfayı TronLink, MetaMask ya da Trust Wallet uygulamasının içindeki tarayıcıdan aç.' : 'Tron cüzdanı bulunamadı. TronLink, MetaMask ya da Trust Wallet eklentisini kur, sonra sayfayı yenile.');
+    if (w === mm) await mm.baglan(A); else try { const y = await w.request?.({ method: 'tron_requestAccounts' }); if (y?.code === 4001) throw y; if (y?.code === 4000) throw Object.assign(new Error(), { code: -32002 }); } catch (e) { if (e?.code === 4001 || e?.code === -32002) throw e; }
     for (let n = 0; n < 20 && !tronBul()?.defaultAddress?.base58; n++) await bek(150);
     const a = tronBul()?.defaultAddress?.base58;
     if (!a) throw hata('Tron cüzdanın kilitli ya da bağlanmadı. Kilidini açıp yeniden dene.');
@@ -623,6 +666,7 @@ async function kontratCiz() {
 // Tokenı logosuyla cüzdana ekler: true eklendi, false vazgeçildi ya da cüzdan desteklemiyor
 async function cuzdanaEkle(A, adr, sembol, ondalik, logo) {
   const c = await bagla(A), params = { type: A.tron ? 'trc20' : 'ERC20', options: { address: adr, symbol: sembol, decimals: ondalik, ...(logo ? { image: logoAdresi(logo) } : {}) } };
+  if (A.tron && tronCuzdan() === mm) throw hata('MetaMask, Tron tokenlarını siteden eklemeyi desteklemiyor. Adresi kopyalayıp MetaMask\'ta elle ekle.');
   const r = await (A.tron ? tronCuzdan() : c.p).request({ method: 'wallet_watchAsset', params });
   return !(r === false || r?.code === 4001);
 }
@@ -638,7 +682,7 @@ function listeCiz() {
     const cz = el('button', { type: 'button', textContent: 'Cüzdanımda göster' });
     cz.onclick = async () => { cz.disabled = true; try {
       await cuzdanaEkle(A, adr, k.f.sembol, k.f.ondalik, k.f.logo);
-    } catch (e) { if (e?.code !== 4001) yaz('Cüzdana eklenemedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.', 1); } cz.disabled = false; };
+    } catch (e) { if (e?.code !== 4001) yaz(e?.bizim ? e.message : 'Cüzdana eklenemedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.', 1); } cz.disabled = false; };
     const ts = el('div'), tsb = el('button', { type: 'button', textContent: A.tron ? 'TronScan' : 'Logo başvurusu' }); tsb.onclick = () => ts.childNodes.length ? ts.replaceChildren() : ts.append((A.tron ? tronscanKutu : basvuruKutu)(k.ag, adr, k.f));
     s.append(el('div', { className: 'm', textContent: adr }), el('div', { className: 'r' }, kop, cz, el('a', { className: 'b', href: baglanti(k), target: '_blank', rel: 'noopener', textContent: 'Tarayıcıda aç' }), disBag('Token sayfası', tokenSayfasi(k.ag, adr)), kontratDugme(k.ag, adr, k.f.sembol), ...(A.tron || !A.test ? [tsb] : []), ...(BOTAG[k.ag] ? [botDugme(BOTAG[k.ag], adr, k.f.sembol, k.no)] : [])));
     s.append(ts); if (k.kaynak !== undefined) s.append(el('div', { className: 's', textContent: k.kaynak ? 'Kaynak kodu Sourcify\'da doğrulandı.' : 'Kaynak kodu otomatik doğrulanamadı. Token yine çalışır.' }));
@@ -667,6 +711,8 @@ async function uret() {
     if (ayni && onayli !== imza) { onayli = imza; throw hata(ayni.durum === 'tamam' ? 'Bu ad ve sembolle bu ağda zaten bir token ürettin. İkincisini istiyorsan düğmeye bir daha bas.' : 'Bu token\'ın üretimi sürüyor, sonucu bekle. Yine de ikincisini istiyorsan düğmeye bir daha bas.'); }
     onayli = '';
     yaz('Cüzdanında bağlantıyı onayla...'); const c = await bagla(A); f.sahip = c.adr; if (A.tron) f.tron = 1;
+    // MetaMask'ın Tron imzacısı şimdilik kontrat kuran işlemi tanımıyor: logo yüklenmeden ve adres aranmadan söylenir
+    if (A.tron && tronCuzdan() === mm && !mmDenensin) { mmDenensin = true; throw hata(MMYOK + (tronIc() ? ' Yukarıdaki "Değiştir" ile TronLink\'i seç.' : '') + ' Token oluşturulmadı. MetaMask\'ı yeni güncellediysen düğmeye bir daha basıp deneyebilirsin.'); }
     yaz('Ağ ücreti ve bakiye kontrol ediliyor...'); f.bilgi = meta ? 'ipfs://' + 'x'.repeat(59) : ''; let u = await ucret(A, f);
     const bak = A.tron ? BigInt((await istek(A, '/wallet/getaccount', { address: '41' + c.adr.slice(2) })).balance || 0) : BigInt(await rpc(A, 'eth_getBalance', c.adr, 'latest'));
     if (bak < u.ust) throw hata(`Cüzdanda yeterli ${A.para} yok. En az ${sayiYaz(u.ust, u.hane)} ${A.para} gerekli, sende ${sayiYaz(bak, u.hane)} ${A.para} var. Token oluşturulmadı.`);
@@ -695,7 +741,7 @@ async function uret() {
   }
   mesgul = false; $('uret').disabled = net.disabled = false;
 }
-$('f').onsubmit = e => { e.preventDefault(); uret(); };
+$('uret').before(tronSatir()); $('f').onsubmit = e => { e.preventDefault(); uret(); };
 $('ar').oninput = () => { const n = arzOku($('ar').value); $('arb').textContent = n ? okunus(n).replace('.', ',') + ' adet' : ''; };
 $('ar').oninput();
 $('lo').onchange = () => { const d = $('lo').files[0]; $('on2').hidden = !d; if (d) $('on2').src = URL.createObjectURL(d); if (d && !pinVar()) $('pk').hidden = false; };
@@ -770,7 +816,7 @@ const solIsaretle = () => {
 new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
 const logoVar = logoBagla($('lo'));
 ana.after(kk); setInterval(kontratCiz, 400);
-window.tpKolay = { kontratDugme, adresKutu, adresAra, kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan: tron => !!(tron ? window.tpCuzdan?.tron() && tronCuzdan() === window.tpCuzdan.tron() : !evmler.size && !window.ethereum && window.tpCuzdan?.evm()), enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
+window.tpKolay = { kontratDugme, tronSatir, tronSec, tronSay, adresKutu, adresAra, kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan: tron => !!(tron ? window.tpCuzdan?.tron() && tronCuzdan() === window.tpCuzdan.tron() : !evmler.size && !window.ethereum && window.tpCuzdan?.evm()), enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
 // Cüzdan uygulamasının içinde açılınca aynı ağ ve ekranla başlar
 { const q = new URLSearchParams(location.search), ag = q.get('ag'), e = q.get('ekran'); if (AG[ag]) { history.replaceState(null, '', location.pathname + (/^(solo|dbc)$/.test(e) ? '#' + e : '')); const o = [...net.options].find(x => agAnahtar(x.textContent) === ag); if (o && agAnahtar() !== ag) { net.value = o.value; net.dispatchEvent(new Event('change', { bubbles: true })); } } }
@@ -796,6 +842,6 @@ window.fetch = function (i, o) {
   } catch { }
   return y;
 };
-document.head.append(el('script', { src: 'cuzdan.js?v=4' }), el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=11' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=33' }));
+document.head.append(el('script', { src: 'cuzdan.js?v=5' }), el('script', { src: 'entegre.js?v=3' }), el('script', { src: 'egri-lansman.js?v=12' }), el('script', { src: 'karsilik.js?v=3' }), el('script', { src: 'tek-kisilik.js?v=34' }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) await bitir(k); }).catch(() => {});
 })();

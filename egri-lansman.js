@@ -3,7 +3,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('egriLansman')) return;
-const { kontratDugme, logoKural, logoBagla, evmUcret, T_jwt, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { kontratDugme, tronSatir, logoKural, logoBagla, evmUcret, T_jwt, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E;
 const SIFIR = '0x0000000000000000000000000000000000000000', ARZ = 1e9;
 const DOPPLER = { 'eth-main': ['mainnet', 'mainnet', 'ethereum'], 'base-main': ['base', 'base', 'base'], 'bsc-main': ['bsc', 'bnb', 'bsc'], 'base-sepolia': ['baseSepolia', '', ''] };
@@ -340,7 +340,7 @@ async function baslat() {
 }
 $('f').onsubmit = e => { e.preventDefault(); baslat(); };
 const logoVar = logoBagla($('lo'));
-$('yen').onclick = () => listeCiz();
+$('bas2').before(tronSatir()); $('yen').onclick = () => listeCiz();
 $('bas').oninput = $('he').oninput = hedefYaz;
 $('lo').onchange = () => { if ($('lo').files[0] && !pinVar()) $('pk').hidden = false; };
 

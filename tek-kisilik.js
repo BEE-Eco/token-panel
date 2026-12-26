@@ -4,7 +4,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('tekKisilik')) return;
-const { kontratDugme, adresKutu, adresAra, kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan, enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { kontratDugme, tronSec, tronSay, adresKutu, adresAra, kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan, enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E, K;
 const SIFIR = '0x' + '0'.repeat(40);
 // npm: havuz kontratı (NonfungiblePositionManager). Kaynak: Uniswap, PancakeSwap ve SunSwap'ın kendi belgeleri
@@ -348,8 +348,8 @@ function uzakEsitle(A) {
 }
 function cuzdanYaz() {
   const A = AG[acikAg]; $('cu').hidden = !A; if (!A) return; if (uzakCuzdan(A.tron)) uzakEsitle(A);
-  const ad = A.tron ? tronAdi() : evmAdi(); const uzak = uzakCuzdan(A.tron), yolVar = !ad && !evmSayi() && !!window.tpCuzdan?.yol() && !(A.tron && window.trustwallet); $('cuD').hidden = !uzak && (A.tron || evmSayi() < 2 || !ad); $('cuD').textContent = uzak ? 'Bağlantıyı kes' : cuDyazi;
-  const y = yolVar ? 'Cüzdan bağlı değil.' : !A.tron && !ad ? (evmSayi() > 1 ? `${evmSayi()} cüzdan bulundu.` : 'Cüzdan bu tarayıcıda görünmüyor. MetaMask ya da Trust Wallet eklentisini kur, sonra sayfayı yenile.') : bagliAdr ? `${ad} bağlı: ${bagliAdr.slice(0, 6)}…${bagliAdr.slice(-4)}` : ad ? `${ad} bulundu.` : window.trustwallet ? 'Trust Wallet bulundu ama bu eklenti sitelere Tron bağlantısı açmıyor. Bilgisayarda TronLink kullan ya da bu sayfayı telefonda Trust Wallet uygulamasının içindeki tarayıcıdan aç.' : 'Tron cüzdanı bu tarayıcıda görünmüyor. TronLink ya da Trust Wallet eklentisini kur, açık olduğunu kontrol et, sonra sayfayı yenile.';
+  const ad = A.tron ? tronAdi() : evmAdi(); const uzak = uzakCuzdan(A.tron), yolVar = !ad && !evmSayi() && !!window.tpCuzdan?.yol() && !(A.tron && window.trustwallet); $('cuD').hidden = !uzak && ((A.tron ? tronSay() : evmSayi()) < 2 || !ad); $('cuD').textContent = uzak ? 'Bağlantıyı kes' : cuDyazi;
+  const y = yolVar ? 'Cüzdan bağlı değil.' : !A.tron && !ad ? (evmSayi() > 1 ? `${evmSayi()} cüzdan bulundu.` : 'Cüzdan bu tarayıcıda görünmüyor. MetaMask ya da Trust Wallet eklentisini kur, sonra sayfayı yenile.') : bagliAdr ? `${ad} bağlı: ${bagliAdr.slice(0, 6)}…${bagliAdr.slice(-4)}` : ad ? `${ad} bulundu.` : window.trustwallet ? 'Trust Wallet bulundu ama bu eklenti sitelere Tron bağlantısı açmıyor. Bilgisayarda TronLink kullan ya da bu sayfayı telefonda Trust Wallet uygulamasının içindeki tarayıcıdan aç.' : 'Tron cüzdanı bu tarayıcıda görünmüyor. TronLink, MetaMask ya da Trust Wallet eklentisini kur, açık olduğunu kontrol et, sonra sayfayı yenile.';
   if ($('cuY').textContent !== y) $('cuY').textContent = y;
   $('cuB').hidden = !!bagliAdr || !(yolVar || ad || (!A.tron && evmSayi()));
 }
@@ -677,7 +677,7 @@ async function listeCiz() {
     kop.onclick = async () => { try { await navigator.clipboard.writeText(adr); kop.textContent = 'Kopyalandı'; } catch { kop.textContent = 'Kopyalanamadı, elle seç'; } setTimeout(() => { kop.textContent = 'Adresi kopyala'; }, 2000); };
     const bag = (t, href) => el('a', { className: 'b', href, target: '_blank', rel: 'noopener', textContent: t }), r = el('div', { className: 'r' }, kop, bag('Tarayıcıda aç', A.ex + (A.tron ? '/token20/' : '/token/') + adr));
     const cz = el('button', { type: 'button', textContent: 'Cüzdanımda göster' });
-    cz.onclick = async () => { cz.disabled = true; try { await cuzdanaEkle(A, adr, k.f.sembol, k.f.dt, k.f.logo); } catch (e) { if (e?.code !== 4001) yaz('Cüzdana eklenemedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.', 1); } cz.disabled = false; };
+    cz.onclick = async () => { cz.disabled = true; try { await cuzdanaEkle(A, adr, k.f.sembol, k.f.dt, k.f.logo); } catch (e) { if (e?.code !== 4001) yaz(e?.bizim ? e.message : 'Cüzdana eklenemedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.', 1); } cz.disabled = false; };
     r.append(cz);
     if (A.poz) r.append(bag('Likiditeyi yönet', A.poz(k.poz)));
     if (!k.alindi && !k.cekildi && k.fab) { const b = el('button', { type: 'button', textContent: 'Eğrinin tamamını al' }); b.onclick = () => sonradanAl(k); r.append(b); }
@@ -708,7 +708,7 @@ $('ps').onclick = async () => {
   $('pi').value = ''; $('pk').hidden = true; pinataYaz();
 };
 pinataYaz();
-$('cuD').onclick = async () => { try { const t = !!AG[acikAg]?.tron; if (uzakCuzdan(t)) await window.tpCuzdan.kes(t ? 'tron' : 'evm'); else await evmSec(); bagliAdr = sahipAdr = ''; cuzdanYaz(); } catch (e) { if (e?.code !== 4001) hataYaz(e); } };
+$('cuD').onclick = async () => { try { const t = !!AG[acikAg]?.tron; if (uzakCuzdan(t)) await window.tpCuzdan.kes(t ? 'tron' : 'evm'); else if (t) await tronSec(); else await evmSec(); bagliAdr = sahipAdr = ''; cuzdanYaz(); } catch (e) { if (e?.code !== 4001) hataYaz(e); } };
 $('cuB').onclick = async () => { try { await hazirla(); yaz('Cüzdanında bağlantıyı onayla...'); const A = agBilgi(acikAg); bagliYaz(A, await bagla(A)); yaz(''); $('za').value = bagliAdr; zincirdenGetir(bagliAdr); } catch (e) { hataYaz(e); } };
 for (const i of ['ar', 'bu', 'he', 'kaA', 'se']) $(i).oninput = ozetle;
 { const t = formOku().taslak || {}; for (const i of TASLAK) if (t[i]) $(i).value = t[i]; ekAc(); }

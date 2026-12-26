@@ -76,7 +76,7 @@ function baglan(A) {
     v.onclick = () => w.close(); w.onclose = () => son(olmaz, Object.assign(new Error('Cüzdan seçilmedi.'), { code: 4001 }));
     const ac = ad => { const a = el('a', { href: icinde[ad](A), textContent: ad }); a.onclick = () => setTimeout(() => son(olmaz, hata(`Panel ${ad} içinde açılıyor, devamını orada yap.`)), 300); return a; };
     const wl = !KOD ? [] : !telefon ? [] : (A.tron ? ['Trust Wallet', 'Başka cüzdan'] : ['MetaMask', 'Trust Wallet', 'Başka cüzdan']).map(ad => { const a = el('a', { textContent: ad }); a.setAttribute('aria-disabled', 'true'); a.wc = wcAc[ad]; return a; });
-    ic.append(...(A.tron && telefon ? [ac('TronLink')] : []), ...(KOD ? wl : (A.tron ? ['Trust Wallet'] : ['MetaMask', 'Trust Wallet']).map(ac)), v);
+    ic.append(...(A.tron && telefon ? [ac('TronLink'), ac('MetaMask')] : []), ...(KOD ? wl : (A.tron ? ['Trust Wallet'] : ['MetaMask', 'Trust Wallet']).map(ac)), v);
     not.textContent = KOD ? (telefon ? 'Cüzdanını seç.' : 'Karekod hazırlanıyor...') : 'Panel seçtiğin cüzdanın içinde açılır.';
     w.append(el('h2', { textContent: 'Cüzdanı bağla' }), not, ic); document.body.append(w); w.showModal();
     if (KOD) (async () => {
