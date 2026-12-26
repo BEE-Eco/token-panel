@@ -3,7 +3,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('egriLansman')) return;
-const { logoKural, logoBagla, evmUcret, T_jwt, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { kontratDugme, logoKural, logoBagla, evmUcret, T_jwt, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E;
 const SIFIR = '0x0000000000000000000000000000000000000000', ARZ = 1e9;
 const DOPPLER = { 'eth-main': ['mainnet', 'mainnet', 'ethereum'], 'base-main': ['base', 'base', 'base'], 'bsc-main': ['bsc', 'bnb', 'bsc'], 'base-sepolia': ['baseSepolia', '', ''] };
@@ -207,6 +207,7 @@ function satirCiz(k, no) {
   kop.onclick = async () => { try { await navigator.clipboard.writeText(adr); kop.textContent = 'Kopyalandı'; } catch { kop.textContent = 'Kopyalanamadı, elle seç'; } setTimeout(() => { kop.textContent = 'Adresi kopyala'; }, 2000); };
   const bag = (yazi_, href) => el('a', { className: 'b', href, target: '_blank', rel: 'noopener', textContent: yazi_ });
   const dg = el('div', { className: 'r' }, kop, bag('Tarayıcıda aç', A.ex + (A.tron ? '/token20/' : '/token/') + adr));
+  dg.append(kontratDugme(k.ag, adr, k.f.sembol));
   if (BOTAG[k.ag]) dg.append(botDugme(BOTAG[k.ag], adr, k.f.sembol, k.no));
   const d = DOPPLER[k.ag];
   if (d?.[1]) dg.append(bag('Uniswap\'ta al sat', `https://app.uniswap.org/swap?chain=${d[1]}&outputCurrency=${adr}`), bag('Grafik', `https://dexscreener.com/${d[2]}/${adr}`));
