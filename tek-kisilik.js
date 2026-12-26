@@ -4,7 +4,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('tekKisilik')) return;
-const { kontratDugme, tronSec, tronSay, adresKutu, adresAra, kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan, enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { listeDugme, kaldirildi, kontratDugme, tronSec, tronSay, adresKutu, adresAra, kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan, enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E, K;
 const SIFIR = '0x' + '0'.repeat(40);
 // npm: havuz kontratı (NonfungiblePositionManager). Kaynak: Uniswap, PancakeSwap ve SunSwap'ın kendi belgeleri
@@ -157,7 +157,7 @@ const belirsiz = () => hata('Sonuç henüz belli değil. Yeniden başlatmadan ö
 const YERI = 'tek-kisilik', FAB = 'tek-kisilik-fab';
 const json = (k, b) => { try { return JSON.parse(localStorage.getItem(k)) ?? b; } catch { return b; } };
 const liste = () => { const l = json(YERI, []); return Array.isArray(l) ? l : []; };
-const kaydet = k => { try { const l = liste(), n = l.findIndex(x => x.no === k.no); if (n < 0) l.unshift(k); else l[n] = k; localStorage.setItem(YERI, JSON.stringify(l.slice(0, 100))); } catch { } };
+const kaydet = k => { try { const l = liste(), n = l.findIndex(x => x.no === k.no); if (n < 0 && kaldirildi(k.ag, k.adr)) return; if (n < 0) l.unshift(k); else l[n] = k; localStorage.setItem(YERI, JSON.stringify(l.slice(0, 100))); } catch { } };
 const fabYaz = (ag, adr, v) => { try { const f = json(FAB, {}); if (v) f[ag + adr] = v; else delete f[ag + adr]; localStorage.setItem(FAB, JSON.stringify(f)); } catch { } };
 
 /* ---------- lansman adımları ---------- */
@@ -632,7 +632,7 @@ async function agdaBul(ag, S) {
     if (var_) { if (bos && !var_.cekildi) { var_.cekildi = true; kaydet(var_); yeni++; } continue; }
     let adr = '', bilgi = '', karsi = ''; const c = [p.token0.toLowerCase(), p.token1.toLowerCase()];
     for (const [x, y] of [c, [c[1], c[0]]]) if (!adr && x !== weth) try { bilgi = await bir(x, 'contractURI'); if (bilgi && !/^ipfs:/.test(bilgi)) continue; adr = x; karsi = y; } catch (e) { if (e?.ag) throw e; }
-    if (!adr) continue;
+    if (!adr || kaldirildi(ag, adr)) continue;
     const yerel = karsi === weth, [ad, sembol, dt, arz, havuz, para, dk, b] = await Promise.all([bir(adr, 'name'), bir(adr, 'symbol'), bir(adr, 'decimals'), bir(adr, 'totalSupply'), bir(fab, 'getPool', adr, karsi, p.ucret), yerel ? AG[ag].para : bir(karsi, 'symbol'), yerel ? HANE(A) : bir(karsi, 'decimals'), bilgiOku(bilgi)]);
     const para_ = await bir(karsi, 'balanceOf', havuz), eski = L.find(k => k.ag === ag && k.adr === adr);
     const f = { ad, sembol, bilgi, ac: b.ac || '', bag: b.bag || {}, logo: b.logo || '', dt: Number(dt), dk: Number(dk), arz: String(arz / 10n ** dt), ucret: Number(p.ucret), karsi: yerel ? SIFIR : karsi, para, al: true, sahip: S };
@@ -665,13 +665,14 @@ async function fiyatOku(k) {
   return (BigInt(k.adr) < BigInt(karsiA) ? p : 1 / p) * 10 ** (k.f.dt - k.f.dk);
 }
 async function listeCiz() {
-  const l = liste().filter(k => AG[k.ag]), no = ++cizNo; $('yen').hidden = !l.length; if (!l.length) return;
+  const l = liste().filter(k => AG[k.ag]), no = ++cizNo; $('yen').hidden = !l.length; if (!l.length) { $('l').replaceChildren(); return; }
   try { await hazirla(); } catch { return; }
   if (no !== cizNo) return;
   $('l').replaceChildren(...l.map(k => {
     const A = agBilgi(k.ag), s = el('div', { className: 't' }, ...(k.f.logo ? [el('img', { src: logoAdresi(k.f.logo), alt: '', loading: 'lazy' })] : []), el('b', { textContent: `${k.f.ad} (${k.f.sembol})` }), el('div', { className: 's', textContent: `${AG[k.ag].ad}, arz ${BigInt(k.f.arz).toLocaleString('tr-TR')}` }));
     if (k.durum !== 'tamam') { s.append(el('div', { textContent: k.durum === 'olmadi' ? 'Oluşmadı.' : k.durum === 'token' ? 'Token cüzdanında, havuz henüz kurulmadı.' : 'Sonucu bekleniyor...' }));
-      if (k.durum === 'token') { const b = el('button', { type: 'button', textContent: 'Lansmana devam et' }); b.onclick = () => devamEt(k); s.append(el('div', { className: 'm', textContent: goster(A, k.adr) }), el('div', { className: 'r' }, b, kontratDugme(k.ag, goster(A, k.adr), k.f.sembol))); }
+      if (k.durum === 'token') { const b = el('button', { type: 'button', textContent: 'Lansmana devam et' }); b.onclick = () => devamEt(k); s.append(el('div', { className: 'm', textContent: goster(A, k.adr) }), el('div', { className: 'r' }, b, kontratDugme(k.ag, goster(A, k.adr), k.f.sembol)), listeDugme(k.ag, goster(A, k.adr), k.f.sembol, k.no)); }
+      if (k.durum === 'olmadi') s.append(listeDugme(k.ag, '', k.f.sembol, k.no));
       return s; }
     const adr = goster(A, k.adr), kop = el('button', { type: 'button', textContent: 'Adresi kopyala' }), fi = el('div', { textContent: 'Fiyat okunuyor...' });
     kop.onclick = async () => { try { await navigator.clipboard.writeText(adr); kop.textContent = 'Kopyalandı'; } catch { kop.textContent = 'Kopyalanamadı, elle seç'; } setTimeout(() => { kop.textContent = 'Adresi kopyala'; }, 2000); };
@@ -692,14 +693,14 @@ async function listeCiz() {
     const hvz = goster(A, k.havuz); r.append(bag('Token sayfası', tokenSayfasi(k.ag, adr, hvz)), kontratDugme(k.ag, adr, k.f.sembol));
     if (A.tron || !AG[k.ag].test) ac('ts', el('button', { type: 'button', textContent: A.tron ? 'TronScan' : 'Logo başvurusu' }), async () => (A.tron ? tronscanKutu : basvuruKutu)(k.ag, adr, { ...k.f, ...(k.f.bag || {}) }, hvz));
     ac('ag', el('button', { type: 'button', textContent: 'Başka ağda kur' }), async () => el('div', { className: 'r' }, ...[...net.options].filter(o => { const a = agAnahtar(o.textContent); return a && a !== k.ag && !o.disabled; }).map(o => { const b = el('button', { type: 'button', textContent: AG[agAnahtar(o.textContent)].ad }); b.onclick = () => baskaAg(k, o); return b; })));
-    s.append(el('div', { className: 'm', textContent: adr }), fi, hv, ko, el('div', { className: 's', textContent: `Likidite NFT no: ${k.poz}${k.kaynak ? '. Kaynak kodu Sourcify\'da doğrulandı.' : ''}` }), r, alt);
+    s.append(el('div', { className: 'm', textContent: adr }), fi, hv, ko, el('div', { className: 's', textContent: `Likidite NFT no: ${k.poz}${k.kaynak ? '. Kaynak kodu Sourcify\'da doğrulandı.' : ''}` }), r, alt, listeDugme(k.ag, adr, k.f.sembol, k.no));
     fiyatOku(k).then(p => { if (no === cizNo) fi.textContent = `Havuzdaki fiyat: ${bicim(p)} ${k.f.para}`; }).catch(() => { fi.textContent = 'Fiyat şu an okunamadı.'; });
     return s;
   }));
 }
 $('f').onsubmit = e => { e.preventDefault(); baslat(); };
 const logoVar = logoBagla($('lo'));
-$('yen').onclick = listeCiz; $('zb').onclick = () => zincirdenGetir($('za').value); $('za').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('zb').click(); } };
+addEventListener('tp-liste', () => { listeCiz(); }); $('yen').onclick = listeCiz; $('zb').onclick = () => zincirdenGetir($('za').value); $('za').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('zb').click(); } };
 $('pb').onclick = () => { $('pk').hidden = !$('pk').hidden; if (!$('pk').hidden) $('pi').focus(); };
 $('ps').onclick = async () => {
   const j = $('pi').value.trim();

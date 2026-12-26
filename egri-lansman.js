@@ -3,7 +3,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('egriLansman')) return;
-const { kontratDugme, tronSatir, logoKural, logoBagla, evmUcret, T_jwt, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { listeDugme, kaldirildi, kontratDugme, tronSatir, logoKural, logoBagla, evmUcret, T_jwt, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E;
 const SIFIR = '0x0000000000000000000000000000000000000000', ARZ = 1e9;
 const DOPPLER = { 'eth-main': ['mainnet', 'mainnet', 'ethereum'], 'base-main': ['base', 'base', 'base'], 'bsc-main': ['bsc', 'bnb', 'bsc'], 'base-sepolia': ['baseSepolia', '', ''] };
@@ -114,7 +114,7 @@ async function sunpumpDurum(k) {
 /* ---------- kayıt ---------- */
 const YER = 'egri-lansman';
 const liste = () => { try { const l = JSON.parse(localStorage.getItem(YER)); return Array.isArray(l) ? l : []; } catch { return []; } };
-const kaydet = k => { try { const l = liste(), n = l.findIndex(x => x.no === k.no); if (n < 0) l.unshift(k); else l[n] = k; localStorage.setItem(YER, JSON.stringify(l.slice(0, 100))); } catch { } };
+const kaydet = k => { try { const l = liste(), n = l.findIndex(x => x.no === k.no); if (n < 0 && kaldirildi(k.ag, k.adr)) return true; if (n < 0) l.unshift(k); else l[n] = k; localStorage.setItem(YER, JSON.stringify(l.slice(0, 100))); } catch { } };
 
 /* ---------- ekran ---------- */
 const kutu = document.createElement('section'); kutu.id = 'egriLansman'; kutu.hidden = true; kutu.setAttribute('aria-label', 'Eğrili Lansman');
@@ -202,7 +202,7 @@ const goster = (A, a) => A.tron ? tGoster(a) : E.getAddress(a);
 function satirCiz(k, no) {
   const A = agBilgi(k.ag); if (!AG[k.ag]) return '';
   const s = el('div', { className: 't' }, el('b', { textContent: `${k.f.ad} (${k.f.sembol})` }), el('div', { className: 's', textContent: A.ad }));
-  if (k.durum !== 'tamam') { s.append(el('div', { textContent: k.durum === 'olmadi' ? 'Oluşmadı.' : 'Sonucu bekleniyor...' })); return s; }
+  if (k.durum !== 'tamam') { s.append(el('div', { textContent: k.durum === 'olmadi' ? 'Oluşmadı.' : 'Sonucu bekleniyor...' })); if (k.durum === 'olmadi') s.append(listeDugme(k.ag, '', k.f.sembol, k.no)); return s; }
   const adr = goster(A, k.adr), kop = el('button', { type: 'button', textContent: 'Adresi kopyala' });
   kop.onclick = async () => { try { await navigator.clipboard.writeText(adr); kop.textContent = 'Kopyalandı'; } catch { kop.textContent = 'Kopyalanamadı, elle seç'; } setTimeout(() => { kop.textContent = 'Adresi kopyala'; }, 2000); };
   const bag = (yazi_, href) => el('a', { className: 'b', href, target: '_blank', rel: 'noopener', textContent: yazi_ });
@@ -212,7 +212,7 @@ function satirCiz(k, no) {
   const d = DOPPLER[k.ag];
   if (d?.[1]) dg.append(bag('Uniswap\'ta al sat', `https://app.uniswap.org/swap?chain=${d[1]}&outputCurrency=${adr}`), bag('Grafik', `https://dexscreener.com/${d[2]}/${adr}`));
   const bilgi = el('div', { textContent: 'Durum okunuyor...' });
-  s.append(el('div', { className: 'm', textContent: adr }), dg, bilgi);
+  s.append(el('div', { className: 'm', textContent: adr }), dg, bilgi, listeDugme(k.ag, adr, k.f.sembol, k.no));
   (async () => {
     try {
       if (A.tron) {
@@ -340,7 +340,7 @@ async function baslat() {
 }
 $('f').onsubmit = e => { e.preventDefault(); baslat(); };
 const logoVar = logoBagla($('lo'));
-$('bas2').before(tronSatir()); $('yen').onclick = () => listeCiz();
+$('bas2').before(tronSatir()); $('yen').onclick = () => listeCiz(); addEventListener('tp-liste', () => { listeCiz(); });
 $('bas').oninput = $('he').oninput = hedefYaz;
 $('lo').onchange = () => { if ($('lo').files[0] && !pinVar()) $('pk').hidden = false; };
 
