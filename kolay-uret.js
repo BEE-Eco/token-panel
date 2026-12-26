@@ -534,7 +534,7 @@ function tronscanKutu(ag, adr, t, havuz) {
     el('p', { className: 's', textContent: 'Elle göndermek istersen: "Formu aç". Açıklama, logo, site ve e-posta zorunlu.' })];
   if (t.tron) {
     const k = el('button', { type: 'button', textContent: 'Kaynak dosyasını indir' }); k.onclick = async () => { await yukle(); indir('SabitArzToken.sol', new Blob([K.tron.kaynak], { type: 'text/plain' })); };
-    s.push(el('b', { textContent: 'Kod doğrulama' }), el('p', { className: 's', textContent: 'Main Contract: SabitArzToken. Compiler: tron_v0.8.20. License: MIT. Optimization: Activated. Runs: 200. Diğerleri olduğu gibi kalır.' }), el('div', { className: 'r' }, k, kop('Adres', adr), bag('Doğrulama sayfası', A.ex + '/contracts/verify')));
+    s.push(el('b', { textContent: 'Kod doğrulama' }), el('p', { className: 's', textContent: 'Main Contract: SabitArzToken. Compiler: tron_v0.8.20. License: MIT. Optimization: Activated. Runs: 200. VM version: shanghai (istanbul seçili gelir, değiştir). Metadata Hash: Compiler default. Dosya adı SabitArzToken.sol kalmalı.' }), el('div', { className: 'r' }, k, kop('Adres', adr), bag('Doğrulama sayfası', A.ex + '/contracts/verify')));
   }
   return el('div', {}, ...s, ...geckoForm(ag, adr, havuz));
 }
@@ -576,7 +576,7 @@ async function kontratIndir(ag, adr, ad) {     // indirir, ne indirdiğini söyl
   if (!kod) throw hata(`Bu adreste ${A.ad} ağında kontrat yok.`);
   const bas = (n, s, o) => [`${ad || n} | ${A.ad} | ${adr}`, `Kontrat: ${n} | Derleyici: ${s} | Optimizasyon: ${o?.optimizer?.enabled ? 'açık, ' + o.optimizer.runs : 'kapalı'} | EVM: ${o?.evmVersion || 'varsayılan'}`];
   // Tron dosyası olduğu gibi ve kendi adıyla verilir: dosya adı da derlenen koda işlenir, TronScan aynısını ister
-  if (A.tron && kodTutar(K.tron.kod, kod)) { indir('SabitArzToken.sol', new Blob([K.tron.kaynak], { type: 'text/plain' })); return 'Kontratın kaynak kodu indirildi. Ağdaki kodla aynı. TronScan doğrulaması için dosya adını değiştirme (SabitArzToken.sol). Main Contract: SabitArzToken, Compiler: tron_v0.8.20, Optimization: Activated, Runs: 200.'; }
+  if (A.tron && kodTutar(K.tron.kod, kod)) { indir('SabitArzToken.sol', new Blob([K.tron.kaynak], { type: 'text/plain' })); return 'Kontratın kaynak kodu indirildi. Ağdaki kodla aynı. TronScan doğrulaması için dosya adını değiştirme (SabitArzToken.sol). Main Contract: SabitArzToken, Compiler: tron_v0.8.20, Optimization: Activated, Runs: 200, VM version: shanghai.'; }
   for (const x of [K, TK]) if (x && [x.kod, x.hazirKod].some(k => k && kodTutar(k, kod))) { ver('sol', solDosya(bas('SabitArzToken', x.surum, x.girdi.settings), x.surum, x.girdi.sources)); return 'Kontratın kaynak kodu indirildi. Ağdaki kodla aynı.' + (A.tron ? ' Bu token eski sürümle, Tron\'un kendi derleyicisi dışında derlendi. TronScan doğrulaması tutmaz.' : ''); }
   if (!A.tron) try {
     const y = await fetch(`https://sourcify.dev/server/v2/contract/${A.id}/${E.getAddress(adr)}?fields=sources,compilation`, { signal: AbortSignal.timeout(15000) }), s = y.ok ? await y.json() : null;
