@@ -179,5 +179,5 @@ async function ac(ag, adr, ad) {
   if (!b) { basla(); return; }
   await calis(async () => { yaz('Önceki yakmanın sonucu okunuyor...'); await sonucla(b, 2); }); if (b.durum === 'bekliyor') bekleyen(b); else if (b.durum === 'tamam') bitti(b); else basla();
 }
-window.tpYak = { ac, solIslem, OLU };
+window.tpYak = { ac, solIslem, OLU, SOL, PROG, solRpc, solCuzdan, solDuz };
 })();

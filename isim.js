@@ -1,24 +1,32 @@
-/* İsim değiştirme: Kolay Üret'te "İsim sonradan değiştirilebilsin" seçilerek kurulan tokenlar (IsimliToken, isim-kontrat.json).
-   kolay-uret.js ve yak.js'ten sonra yüklenir, pencere biçimi yak.js'inkidir. Özel anahtar istemez; işlem yalnızca tokenı kuran cüzdandan gider. */
+/* İsim değiştirme. Ethereum, Base, BNB, Tron: "İsim sonradan değiştirilebilsin" seçilerek kurulan tokenlar (IsimliToken, isim-kontrat.json).
+   Solana: tokenın isim kaydı (Metaplex ya da Token-2022) kilitli değilse, o kaydın yetkili cüzdanı değiştirir.
+   Pencere biçimi ve Solana bağlantısı yak.js'inkidir. Özel anahtar istemez; işlem yalnızca yetkili cüzdandan gider. */
 (() => {
 const T = window.tpKolay; if (!T || window.tpIsim) return;
-const { AG, bek, hata, istek, rpc, bagla, tronBul, evmUcret, enerji, sayiYaz, byt, goster, disBag, taklit, isimKaydet } = T;
+const { AG, tCoz, bek, hata, istek, rpc, bagla, tronBul, evmUcret, enerji, sayiYaz, byt, goster, disBag, taklit, isimKaydet } = T;
 const el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
 const hex41 = a => '41' + a.slice(2).toLowerCase(), kisa = a => a.slice(0, 6) + '…' + a.slice(-4);
 let E, I, acik = null, mesgul = false;
+const agBul = ag => AG[ag] || window.tpYak?.SOL[ag];
 
 /* ---------- kayıt: sonucu belli olmayan işlem ikinci kez gönderilmesin ---------- */
 const YER = 'tp-isim', liste = () => { try { const l = JSON.parse(localStorage.getItem(YER)); return Array.isArray(l) ? l : []; } catch { return []; } };
 const kaydet = k => { try { localStorage.setItem(YER, JSON.stringify([k, ...liste().filter(x => x.no !== k.no)].slice(0, 50))); } catch { } };
-const islemBag = k => { const A = AG[k.ag]; return disBag('İşlemi aç', A.ex + (A.tron ? '/transaction/' : '/tx/') + k.hash); };
+const islemBag = k => { const A = agBul(k.ag); return disBag('İşlemi aç', A.sol ? `https://explorer.solana.com/tx/${k.hash}${A.ek}` : A.ex + (A.tron ? '/transaction/' : '/tx/') + k.hash); };
 
 /* ---------- ağ ---------- */
 async function oku(A, to, ad) {
   const data = I.encodeFunctionData(ad, []);
-  const c = A.tron ? '0x' + ((await istek(A, '/wallet/triggerconstantcontract', { owner_address: '41' + '0'.repeat(40), contract_address: hex41(to), data: data.slice(2) })).constant_result?.[0] || '') : await rpc(A, 'eth_call', { to, data }, 'latest');
-  if (!c || c === '0x') throw hata('Token ağdan okunamadı. Biraz sonra yeniden dene.'); return I.decodeFunctionResult(ad, c)[0];
+  let c = '';
+  if (A.tron) { const r = await istek(A, '/wallet/triggerconstantcontract', { owner_address: '41' + '0'.repeat(40), contract_address: hex41(to), data: data.slice(2) }); if (r.transaction?.ret?.[0]?.ret !== 'FAILED') c = '0x' + (r.constant_result?.[0] || ''); }
+  else try { c = await rpc(A, 'eth_call', { to, data }, 'latest'); } catch (e) { if (!e.rpc || !/revert/i.test(e.message)) throw e; }
+  if (!c || c === '0x') throw hata('Token ağdan okunamadı. Biraz sonra yeniden dene.', { bos: true }); return I.decodeFunctionResult(ad, c)[0];
 }
-const durum = async (A, adr) => { const [ad, sembol, sahip, kilitli] = await Promise.all(['name', 'symbol', 'isimSahibi', 'isimKilitli'].map(x => oku(A, adr, x))); return { ad, sembol, sahip: sahip.toLowerCase(), kilitli }; };
+async function durum(A, adr) {
+  const [ad, sembol] = await Promise.all([oku(A, adr, 'name'), oku(A, adr, 'symbol')]);
+  try { const [sahip, kilitli] = await Promise.all([oku(A, adr, 'isimSahibi'), oku(A, adr, 'isimKilitli')]); return { ad, sembol, sahip: sahip.toLowerCase(), kilitli }; }
+  catch (e) { if (!e.bos) throw e; return { ad, sembol, kilitli: true, neden: 'Bu token, isim değiştirme seçeneği olmadan kurulmuş. Adı kontratta kalıcıdır, kimse değiştiremez.' }; }
+}
 const RET = 'Ağ bu işlemi kabul etmedi. Hiçbir şey değişmedi.';
 async function planla(A, kim, to, data) {    // göndermeden ağda dener, ücreti hesaplar
   let u;
@@ -48,16 +56,73 @@ async function gonder(A, h, p, k, yaz) {
     if (!/^0x[0-9a-f]{64}$/i.test(k.hash || '')) throw hata('Cüzdan işlem numarası vermedi. Yeniden denemeden önce cüzdanındaki son işlemlere bak.'); kaydet(k);
   }
 }
+/* ---------- Solana ---------- */
+// Token-2022'de isim tokenın kendi kaydında, eski SPL Token'da Metaplex kaydında durur. Kayıttaki logo adresi, pay ve diğer bilgiler aynen korunur
+const MPL = 'metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s', SISTEM = '11111111111111111111111111111111', BIRLIK = (...p) => { const c = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of p) { c.set(x, i); i += x.length; } return c; };
+const utf = s => new TextEncoder().encode(s), u32 = n => { const d = new Uint8Array(4); new DataView(d.buffer).setUint32(0, n, true); return d; }, sYazi = s => BIRLIK(u32(utf(s).length), utf(s));
+const mplAdres = mint => { const { PublicKey } = window.tpSol; return PublicKey.findProgramAddressSync([utf('metadata'), new PublicKey(MPL).toBytes(), new PublicKey(mint).toBytes()], new PublicKey(MPL))[0].toString(); };
+function mplCoz(b) {
+  const g = new DataView(b.buffer, b.byteOffset, b.byteLength); let i = 65; const al = n => { if (i + n > b.length) throw hata('Tokenın isim kaydı okunamadı.'); i += n; return b.slice(i - n, i); }, metin = () => { const n = g.getUint32(i, true); i += 4; return new TextDecoder().decode(al(n)).replace(/\0+$/, ''); };
+  if (b[0] !== 4) throw hata('Tokenın isim kaydı tanınmadı.');
+  const sec = f => { const t = al(1); return t[0] ? BIRLIK(t, f()) : t; }, r = { sahip: E.encodeBase58(b.slice(1, 33)), ad: metin(), sembol: metin(), uri: metin() };
+  r.pay = BIRLIK(al(2), sec(() => { const n = g.getUint32(i, true); return al(4 + n * 34); })); al(1); r.acik = al(1)[0] === 1;
+  // Sondaki alanlar eski kayıtlarda bulunmayabilir
+  const son = f => i < b.length ? sec(f) : new Uint8Array(1); son(() => al(1)); son(() => al(1)); r.ek = BIRLIK(son(() => al(33)), son(() => al(17))); return r;
+}
+async function solDurum(ag, mint) {
+  const { solRpc, PROG } = window.tpYak, m = (await solRpc(ag, 'getAccountInfo', mint, { encoding: 'jsonParsed', commitment: 'confirmed' }))?.value;
+  if (!m || !PROG.includes(m.owner) || m.data?.parsed?.type !== 'mint') throw hata(`Bu adreste ${agBul(ag).ad} ağında token yok.`);
+  const x = (m.data.parsed.info.extensions || []).find(y => y.extension === 'tokenMetadata')?.state;
+  if (x) return { t22: m.owner, boy: Number(m.space ?? m.data.space), lamport: m.lamports, ad: x.name, sembol: x.symbol, sahip: x.updateAuthority || '', kilitli: !x.updateAuthority || x.updateAuthority === SISTEM };
+  const kayit = mplAdres(mint), h = (await solRpc(ag, 'getAccountInfo', kayit, { encoding: 'base64', commitment: 'confirmed' }))?.value;
+  if (!h || h.owner !== MPL) return { ad: 'isimsiz', sembol: '-', kilitli: true, neden: 'Bu tokenın ağda isim kaydı yok, buradan isim verilemez.' };
+  const r = mplCoz(Uint8Array.from(atob(h.data[0]), c => c.charCodeAt(0))); return { kayit, ...r, kilitli: !r.acik || r.sahip === SISTEM };
+}
+// Metaplex: UpdateMetadataAccountV2 (15). Token-2022: UpdateField ve UpdateAuthority komutları
+async function solIslem(ag, h, fn, arg, blok) {
+  const { PublicKey, Transaction, TransactionInstruction } = window.tpSol, t = new Transaction({ feePayer: new PublicKey(h.sahip), recentBlockhash: blok });
+  const ekle = (prog, data, ...k) => t.add(new TransactionInstruction({ programId: new PublicKey(prog), data, keys: k.map(([a, isSigner, isWritable]) => ({ pubkey: new PublicKey(a), isSigner, isWritable })) }));
+  if (h.t22) {
+    const hs = [[h.adr, false, true], [h.sahip, true, false]];
+    if (fn === 'ismiKilitle') return ekle(h.t22, BIRLIK([215, 228, 166, 228, 84, 100, 86, 123], new Uint8Array(32)), ...hs), t;
+    const fark = utf(arg[0]).length - utf(h.ad).length + utf(arg[1]).length - utf(h.sembol).length;
+    if (fark > 0) {                            // kayıt büyürse ağın istediği küçük depozito eklenir
+      const eksik = await window.tpYak.solRpc(ag, 'getMinimumBalanceForRentExemption', h.boy + fark) - h.lamport;
+      if (eksik > 0) { const d = new Uint8Array(12); d[0] = 2; new DataView(d.buffer).setBigUint64(4, BigInt(eksik), true); ekle(SISTEM, d, [h.sahip, true, true], [h.adr, false, true]); }
+    }
+    arg.forEach((v, n) => { if (v !== [h.ad, h.sembol][n]) ekle(h.t22, BIRLIK([221, 233, 49, 45, 181, 202, 220, 200, n], sYazi(v)), ...hs); }); return t;
+  }
+  const d = fn === 'ismiKilitle' ? [15, 0, 0, 0, 1, 0] : BIRLIK([15, 1], sYazi(arg[0]), sYazi(arg[1]), sYazi(h.uri), h.pay, h.ek, [0, 0, 0]);
+  return ekle(MPL, Uint8Array.from(d), [h.kayit, false, true], [h.sahip, true, false]), t;
+}
+async function solPlan(ag, h, fn, arg) {
+  const { solRpc, solDuz } = window.tpYak, [bak, b] = await Promise.all([solRpc(ag, 'getBalance', h.sahip, { commitment: 'confirmed' }), solRpc(ag, 'getLatestBlockhash', { commitment: 'confirmed' })]);
+  if (BigInt(bak.value) < 10000n) throw hata('Ağ ücreti için cüzdanında yeterli SOL yok. Hiçbir şey değişmedi.');
+  const r = (await solRpc(ag, 'simulateTransaction', btoa(String.fromCharCode(...solDuz(await solIslem(ag, h, fn, arg, b.value.blockhash)))), { encoding: 'base64', sigVerify: false, commitment: 'confirmed' })).value;
+  if (r.err) throw hata(RET + ' Neden: ' + ((r.logs || []).filter(x => /error|insufficient|failed/i.test(x)).slice(-1)[0] || JSON.stringify(r.err)).slice(0, 160));
+  return { fn, arg, ucret: 'yaklaşık 0,00001 SOL' };
+}
+async function solGonder(h, p, k, yaz) {
+  const { solRpc, solCuzdan } = window.tpYak, w = solCuzdan(); if (w.publicKey?.toString() !== h.sahip) throw hata('Cüzdandaki hesap değişti. Pencereyi kapatıp yeniden başla. Hiçbir şey değişmedi.');
+  const b = (await solRpc(k.ag, 'getLatestBlockhash', { commitment: 'confirmed' })).value, ham = (await w.signTransaction(await solIslem(k.ag, h, p.fn, p.arg, b.blockhash))).serialize();
+  Object.assign(k, { hash: E.encodeBase58(ham.slice(1, 65)), son: b.lastValidBlockHeight }); kaydet(k); yaz('Ağa gönderiliyor...');
+  try { await solRpc(k.ag, 'sendTransaction', btoa(String.fromCharCode(...ham)), { encoding: 'base64', preflightCommitment: 'confirmed' }); }
+  catch (e) { if (e.rpc && /simulation failed|signature verification/i.test(e.message)) { const s = (await solRpc(k.ag, 'getSignatureStatuses', [k.hash]).catch(() => null))?.value; if (s && !s[0]) { k.durum = 'olmadi'; kaydet(k); throw hata('Ağ işlemi kabul etmedi, hiçbir şey değişmedi.'); } } }
+}
 async function sonucla(k, tur = 60) {
-  const A = AG[k.ag];
+  const A = agBul(k.ag), solRpc = window.tpYak?.solRpc;
   for (let n = 0; n < tur && k.durum === 'bekliyor'; n++) {
     try {
-      if (A.tron) {
+      if (A.sol) {
+        const bak = async () => (await solRpc(k.ag, 'getSignatureStatuses', [k.hash], { searchTransactionHistory: true })).value[0], s = await bak();
+        if (s?.err) k.durum = 'olmadi'; else if (/^(confirmed|finalized)$/.test(s?.confirmationStatus || '')) k.durum = 'tamam';
+        else if (!s && await solRpc(k.ag, 'getBlockHeight', { commitment: 'finalized' }) > k.son + 20 && !await bak()) k.durum = 'olmadi';
+      } else if (A.tron) {
         const i = await istek(A, '/wallet/gettransactioninfobyid', { value: k.hash }); if (i.id) k.durum = i.result === 'FAILED' || (i.receipt?.result && i.receipt.result !== 'SUCCESS') ? 'olmadi' : 'tamam';
         else if ((await istek(A, '/walletsolidity/getnowblock', {})).block_header?.raw_data?.timestamp > k.son + 60000 && !(await istek(A, '/wallet/gettransactioninfobyid', { value: k.hash })).id) k.durum = 'olmadi';
       } else { const r = await rpc(A, 'eth_getTransactionReceipt', k.hash); if (r) k.durum = BigInt(r.status) === 1n ? 'tamam' : 'olmadi'; }
     } catch (e) { if (!e.ag && !e.rpc) throw e; }
-    if (k.durum === 'bekliyor' && n < tur - 1) await bek(3000);
+    if (k.durum === 'bekliyor' && n < tur - 1) await bek(A.sol ? 1500 : 3000);
   }
   if (k.durum !== 'bekliyor') kaydet(k); return k.durum;
 }
@@ -65,10 +130,10 @@ async function sonucla(k, tur = 60) {
 /* ---------- pencere ---------- */
 const hataYazi = e => { const m = e?.message || String(e); return e?.code === 4001 || /reject|cancel|denied|declined/i.test(m) ? 'Cüzdanda onaylamadın. Hiçbir şey değişmedi.' : e?.code === -32002 ? 'Cüzdanında bekleyen bir istek var. Cüzdanı açıp onu yanıtla.' : e?.bizim ? m : 'Hata: ' + m.slice(0, 200); };
 const dg = (m, f, c = '') => { const b = el('button', { type: 'button', textContent: m, className: c }); b.onclick = f; return b; };
-async function ac(t) {                       // t: Kolay Üret kaydı
-  const A = AG[t.ag]; if (!A || acik || document.getElementById('yakOrtu')) return; const onceki = document.activeElement, adr = t.adr.toLowerCase();
+async function ac(t) {                       // t: { ag, adr }
+  const A = agBul(t.ag); if (!A || acik || document.getElementById('yakOrtu')) return; const onceki = document.activeElement, adr = A.sol ? t.adr : A.tron && /^T/.test(t.adr) ? tCoz(t.adr).toLowerCase() : t.adr.toLowerCase(), yazi = a => A.sol ? a : goster(A, a);
   const ic = el('div'), d = el('p', { className: 'd', hidden: true }), kap = dg('Kapat', () => kapat()), bas = el('h2', { id: 'yakBas', textContent: 'Token ismini değiştir', tabIndex: -1 });
-  const k_ = el('div', { id: 'yakKutu' }, bas, el('p', { className: 's', textContent: `${A.test ? 'Deneme ağı' : 'GERÇEK AĞ'}: ${A.ad} · ${goster(A, adr)}` }), ic, d, el('div', { className: 'r' }, kap)), o = acik = el('div', { id: 'yakOrtu' }, k_);
+  const k_ = el('div', { id: 'yakKutu' }, bas, el('p', { className: 's', textContent: `${A.test ? 'Deneme ağı' : 'GERÇEK AĞ'}: ${A.ad} · ${yazi(adr)}` }), ic, d, el('div', { className: 'r' }, kap)), o = acik = el('div', { id: 'yakOrtu' }, k_);
   k_.setAttribute('role', 'dialog'); k_.setAttribute('aria-modal', 'true'); k_.setAttribute('aria-labelledby', 'yakBas'); d.setAttribute('role', 'status');
   const tus = e => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) kapat(); };
   const kapat = () => { if (mesgul) return; removeEventListener('keydown', tus); o.remove(); acik = null; onceki?.focus?.(); };
@@ -76,29 +141,31 @@ async function ac(t) {                       // t: Kolay Üret kaydı
   const calis = async f => { if (mesgul) return; mesgul = true; for (const b of k_.querySelectorAll('button,input')) b.disabled = true; try { await f(); } catch (e) { yaz(hataYazi(e), 1); } mesgul = false; for (const b of k_.querySelectorAll('button,input')) b.disabled = false; };
   addEventListener('keydown', tus); document.body.append(o); bas.focus();
   let h; const satir = (a, b) => el('p', {}, el('b', { textContent: a + ' ' }), b);
-  const oku_ = async () => { h = { adr, ...await durum(A, adr) }; isimKaydet(t.no, h.ad, h.sembol); };
+  const oku_ = async () => { h = { adr, ...await (A.sol ? solDurum(t.ag, adr) : durum(A, adr)) }; if (!h.neden) isimKaydet(t.ag, adr, h.ad, h.sembol); };
   const form = () => {
     const simdi = satir('Şu anki isim:', `${h.ad} (${h.sembol})`);
-    if (h.kilitli) { ic.replaceChildren(simdi, el('p', { textContent: 'İsim kalıcı olarak kilitli, artık kimse değiştiremez.' })); return; }
-    const a = el('input', { id: 'isA', maxLength: 50, autocomplete: 'off', value: h.ad }), s = el('input', { id: 'isS', maxLength: 12, autocomplete: 'off', value: h.sembol });
+    if (h.kilitli) { ic.replaceChildren(simdi, el('p', { textContent: h.neden || 'İsim kalıcı olarak kilitli, artık kimse değiştiremez.' })); return; }
+    const a = el('input', { id: 'isA', maxLength: A.sol ? 32 : 50, autocomplete: 'off', value: h.ad }), s = el('input', { id: 'isS', maxLength: A.sol ? 10 : 12, autocomplete: 'off', value: h.sembol });
     const devam = dg('Devam', () => calis(async () => {
       const ad = a.value.trim(), sembol = s.value.trim(); if (!ad || !sembol) throw hata('Adı ve sembolü yaz.');
       if (ad === h.ad && sembol === h.sembol) throw hata('Yeni isim eskisiyle aynı.');
+      if (A.sol && (utf(ad).length > 32 || utf(sembol).length > 10)) throw hata('Solana\'da ad en fazla 32, sembol en fazla 10 karakter olabilir (Türkçe harfler 2 sayılır).');
       const x = taklit(ad, sembol); if (x) throw hata(x[1]);
-      await hazirla('isimDegistir', [ad, sembol], p => [satir('Eski:', `${h.ad} (${h.sembol})`), satir('Yeni:', `${ad} (${sembol})`), satir('Ağ ücreti:', p.ucret), el('p', { textContent: 'Değişiklik zincirde kalıcı olarak görünür. TronScan, borsa siteleri ve cüzdanlar eski ismi göstermeye devam edebilir.' })], 'İsmi değiştir', `${ad} (${sembol})`);
+      await hazirla('isimDegistir', [ad, sembol], p => [satir('Eski:', `${h.ad} (${h.sembol})`), satir('Yeni:', `${ad} (${sembol})`), satir('Ağ ücreti:', p.ucret), el('p', { textContent: `Değişiklik zincirde kalıcı olarak görünür. ${A.tron ? 'TronScan' : A.sol ? 'Solscan' : 'Etherscan gibi tarayıcılar'}, borsa siteleri ve cüzdanlar eski ismi bir süre ya da kalıcı olarak göstermeye devam edebilir.` })], 'İsmi değiştir', `${ad} (${sembol})`);
     }), 'a');
     a.onkeydown = s.onkeydown = e => { if (e.key === 'Enter') devam.click(); };
     ic.replaceChildren(simdi, el('label', { htmlFor: 'isA', textContent: 'Yeni ad' }), el('div', { className: 'r', style: 'margin-top:0' }, a), el('label', { htmlFor: 'isS', textContent: 'Yeni sembol' }), el('div', { className: 'r', style: 'margin-top:0' }, s), el('div', { className: 'r' }, devam,
-      dg('İsmi kalıcı kilitle', () => calis(() => hazirla('ismiKilitle', [], p => [satir('Kalacak isim:', `${h.ad} (${h.sembol})`), satir('Ağ ücreti:', p.ucret), el('p', {}, el('b', { textContent: 'Geri alınamaz. Sen dahil kimse ismi bir daha değiştiremez.' }))], 'Kalıcı olarak kilitle', '')))));
+      dg('İsmi kalıcı kilitle', () => calis(() => hazirla('ismiKilitle', [], p => [satir('Kalacak isim:', `${h.ad} (${h.sembol})`), satir('Ağ ücreti:', p.ucret), el('p', {}, el('b', { textContent: 'Geri alınamaz. Sen dahil kimse ismi bir daha değiştiremez.' + (A.sol ? ' Logo ve açıklama adresi de aynı kayıtta olduğu için onlar da kilitlenir.' : '') }))], 'Kalıcı olarak kilitle', '')))));
   };
   const hazirla = async (fn, arg, ozet, dugme, yeni) => {
-    yaz('Cüzdanında bağlantıyı onayla...'); const c = await bagla(A);
-    if (c.adr.toLowerCase() !== h.sahip) throw hata(`İsmi yalnızca tokenı kuran cüzdan değiştirebilir: ${kisa(goster(A, h.sahip))}. Cüzdanında o hesaba geç.`);
-    yaz('Ağda deneniyor...'); const p = await planla(A, h.sahip, adr, I.encodeFunctionData(fn, arg)); yaz('');
+    yaz('Cüzdanında bağlantıyı onayla...'); let kim;
+    if (A.sol) { const w = window.tpYak.solCuzdan(); if (!w.publicKey) await w.connect(); kim = w.publicKey?.toString(); } else kim = (await bagla(A)).adr.toLowerCase();
+    if (kim !== h.sahip) throw hata(`İsmi yalnızca ${A.sol ? 'isim yetkisi olan' : 'tokenı kuran'} cüzdan değiştirebilir: ${kisa(yazi(h.sahip))}. Cüzdanında o hesaba geç.`);
+    yaz('Ağda deneniyor...'); const p = A.sol ? await solPlan(t.ag, h, fn, arg) : await planla(A, h.sahip, adr, I.encodeFunctionData(fn, arg)); yaz('');
     ic.replaceChildren(el('div', { className: 'u' }, ...ozet(p)), el('div', { className: 'r' }, dg(dugme, () => calis(async () => {
       const k = { no: Date.now() + '-' + Math.random().toString(36).slice(2, 7), ag: t.ag, adr, is: fn, yeni, durum: 'bekliyor' };
       yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında işlemi onayla.`);
-      try { await gonder(A, h, p, k, yaz); } catch (e) { if (k.hash && k.durum === 'bekliyor') { bekleyen(k); return; } throw e; }
+      try { if (A.sol) await solGonder(h, p, k, yaz); else await gonder(A, h, p, k, yaz); } catch (e) { if (k.hash && k.durum === 'bekliyor') { bekleyen(k); return; } throw e; }
       yaz('Gönderildi, ağın onayı bekleniyor...'); ic.replaceChildren(el('div', { className: 'r' }, islemBag(k))); await sonucla(k); await bitti(k);
     }), 'a'), dg('Vazgeç', () => { yaz(''); form(); })));
   };
@@ -116,10 +183,11 @@ async function ac(t) {                       // t: Kolay Üret kaydı
   };
   const basla = () => calis(async () => { yaz('Ağdan okunuyor...'); await oku_(); yaz(''); form(); });
   await calis(async () => {
+    if (A.sol && !window.tpSol) throw hata('Solana dosyası yüklenemedi. Sayfayı yenileyip yeniden dene.');
     yaz('Ağdan okunuyor...'); E ||= await T.ethers(); I ||= new E.Interface(['function name() view returns (string)', 'function symbol() view returns (string)', 'function isimSahibi() view returns (address)', 'function isimKilitli() view returns (bool)', 'function isimDegistir(string,string)', 'function ismiKilitle()']);
     const b = liste().find(x => x.ag === t.ag && x.adr === adr && x.durum === 'bekliyor' && x.hash); if (b) { await sonucla(b, 2); if (b.durum === 'bekliyor') { bekleyen(b); return; } }
     await oku_(); yaz(''); form();
   });
 }
-window.tpIsim = { ac };
+window.tpIsim = { ac, mplCoz };
 })();
