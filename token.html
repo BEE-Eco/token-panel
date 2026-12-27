@@ -34,6 +34,7 @@ button:disabled{opacity:.6}
 <div id="fk" hidden><p id="fiyat"></p><p class="s" id="havuz"></p></div>
 <p id="ac" hidden></p>
 <p class="s" id="isim" hidden></p>
+<p class="s" id="mint" hidden></p>
 <div class="b"><p class="s">Token adresi</p><p id="adr"></p></div>
 <button class="ana" id="ekle" type="button">Cüzdanıma ekle</button>
 <div class="iki" id="sec" hidden></div>
@@ -84,6 +85,8 @@ bagEkle(A.tron ? 'TronScan\'de aç' : 'Gezginde aç', A.ex + (A.tron ? '/token20
 
 // Adı değişebilen token: alıcı bunu bilsin. Diğer tokenlarda bu soru yanıtsız kalır
 cagir(T, '2b0b5818').then(r => { if (r.length === 64) goster('isim', sayi(r) ? 'Bu tokenın adı kalıcı olarak kilitlendi, artık değiştirilemez.' : 'Bu tokenın adını ve sembolünü sahibi sonradan değiştirebilir. Tokenı adıyla değil adresiyle tanı.'); }).catch(() => {});
+// Sonradan basılabilen token: arz artabilir
+cagir(T, '2cc6bf37').then(r => { if (r.length === 64) goster('mint', sayi(r) ? 'Mint yetkisi kalıcı olarak kapatıldı, artık yeni token basılamaz.' : 'Dikkat: mint yetkisi açık. Tokenı kuran cüzdan sonradan yeni token basıp arzı artırabilir.'); }).catch(() => {});
 let logo = '';
 // Logo sunucusu ara sıra geç yanıt verir: bilgi ve resim birkaç kez denenir
 const bek = s => new Promise(r => setTimeout(r, s)), yenile = async f => { for (let n = 0; ; n++) try { return await f(); } catch (e) { if (n > 2) throw e; await bek(1500 * (n + 1)); } };

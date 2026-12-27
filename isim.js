@@ -82,6 +82,13 @@ async function solDurum(ag, mint) {
 async function solIslem(ag, h, fn, arg, blok) {
   const { PublicKey, Transaction, TransactionInstruction } = window.tpSol, t = new Transaction({ feePayer: new PublicKey(h.sahip), recentBlockhash: blok });
   const ekle = (prog, data, ...k) => t.add(new TransactionInstruction({ programId: new PublicKey(prog), data, keys: k.map(([a, isSigner, isWritable]) => ({ pubkey: new PublicKey(a), isSigner, isWritable })) }));
+  // basim.js: MintToChecked (14), önce gerekiyorsa cüzdanın token hesabı açılır. SetAuthority (6): mint yetkisi kimseye verilmez
+  if (fn === 'mint') {
+    const ATA = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL', b = a => new PublicKey(a).toBytes(), hes = PublicKey.findProgramAddressSync([b(h.sahip), b(h.prog), b(h.adr)], new PublicKey(ATA))[0].toString(), d = new Uint8Array(10);
+    d[0] = 14; new DataView(d.buffer).setBigUint64(1, arg[0], true); d[9] = h.hane;
+    ekle(ATA, Uint8Array.of(1), [h.sahip, true, true], [hes, false, true], [h.sahip, false, false], [h.adr, false, false], [SISTEM, false, false], [h.prog, false, false]); ekle(h.prog, d, [h.adr, false, true], [hes, false, true], [h.sahip, true, false]); return t;
+  }
+  if (fn === 'basimiKapat') return ekle(h.prog, Uint8Array.of(6, 0, 0), [h.adr, false, true], [h.sahip, true, false]), t;
   if (h.t22) {
     const hs = [[h.adr, false, true], [h.sahip, true, false]];
     if (fn === 'ismiKilitle') return ekle(h.t22, BIRLIK([215, 228, 166, 228, 84, 100, 86, 123], new Uint8Array(32)), ...hs), t;
@@ -185,9 +192,9 @@ async function ac(t) {                       // t: { ag, adr }
   await calis(async () => {
     if (A.sol && !window.tpSol) throw hata('Solana dosyası yüklenemedi. Sayfayı yenileyip yeniden dene.');
     yaz('Ağdan okunuyor...'); E ||= await T.ethers(); I ||= new E.Interface(['function name() view returns (string)', 'function symbol() view returns (string)', 'function isimSahibi() view returns (address)', 'function isimKilitli() view returns (bool)', 'function isimDegistir(string,string)', 'function ismiKilitle()']);
-    const b = liste().find(x => x.ag === t.ag && x.adr === adr && x.durum === 'bekliyor' && x.hash); if (b) { await sonucla(b, 2); if (b.durum === 'bekliyor') { bekleyen(b); return; } }
+    const b = liste().find(x => x.ag === t.ag && x.adr === adr && !/^(mint|basimiKapat)$/.test(x.is) && x.durum === 'bekliyor' && x.hash); if (b) { await sonucla(b, 2); if (b.durum === 'bekliyor') { bekleyen(b); return; } }
     await oku_(); yaz(''); form();
   });
 }
-window.tpIsim = { ac, mplCoz };
+window.tpIsim = { ac, mplCoz, arac: { hazir: async () => (E ||= await T.ethers()), agBul, liste, kaydet, islemBag, planla, gonder, solPlan, solGonder, sonucla, hataYazi } };
 })();
