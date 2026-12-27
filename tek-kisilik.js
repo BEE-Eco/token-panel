@@ -226,7 +226,7 @@ async function tokenBekle(k) {
   const r = await bekle(agBilgi(k.ag), k); if (r.durum === 'belirsiz') throw belirsiz();
   delete k.imzali; k.durum = r.durum === 'tamam' ? 'token' : 'olmadi'; k.tokenHazir = r.durum === 'tamam'; if (r.adr) k.adr = r.adr; k.tokenHash = k.hash; kaydet(k); listeCiz();
   if (!k.tokenHazir) throw hata('Token ağda oluşmadı. Yalnızca ağ ücreti gitti. Yeniden deneyebilirsin.');
-  if (!AG[k.ag].tron) dogrula({ ag: k.ag, adr: k.adr, hash: k.tokenHash, f: k.f }).then(v => { k.kaynak = v; const l = liste().find(x => x.no === k.no); if (l) { l.kaynak = v; kaydet(l); listeCiz(); } });
+  dogrula();
 }
 async function havuzKur(A, c, k, fab) {
   const f = k.f, arz = BigInt(f.arz) * 10n ** BigInt(f.dt), butce = BigInt(f.butce), yerel = f.karsi === SIFIR, npm = adresCoz(A, A.npm, 'Havuz kontratı');
@@ -700,7 +700,7 @@ async function listeCiz() {
     const hvz = goster(A, k.havuz); r.append(bag('Token sayfası', tokenSayfasi(k.ag, adr, hvz)), kontratDugme(k.ag, adr, k.f.sembol), ...(k.f.deg ? [isimDugme(k)] : []));
     if (A.tron || !AG[k.ag].test) ac('ts', el('button', { type: 'button', textContent: A.tron ? 'TronScan' : 'Logo başvurusu' }), async () => (A.tron ? tronscanKutu : basvuruKutu)(k.ag, adr, { ...k.f, ...(k.f.bag || {}) }, hvz));
     ac('ag', el('button', { type: 'button', textContent: 'Başka ağda kur' }), async () => el('div', { className: 'r' }, ...[...net.options].filter(o => { const a = agAnahtar(o.textContent); return a && a !== k.ag && !o.disabled; }).map(o => { const b = el('button', { type: 'button', textContent: AG[agAnahtar(o.textContent)].ad }); b.onclick = () => baskaAg(k, o); return b; })));
-    s.append(el('div', { className: 'm', textContent: adr }), fi, hv, ko, el('div', { className: 's', textContent: `Likidite NFT no: ${k.poz}${k.kaynak ? '. Kaynak kodu Sourcify\'da doğrulandı.' : ''}` }), r, alt, listeDugme(k.ag, adr, k.f.sembol, k.no));
+    s.append(el('div', { className: 'm', textContent: adr }), fi, hv, ko, el('div', { className: 's', textContent: `Likidite NFT no: ${k.poz}` }), r, alt, listeDugme(k.ag, adr, k.f.sembol, k.no));
     fiyatOku(k).then(p => { if (no === cizNo) fi.textContent = `Havuzdaki fiyat: ${bicim(p)} ${k.f.para}`; }).catch(() => { fi.textContent = 'Fiyat şu an okunamadı.'; });
     return s;
   }));
