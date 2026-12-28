@@ -3,7 +3,9 @@
   "run_id": "52395834423",
   "provider": "gemini",
   "message": "entegre.js dosyasinin en ustundeki yorum blogunа bir satir daha ekle: PR govdesi duzeltme testi. Baska hicbir sey degistirme.",
-  "updated_at": "2026-12-28T22:08:12.354Z",
-  "status": "running",
-  "step": "değişiklik üretiliyor"
+  "updated_at": "2026-12-28T22:08:24.557Z",
+  "status": "done",
+  "step": "pr açıldı",
+  "summary": "entegre.js dosyasinin basindaki yorum bloguna test satiri eklendi",
+  "pr_url": "https://github.com/BEE-Eco/token-panel/pull/3"
 }
