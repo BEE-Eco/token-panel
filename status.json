@@ -1,11 +1,9 @@
 {
-  "request_id": "889adf7f-fff1-4a96-93f2-f9c5c9500a92",
-  "run_id": "52403170814",
+  "request_id": "manualtest-1798498808",
+  "run_id": "52404131221",
   "provider": "gemini",
-  "message": "index.html dosyasinin en sonuna, </body> etiketinden hemen once, <!-- izin-testi --> seklinde zararsiz bir HTML yorum satiri ekle. Baska hicbir seyi degistirme.",
-  "updated_at": "2026-12-28T22:54:20.293Z",
-  "status": "done",
-  "step": "pr açıldı",
-  "summary": "index.html dosyasinin en sonuna zararsiz bir yorum satiri eklendi",
-  "pr_url": "https://github.com/BEE-Eco/token-panel/pull/4"
+  "message": "index.html dosyasinin en sonuna, </body> etiketinden hemen once, <!-- izin-testi-2 --> seklinde zararsiz bir HTML yorum satiri ekle. Baska hicbir seyi degistirme.",
+  "updated_at": "2026-12-28T23:00:25.991Z",
+  "status": "running",
+  "step": "başlıyor"
 }
