@@ -1,10 +1,9 @@
 {
   "request_id": "",
-  "run_id": "52391638614",
+  "run_id": "52392057254",
   "provider": "gemini",
   "message": "entegre.js dosyasinin en ustundeki yorum blogunа bir satir ekle: Sohbet AI test calismasi. Baska hicbir sey degistirme.",
-  "updated_at": "2026-12-28T21:42:44.344Z",
-  "status": "error",
-  "step": "hata",
-  "error": "Command failed: gh pr create --title \"Sohbet AI: entegre.js dosyasinin en ustundeki yorum bloguna Sohbet AI t\" --body \"Bu PR, panelin \\\"Sohbet\\\" özelliği üzerinden otomatik oluşturuldu.\\n\\n**İstek:** entegre.js dosyasinin en ustundeki yorum blogunа bir satir ekle: Sohbet AI test calismasi. Baska hicbir sey degistirme.\\n\\n**Özet:** entegre.js dosyasinin en ustundeki yorum bloguna Sohbet AI test calismasi eklendi.\\n\\nLütfen incele ve uygunsa birleştir (otomatik birleştirilmez).\" --base main --head sohbet-ai/1798494162322 --repo BEE-Eco/token-panel\npull request create failed: GraphQL: GitHub Actions is not permitted to create or approve pull requests (createPullRequest)\n"
+  "updated_at": "2026-12-28T21:45:02.949Z",
+  "status": "running",
+  "step": "başlıyor"
 }
