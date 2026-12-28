@@ -16,7 +16,8 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { execSync } = require("child_process");
+const vm = require("vm");
+const { execSync, execFileSync } = require("child_process");
 
 const REPO = process.env.REPO; // "owner/repo"
 const RUN_ID = process.env.RUN_ID;
@@ -56,6 +57,12 @@ const HARD_MAX_FILE_BYTES = 5 * 1024 * 1024; // izinle de aşılamaz (güvenlik/
 
 function sh(cmd, opts = {}) {
   return execSync(cmd, { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], ...opts }).toString();
+}
+
+// LLM/kullanıcı metni içeren komutlar için: kabuk (shell) devreye girmez,
+// böylece metindeki `...` veya $(...) komut olarak çalıştırılamaz.
+function run(file, args, opts = {}) {
+  return execFileSync(file, args, { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], ...opts }).toString();
 }
 
 function describeFile(name, size) {
@@ -167,6 +174,64 @@ function checkContentIntegrity(label, oldContent, newContent) {
   }
 }
 
+// Bul/değiştir parçalarını sırayla uygular. Her "find" metni dosyada TAM BİR
+// KEZ geçmelidir; aksi halde hata verir. Dosyanın geri kalanına dokunulmaz.
+// Hata mesajları herkese açık status.json'a yazılabildiği için içerik alıntılamaz.
+function applyEdits(label, oldContent, edits) {
+  if (!Array.isArray(edits) || !edits.length) throw new Error(`${label}: düzenleme listesi boş`);
+  const crlf = oldContent.includes("\r\n");
+  const eol = t => (crlf ? t.replace(/\r?\n/g, "\r\n") : t);
+  let out = oldContent;
+  edits.forEach((e, i) => {
+    if (!e || typeof e.find !== "string" || typeof e.replace !== "string" || !e.find) {
+      throw new Error(`${label}: ${i + 1}. düzenleme geçersiz (find/replace eksik)`);
+    }
+    const find = eol(e.find);
+    const at = out.indexOf(find);
+    if (at === -1) throw new Error(`${label}: ${i + 1}. düzenlemenin "find" metni dosyada bulunamadı`);
+    if (out.indexOf(find, at + 1) !== -1) throw new Error(`${label}: ${i + 1}. düzenlemenin "find" metni dosyada birden fazla geçiyor`);
+    out = out.slice(0, at) + eol(e.replace) + out.slice(at + find.length);
+  });
+  if (out === oldContent) throw new Error(`${label}: düzenlemeler hiçbir şeyi değiştirmedi`);
+  return out;
+}
+
+// Dosyadaki klasik JS bloklarının sözdizimi hatası sayısı (çalıştırmaz, yalnızca derler).
+function countSyntaxErrors(filePath, content) {
+  let blocks = [];
+  if (/\.js$/i.test(filePath)) blocks = [content];
+  else if (/\.html?$/i.test(filePath)) {
+    for (const m of content.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+      if (/\bsrc\s*=/i.test(m[1])) continue;
+      const type = (m[1].match(/\btype\s*=\s*["']?([^"'\s>]+)/i) || [])[1];
+      if (type && !/javascript/i.test(type)) continue;
+      blocks.push(m[2]);
+    }
+  }
+  let errors = 0;
+  for (const b of blocks) { try { new vm.Script(b); } catch { errors++; } }
+  return errors;
+}
+
+// Planı bellekte uygular ve doğrular; diske hiçbir şey yazmaz.
+function preparePlan(plan, byPath, oldPlainByPath) {
+  const prepared = new Map();
+  for (const f of plan.files) {
+    const entry = byPath.get(f.path);
+    if (!entry || !oldPlainByPath.has(f.path)) throw new Error(`${f.path}: içeriği modele verilmemiş bir dosya, düzenlenemez`);
+    if (entry.restricted && !isUsable(entry)) throw new Error(`${f.path}: bu dosya için izin yok`);
+    const original = oldPlainByPath.get(f.path);
+    const base = prepared.has(f.path) ? prepared.get(f.path) : original;
+    const next = applyEdits(f.path, base, f.edits);
+    checkContentIntegrity(f.path, original, next);
+    if (countSyntaxErrors(f.path, next) > countSyntaxErrors(f.path, original)) {
+      throw new Error(`${f.path}: değişiklik JavaScript sözdizimi hatası oluşturuyor`);
+    }
+    prepared.set(f.path, next);
+  }
+  return prepared;
+}
+
 // Şifreli bir dosyanın yeni düz-metin içeriğini şifreleyip disk üzerindeki
 // dosyayı günceller. Tuzu (salt) ve iterasyon sayısını korur, yeni rastgele
 // IV üretir, round-trip doğrulaması yapar ve değişikliğin yalnızca şifreli
@@ -274,6 +339,8 @@ async function callGemini(systemPrompt, userPrompt, schema) {
     });
     if (res.ok) {
       const data = await res.json();
+      const reason = data.candidates?.[0]?.finishReason;
+      if (reason && reason !== "STOP") throw new Error(`Model yanıtı tamamlanmadı (${reason})`);
       return data.candidates?.[0]?.content?.parts?.map(p => p.text).join("") || "";
     }
     const bodyText = await res.text();
@@ -442,11 +509,13 @@ async function main() {
   const sys2 = [
     "Sen bir kripto token-panel statik sitesinin kod asistanısın.",
     "Sana verilen dosyaların TAM içeriğini ve kullanıcının isteğini oku.",
-    "Yalnızca gerçekten değiştirmen gereken dosyaları, YENİ TAM İÇERİKLERİYLE döndür.",
-    "Mevcut davranışı bozma, istenmeyen değişiklik yapma, yorum satırı ekleme.",
-    "Şifreli dosyalar sana düz metin (çözülmüş) olarak verildi; onlar için de",
-    "aynı şekilde YENİ TAM düz-metin içeriğini döndür, şifreleme/kodlama senin işin değil.",
-    'Sadece şu JSON formatında cevap ver: {"summary": "kısa özet (Türkçe)", "files": [{"path": "...", "content": "..."}]}',
+    "Dosyanın tamamını ASLA geri döndürme; yalnızca bul/değiştir düzenlemeleri döndür.",
+    "find: dosyadan birebir (boşluklar ve satır sonları dahil) kopyalanmış, dosyada TAM BİR KEZ geçen kısa bir metin.",
+    "Metin birden fazla yerde geçiyorsa, tek olana kadar çevresindeki satırları da find içine al.",
+    "replace: find metninin yerine geçecek metin. EKLEME yapmak için find metnini replace içinde aynen koru ve yeni kodu öncesine/sonrasına yaz.",
+    "Mevcut davranışı bozma, istenmeyen değişiklik yapma, istenmedikçe yorum satırı ekleme.",
+    "Şifreli dosyalar sana düz metin (çözülmüş) olarak verildi; onları da aynı şekilde düzenle, şifreleme senin işin değil.",
+    'Sadece şu JSON formatında cevap ver: {"summary": "kısa özet (Türkçe)", "files": [{"path": "...", "edits": [{"find": "...", "replace": "..."}]}]}',
   ].join(" ");
   const user2 = `Dosya içerikleri:\n\n${contents}\n\nKullanıcı isteği:\n${USER_MESSAGE}`;
 
@@ -458,8 +527,18 @@ async function main() {
         type: "ARRAY",
         items: {
           type: "OBJECT",
-          properties: { path: { type: "STRING" }, content: { type: "STRING" } },
-          required: ["path", "content"],
+          properties: {
+            path: { type: "STRING" },
+            edits: {
+              type: "ARRAY",
+              items: {
+                type: "OBJECT",
+                properties: { find: { type: "STRING" }, replace: { type: "STRING" } },
+                required: ["find", "replace"],
+              },
+            },
+          },
+          required: ["path", "edits"],
         },
       },
     },
@@ -467,32 +546,41 @@ async function main() {
   };
 
   await writeStatus({ status: "running", step: "değişiklik üretiliyor" });
-  const plan = extractJson(await callLLM(sys2, user2, schema2));
-
-  if (!plan.files || !plan.files.length) {
-    await writeStatus({ status: "done", step: "değişiklik gerekmedi", summary: plan.summary || "Değişiklik önerilmedi." });
-    return;
+  // Düzenleme uygulanamazsa (metin bulunamadı, tekil değil, sözdizimi hatası...)
+  // hatayı modele bildirip en fazla 3 kez denenir. Diske ancak hepsi geçerse yazılır.
+  const maxPlanAttempts = 3;
+  let plan, prepared, feedback = "";
+  for (let attempt = 1; ; attempt++) {
+    try {
+      plan = extractJson(await callLLM(sys2, user2 + feedback, schema2));
+      if (!plan.files || !plan.files.length) {
+        await writeStatus({ status: "done", step: "değişiklik gerekmedi", summary: plan.summary || "Değişiklik önerilmedi." });
+        return;
+      }
+      prepared = preparePlan(plan, byPath, oldPlainByPath);
+      break;
+    } catch (e) {
+      if (attempt >= maxPlanAttempts || /API hatası|eksik/.test(e.message)) throw e;
+      feedback = `\n\nÖNCEKİ DENEMEN REDDEDİLDİ: ${e.message}. Tüm düzenlemeleri düzeltilmiş haliyle baştan döndür.`;
+      await writeStatus({ status: "running", step: `düzenleme tekrar deneniyor (${attempt + 1}/${maxPlanAttempts})` });
+    }
   }
 
   // Dal oluştur, değişiklikleri yaz, commit+push, PR aç
   const branch = `sohbet-ai/${Date.now()}`;
   sh(`git checkout -b ${branch}`);
   const encryptedTouched = [];
-  for (const f of plan.files) {
-    if (f.path.includes("..") || path.isAbsolute(f.path)) continue; // path traversal koruması
-    const entry = byPath.get(f.path);
-    if (!entry) continue; // listede olmayan/round-1'de seçilmemiş dosyaya asla yazma
-    if (entry.restricted && !isUsable(entry)) continue; // izinsiz kısıtlı dosyaya asla yazma
+  for (const [p, content] of prepared) {
+    const entry = byPath.get(p);
     if (entry.restricted && entry.kind === "encrypted") {
-      reencryptFile(f.path, ENCRYPTED_CONFIG[f.path], f.content, oldPlainByPath.get(f.path) || "");
-      encryptedTouched.push(f.path);
+      reencryptFile(p, ENCRYPTED_CONFIG[p], content, oldPlainByPath.get(p));
+      encryptedTouched.push(p);
     } else {
-      checkContentIntegrity(f.path, oldPlainByPath.get(f.path) || "", f.content);
-      fs.writeFileSync(path.join(ROOT, f.path), f.content, "utf-8");
+      fs.writeFileSync(path.join(ROOT, p), content, "utf-8");
     }
   }
-  sh(`git -c user.name=sohbet-ai -c user.email=sohbet-ai@users.noreply.github.com add -A`);
-  sh(`git -c user.name=sohbet-ai -c user.email=sohbet-ai@users.noreply.github.com commit -m "Sohbet AI: ${plan.summary || USER_MESSAGE}"`);
+  sh(`git add -A`);
+  run("git", ["-c", "user.name=sohbet-ai", "-c", "user.email=sohbet-ai@users.noreply.github.com", "commit", "-m", `Sohbet AI: ${plan.summary || USER_MESSAGE}`]);
   sh(`git push origin ${branch}`);
 
   let prBody = `Bu PR, panelin "Sohbet" özelliği üzerinden otomatik oluşturuldu.\n\n**İstek:** ${USER_MESSAGE}\n\n**Özet:** ${plan.summary || ""}`;
@@ -507,7 +595,7 @@ async function main() {
   fs.writeFileSync(bodyFile, prBody, "utf-8");
   let prOut;
   try {
-    prOut = sh(`gh pr create --title ${JSON.stringify("Sohbet AI: " + (plan.summary || USER_MESSAGE).slice(0, 60))} --body-file ${JSON.stringify(bodyFile)} --base main --head ${branch} --repo ${REPO}`, {
+    prOut = run("gh", ["pr", "create", "--title", "Sohbet AI: " + (plan.summary || USER_MESSAGE).slice(0, 60), "--body-file", bodyFile, "--base", "main", "--head", branch, "--repo", REPO], {
       env: { ...process.env, GH_TOKEN: GITHUB_TOKEN },
     });
   } finally {
