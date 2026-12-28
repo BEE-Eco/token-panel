@@ -1,0 +1,59 @@
+name: Sohbet AI
+
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: "Kullanıcı isteği"
+        required: true
+        type: string
+      provider:
+        description: "Yapay zeka sağlayıcısı"
+        required: true
+        type: choice
+        options:
+          - gemini
+          - openai
+          - anthropic
+        default: gemini
+      request_id:
+        description: "Sohbet arayüzünün izlediği istek kimliği"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sohbet-ai
+  cancel-in-progress: false
+
+jobs:
+  sohbet-ai:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Node kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Sohbet AI çalıştır
+        id: run
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PROVIDER: ${{ inputs.provider }}
+          USER_MESSAGE: ${{ inputs.message }}
+          REQUEST_ID: ${{ inputs.request_id }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: node .github/scripts/sohbet-ai.js
