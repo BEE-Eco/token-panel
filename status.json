@@ -3,7 +3,7 @@
   "run_id": "52395203412",
   "provider": "gemini",
   "message": "entegre.js dosyasinin en ustundeki yorum blogunа bir satir ekle: Sohbet UI uzerinden tetiklenen test calismasi. Baska hicbir sey degistirme.",
-  "updated_at": "2026-12-28T22:04:21.001Z",
+  "updated_at": "2026-12-28T22:04:22.524Z",
   "status": "running",
-  "step": "başlıyor"
+  "step": "dosyalar seçiliyor"
 }
