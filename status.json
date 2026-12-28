@@ -1,11 +1,9 @@
 {
-  "request_id": "10dd481f-e5cc-494e-a456-dfa2b7090cc8",
-  "run_id": "52395203412",
+  "request_id": "38e94422-514e-498c-b230-84a32ba9d5fb",
+  "run_id": "52395834423",
   "provider": "gemini",
-  "message": "entegre.js dosyasinin en ustundeki yorum blogunа bir satir ekle: Sohbet UI uzerinden tetiklenen test calismasi. Baska hicbir sey degistirme.",
-  "updated_at": "2026-12-28T22:04:42.237Z",
-  "status": "done",
-  "step": "pr açıldı",
-  "summary": "entegre.js dosyasinin basina test aciklamasi eklendi",
-  "pr_url": "https://github.com/BEE-Eco/token-panel/pull/2"
+  "message": "entegre.js dosyasinin en ustundeki yorum blogunа bir satir daha ekle: PR govdesi duzeltme testi. Baska hicbir sey degistirme.",
+  "updated_at": "2026-12-28T22:08:04.407Z",
+  "status": "running",
+  "step": "başlıyor"
 }
