@@ -13,6 +13,7 @@ const RUN_ID = process.env.RUN_ID;
 const REQUEST_ID = process.env.REQUEST_ID || "";
 const PROVIDER = (process.env.PROVIDER || "gemini").toLowerCase();
 const USER_MESSAGE = process.env.USER_MESSAGE || "";
+const MODE = (process.env.MODE || "change").toLowerCase(); // "change" | "explain"
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 
 const ROOT = process.cwd();
@@ -207,11 +208,34 @@ async function main() {
   const pick = extractJson(await callLLM(sys1, user1, schema1));
   const wanted = (pick.files || []).filter(f => files.some(x => x.path === f));
 
-  // Round 2: değişiklikleri üret
   const contents = wanted.map(f => {
     const content = fs.readFileSync(path.join(ROOT, f), "utf-8");
     return `--- ${f} ---\n${content}`;
   }).join("\n\n");
+
+  if (MODE === "explain") {
+    // Sadece açıkla modu: hiçbir dosyaya yazmaz, dal/commit/PR açmaz.
+    // Sadece seçilen dosyaların bağlamıyla kullanıcının sorusunu yanıtlar.
+    const sysExplain = [
+      "Sen bir kripto token-panel statik sitesinin kod asistanısın.",
+      "Sana verilen dosyaların içeriğini ve kullanıcının sorusunu/isteğini oku.",
+      "HİÇBİR DOSYAYI DEĞİŞTİRME, hiçbir kod üretme. Sadece soruyu Türkçe olarak,",
+      "anlaşılır ve öz biçimde yanıtla; gerekirse ilgili dosya/fonksiyon adlarından bahset.",
+      'Sadece şu JSON formatında cevap ver: {"summary": "yanıtın (Türkçe, Markdown olabilir)"}',
+    ].join(" ");
+    const userExplain = `Dosya içerikleri:\n\n${contents}\n\nKullanıcının sorusu/isteği:\n${USER_MESSAGE}`;
+    const schemaExplain = {
+      type: "OBJECT",
+      properties: { summary: { type: "STRING" } },
+      required: ["summary"],
+    };
+    await writeStatus({ status: "running", step: "yanıt hazırlanıyor" });
+    const explainPlan = extractJson(await callLLM(sysExplain, userExplain, schemaExplain));
+    await writeStatus({ status: "done", step: "yanıtlandı", summary: explainPlan.summary || "" });
+    return;
+  }
+
+  // Round 2: değişiklikleri üret
 
   const sys2 = [
     "Sen bir kripto token-panel statik sitesinin kod asistanısın.",

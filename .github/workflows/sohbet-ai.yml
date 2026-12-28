@@ -21,6 +21,14 @@ on:
         required: false
         type: string
         default: ""
+      mode:
+        description: "Çalışma modu"
+        required: false
+        type: choice
+        options:
+          - change
+          - explain
+        default: change
 
 permissions:
   contents: write
@@ -54,6 +62,7 @@ jobs:
           PROVIDER: ${{ inputs.provider }}
           USER_MESSAGE: ${{ inputs.message }}
           REQUEST_ID: ${{ inputs.request_id }}
+          MODE: ${{ inputs.mode }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
         run: node .github/scripts/sohbet-ai.js
