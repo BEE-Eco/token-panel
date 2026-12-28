@@ -1,5 +1,6 @@
 /* Token Paneli ile Satış Botu'nun ortak dosyası.
-   Panelin bu tarayıcıdaki token kayıtlarını yalnızca okur. Hiçbir işlem imzalamaz, satış başlatmaz. */
+   Panelin bu tarayıcıdaki token kayıtlarını yalnızca okur. Hiçbir işlem imzalamaz, satış başlatmaz.
+   Sohbet UI uzerinden tetiklenen test calismasi. */
 (() => {
 if (window.tpEntegre) return;
 const EVM = /^0x[0-9a-fA-F]{40}$/;
@@ -72,7 +73,11 @@ function bot(evm) {
   }
   const calisiyor = x => x.bot === 'sol' ? !!document.querySelector('iframe[sandbox]') : document.getElementById(x.bot + 'Bot')?.shadowRoot.querySelector('#basla')?.textContent === 'Durdur';
   const solKutu = () => [sol.querySelector('#satadres'),
-    [...sol.querySelectorAll('button')].find(b => /(listeye|token) ekle|^\s*ekle\s*$/i.test(b.textContent))];
+    [...sol.querySelectorAll('button')].find(b => /(listeye|token) ekle|^
+
+ ekle
+
+$/i.test(b.textContent))];
   let sira = Promise.resolve();
   const aktar = x => sira = sira.then(() => ekleBota(x)).catch(e => { console.error(e); });
   async function ekleBota(x) {
