@@ -75,23 +75,41 @@ async function writeStatus(status) {
   sh(`git worktree remove "${wt}" --force`);
 }
 
+async function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function callGemini(systemPrompt, userPrompt) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY eksik");
   const model = "gemini-3.5-flash-lite";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-      generationConfig: { responseMimeType: "application/json" },
-    }),
-  });
-  if (!res.ok) throw new Error(`Gemini API hatası: ${res.status} ${await res.text()}`);
-  const data = await res.json();
-  return data.candidates?.[0]?.content?.parts?.map(p => p.text).join("") || "";
+  const maxAttempts = 4;
+  let lastErr;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+        generationConfig: { responseMimeType: "application/json" },
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return data.candidates?.[0]?.content?.parts?.map(p => p.text).join("") || "";
+    }
+    const bodyText = await res.text();
+    lastErr = new Error(`Gemini API hatası: ${res.status} ${bodyText}`);
+    // 503 (model gecici olarak mesgul) veya 429 (rate limit): birkaç saniye bekleyip tekrar dene
+    if ((res.status === 503 || res.status === 429) && attempt < maxAttempts) {
+      await sleep(attempt * 3000);
+      continue;
+    }
+    throw lastErr;
+  }
+  throw lastErr;
 }
 
 async function callOpenAI(systemPrompt, userPrompt) {
