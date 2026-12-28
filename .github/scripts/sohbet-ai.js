@@ -139,11 +139,43 @@ function buildDLiteral(cfg, values) {
   return `const D={${kv}};`;
 }
 
+// İçerik bütünlüğü kontrolü: LLM'in büyük dosyaların TAM içeriğini geri
+// döndürmesi isteniyor; çıktı token sınırına takılıp içerik yarıda kesilirse
+// (özellikle şifreli dosyalarda PR diff'i okunaklı olmadığı için bu fark
+// edilemez) sonuç felaket olur — bir kez canlı testte panelin %96'sı
+// silinmiş halde PR'a girdiği görüldü. Bu yüzden her yazım öncesi eski/yeni
+// uzunluk karşılaştırması ve (HTML ise) kapanış etiketi kontrolü yapılır.
+function checkContentIntegrity(label, oldContent, newContent) {
+  const oldLen = oldContent.length;
+  const newLen = newContent.length;
+  if (oldLen > 0) {
+    const ratio = newLen / oldLen;
+    const absDrop = oldLen - newLen;
+    if (ratio < 0.5 && absDrop > 2000) {
+      throw new Error(
+        `${label}: içerik şüpheli şekilde küçüldü (${oldLen} -> ${newLen} karakter). ` +
+        `Muhtemelen LLM çıktısı kesildi (token sınırı). Güvenlik nedeniyle işlem tamamen iptal edildi, hiçbir dosya yazılmadı/PR açılmadı.`
+      );
+    }
+  }
+  for (const tag of ["</html>", "</body>"]) {
+    if (oldContent.includes(tag) && !newContent.includes(tag)) {
+      throw new Error(
+        `${label}: beklenen kapanış etiketi (${tag}) yeni içerikte yok, muhtemelen içerik kesilmiş. İşlem tamamen iptal edildi, hiçbir dosya yazılmadı/PR açılmadı.`
+      );
+    }
+  }
+}
+
 // Şifreli bir dosyanın yeni düz-metin içeriğini şifreleyip disk üzerindeki
 // dosyayı günceller. Tuzu (salt) ve iterasyon sayısını korur, yeni rastgele
 // IV üretir, round-trip doğrulaması yapar ve değişikliğin yalnızca şifreli
 // blok satırını etkilediğini kontrol eder (kabuk/şablon bozulmasın diye).
-function reencryptFile(filePath, cfg, newPlaintext) {
+// Yazmadan önce ayrıca checkContentIntegrity ile eski/yeni düz metni
+// karşılaştırır (bkz. yukarı) — bu olmadan tek-satır kontrolü içerik
+// kesilmesini yakalayamıyordu.
+function reencryptFile(filePath, cfg, newPlaintext, oldPlaintext) {
+  checkContentIntegrity(filePath, oldPlaintext, newPlaintext);
   const password = process.env[cfg.passwordEnv];
   if (!password) throw new Error(`${cfg.passwordEnv} tanımlı değil`);
   const fullPath = path.join(ROOT, filePath);
@@ -371,11 +403,15 @@ async function main() {
   }
 
   // Dosya içeriklerini oku (şifreli + izinliyse çöz, değilse düz oku).
+  // oldPlainByPath, Round 2'de LLM'in döndürdüğü yeni içerikle karşılaştırıp
+  // bütünlük kontrolü (checkContentIntegrity) yapabilmek için saklanır.
+  const oldPlainByPath = new Map();
   const contents = wanted.map(f => {
     const entry = byPath.get(f);
     const content = (entry.restricted && entry.kind === "encrypted")
       ? decryptEncryptedFile(f, ENCRYPTED_CONFIG[f])
       : fs.readFileSync(path.join(ROOT, f), "utf-8");
+    oldPlainByPath.set(f, content);
     return `--- ${f} ---\n${content}`;
   }).join("\n\n");
 
@@ -448,9 +484,10 @@ async function main() {
     if (!entry) continue; // listede olmayan/round-1'de seçilmemiş dosyaya asla yazma
     if (entry.restricted && !isUsable(entry)) continue; // izinsiz kısıtlı dosyaya asla yazma
     if (entry.restricted && entry.kind === "encrypted") {
-      reencryptFile(f.path, ENCRYPTED_CONFIG[f.path], f.content);
+      reencryptFile(f.path, ENCRYPTED_CONFIG[f.path], f.content, oldPlainByPath.get(f.path) || "");
       encryptedTouched.push(f.path);
     } else {
+      checkContentIntegrity(f.path, oldPlainByPath.get(f.path) || "", f.content);
       fs.writeFileSync(path.join(ROOT, f.path), f.content, "utf-8");
     }
   }
