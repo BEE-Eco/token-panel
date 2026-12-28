@@ -3,7 +3,7 @@
    Pencere biçimi ve Solana bağlantısı yak.js'inkidir. Özel anahtar istemez; işlem yalnızca yetkili cüzdandan gider. */
 (() => {
 const T = window.tpKolay; if (!T || window.tpIsim) return;
-const { AG, tCoz, bek, hata, istek, rpc, bagla, tronBul, evmUcret, enerji, sayiYaz, byt, goster, disBag, taklit, isimKaydet } = T;
+const { AG, tCoz, bek, hata, istek, rpc, bagla, tronBul, evmUcret, enerji, sayiYaz, byt, goster, disBag, isimKaydet } = T;
 const el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
 const hex41 = a => '41' + a.slice(2).toLowerCase(), kisa = a => a.slice(0, 6) + '…' + a.slice(-4);
 let E, I, acik = null, mesgul = false;
@@ -18,7 +18,7 @@ const islemBag = k => { const A = agBul(k.ag); return disBag('İşlemi aç', A.s
 async function oku(A, to, ad) {
   const data = I.encodeFunctionData(ad, []);
   let c = '';
-  if (A.tron) { const r = await istek(A, '/wallet/triggerconstantcontract', { owner_address: '41' + '0'.repeat(40), contract_address: hex41(to), data: data.slice(2) }); if (r.transaction?.ret?.[0]?.ret !== 'FAILED') c = '0x' + (r.constant_result?.[0] || ''); }
+  if (A.tron) { const r = await istek(A, '/wallet/triggerconstantcontract', { owner_address: '41' + '0'.repeat(40), contract_address: hex41(to), data: data.slice(2) }); const red = r.transaction?.ret?.[0]?.ret === 'FAILED'; if (!red && !Array.isArray(r.constant_result)) throw hata('Tron ağı yanıt vermedi. Biraz sonra yeniden dene.'); if (!red) c = '0x' + (r.constant_result?.[0] || ''); }
   else try { c = await rpc(A, 'eth_call', { to, data }, 'latest'); } catch (e) { if (!e.rpc || !/revert/i.test(e.message)) throw e; }
   if (!c || c === '0x') throw hata('Token ağdan okunamadı. Biraz sonra yeniden dene.', { bos: true }); return I.decodeFunctionResult(ad, c)[0];
 }
@@ -28,6 +28,12 @@ async function durum(A, adr) {
   catch (e) { if (!e.bos) throw e; return { ad, sembol, kilitli: true, neden: 'Bu token, isim değiştirme seçeneği olmadan kurulmuş. Adı kontratta kalıcıdır, kimse değiştiremez.' }; }
 }
 const RET = 'Ağ bu işlemi kabul etmedi. Hiçbir şey değişmedi.';
+// Base, işlem ücretine ek olarak Ethereum'a yazılan veri için de ücret alır. Oynayabildiği için iki katı ayrılır
+async function l1Ucret(A, data) {
+  if (!/^0x(2105|14a34)$/i.test(await rpc(A, 'eth_chainId'))) return 0n;
+  const o = new E.Interface(['function getL1FeeUpperBound(uint256) view returns (uint256)']);
+  return 2n * BigInt(await rpc(A, 'eth_call', { to: '0x420000000000000000000000000000000000000f', data: o.encodeFunctionData('getL1FeeUpperBound', [data.length / 2 + 150 | 0]) }, 'latest'));
+}
 async function planla(A, kim, to, data) {    // göndermeden ağda dener, ücreti hesaplar
   let u;
   if (A.tron) {
@@ -37,7 +43,7 @@ async function planla(A, kim, to, data) {    // göndermeden ağda dener, ücret
     u = { limit: is_ * b, ust: (is_ > var_ ? is_ - var_ : 0n) * b + BigInt(data.length / 2 + 400 | 0) * (al('getTransactionFee') || 1000n), hane: 6, bak: BigInt(x.balance || 0) };
   } else {
     let g; try { g = BigInt(await rpc(A, 'eth_estimateGas', { from: kim, to, data })); } catch (e) { if (!e.rpc) throw e; throw hata(/insufficient funds/i.test(e.message) ? `Ağ ücreti için cüzdanında yeterli ${A.para} yok. Hiçbir şey değişmedi.` : RET); }
-    const [f, bak] = await Promise.all([evmUcret(A), rpc(A, 'eth_getBalance', kim, 'latest')]); u = { limit: g * 12n / 10n, ust: g * 12n / 10n * f.tavan, alan: f.alan, hane: 18, bak: BigInt(bak) };
+    const [f, bak, l1] = await Promise.all([evmUcret(A), rpc(A, 'eth_getBalance', kim, 'latest'), l1Ucret(A, data)]); u = { limit: g * 12n / 10n, ust: g * 12n / 10n * f.tavan + l1, alan: f.alan, hane: 18, bak: BigInt(bak) };
   }
   if (u.bak < u.ust) throw hata(`Ağ ücreti için en az ${sayiYaz(u.ust, u.hane)} ${A.para} gerekli, sende ${sayiYaz(u.bak, u.hane)} ${A.para} var. Hiçbir şey değişmedi.`);
   return { data, u, ucret: `en çok ${sayiYaz(u.ust, u.hane)} ${A.para}` };
@@ -60,11 +66,13 @@ async function gonder(A, h, p, k, yaz) {
 // Token-2022'de isim tokenın kendi kaydında, eski SPL Token'da Metaplex kaydında durur. Kayıttaki logo adresi, pay ve diğer bilgiler aynen korunur
 const MPL = 'metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s', SISTEM = '11111111111111111111111111111111', BIRLIK = (...p) => { const c = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of p) { c.set(x, i); i += x.length; } return c; };
 const utf = s => new TextEncoder().encode(s), u32 = n => { const d = new Uint8Array(4); new DataView(d.buffer).setUint32(0, n, true); return d; }, sYazi = s => BIRLIK(u32(utf(s).length), utf(s));
+// Eski ethers sürümleri baştaki sıfır baytları atlar, burada tamamlanır
+const b58 = b => { let n = 0; while (n < b.length && !b[n]) n++; return '1'.repeat(n) + E.encodeBase58(b).replace(/^1+/, ''); };
 const mplAdres = mint => { const { PublicKey } = window.tpSol; return PublicKey.findProgramAddressSync([utf('metadata'), new PublicKey(MPL).toBytes(), new PublicKey(mint).toBytes()], new PublicKey(MPL))[0].toString(); };
 function mplCoz(b) {
   const g = new DataView(b.buffer, b.byteOffset, b.byteLength); let i = 65; const al = n => { if (i + n > b.length) throw hata('Tokenın isim kaydı okunamadı.'); i += n; return b.slice(i - n, i); }, metin = () => { const n = g.getUint32(i, true); i += 4; return new TextDecoder().decode(al(n)).replace(/\0+$/, ''); };
   if (b[0] !== 4) throw hata('Tokenın isim kaydı tanınmadı.');
-  const sec = f => { const t = al(1); return t[0] ? BIRLIK(t, f()) : t; }, r = { sahip: E.encodeBase58(b.slice(1, 33)), ad: metin(), sembol: metin(), uri: metin() };
+  const sec = f => { const t = al(1); return t[0] ? BIRLIK(t, f()) : t; }, r = { sahip: b58(b.slice(1, 33)), ad: metin(), sembol: metin(), uri: metin() };
   r.pay = BIRLIK(al(2), sec(() => { const n = g.getUint32(i, true); return al(4 + n * 34); })); al(1); r.acik = al(1)[0] === 1;
   // Sondaki alanlar eski kayıtlarda bulunmayabilir
   const son = f => i < b.length ? sec(f) : new Uint8Array(1); son(() => al(1)); son(() => al(1)); r.ek = BIRLIK(son(() => al(33)), son(() => al(17))); return r;
@@ -89,13 +97,14 @@ async function solIslem(ag, h, fn, arg, blok) {
     ekle(ATA, Uint8Array.of(1), [h.sahip, true, true], [hes, false, true], [h.sahip, false, false], [h.adr, false, false], [SISTEM, false, false], [h.prog, false, false]); ekle(h.prog, d, [h.adr, false, true], [hes, false, true], [h.sahip, true, false]); return t;
   }
   if (fn === 'basimiKapat') return ekle(h.prog, Uint8Array.of(6, 0, 0), [h.adr, false, true], [h.sahip, true, false]), t;
+  h.depozito = 0n;
   if (h.t22) {
     const hs = [[h.adr, false, true], [h.sahip, true, false]];
     if (fn === 'ismiKilitle') return ekle(h.t22, BIRLIK([215, 228, 166, 228, 84, 100, 86, 123], new Uint8Array(32)), ...hs), t;
     const fark = utf(arg[0]).length - utf(h.ad).length + utf(arg[1]).length - utf(h.sembol).length;
     if (fark > 0) {                            // kayıt büyürse ağın istediği küçük depozito eklenir
       const eksik = await window.tpYak.solRpc(ag, 'getMinimumBalanceForRentExemption', h.boy + fark) - h.lamport;
-      if (eksik > 0) { const d = new Uint8Array(12); d[0] = 2; new DataView(d.buffer).setBigUint64(4, BigInt(eksik), true); ekle(SISTEM, d, [h.sahip, true, true], [h.adr, false, true]); }
+      if (eksik > 0) { h.depozito = BigInt(eksik); const d = new Uint8Array(12); d[0] = 2; new DataView(d.buffer).setBigUint64(4, BigInt(eksik), true); ekle(SISTEM, d, [h.sahip, true, true], [h.adr, false, true]); }
     }
     arg.forEach((v, n) => { if (v !== [h.ad, h.sembol][n]) ekle(h.t22, BIRLIK([221, 233, 49, 45, 181, 202, 220, 200, n], sYazi(v)), ...hs); }); return t;
   }
@@ -107,12 +116,12 @@ async function solPlan(ag, h, fn, arg) {
   if (BigInt(bak.value) < 10000n) throw hata('Ağ ücreti için cüzdanında yeterli SOL yok. Hiçbir şey değişmedi.');
   const r = (await solRpc(ag, 'simulateTransaction', btoa(String.fromCharCode(...solDuz(await solIslem(ag, h, fn, arg, b.value.blockhash)))), { encoding: 'base64', sigVerify: false, commitment: 'confirmed' })).value;
   if (r.err) throw hata(RET + ' Neden: ' + ((r.logs || []).filter(x => /error|insufficient|failed/i.test(x)).slice(-1)[0] || JSON.stringify(r.err)).slice(0, 160));
-  return { fn, arg, ucret: 'yaklaşık 0,00001 SOL' };
+  return { fn, arg, ucret: h.depozito ? `yaklaşık ${sayiYaz(10000n + h.depozito, 9)} SOL (uzayan isim için ağın istediği depozito dahil)` : 'yaklaşık 0,00001 SOL' };
 }
 async function solGonder(h, p, k, yaz) {
   const { solRpc, solCuzdan } = window.tpYak, w = solCuzdan(); if (w.publicKey?.toString() !== h.sahip) throw hata('Cüzdandaki hesap değişti. Pencereyi kapatıp yeniden başla. Hiçbir şey değişmedi.');
   const b = (await solRpc(k.ag, 'getLatestBlockhash', { commitment: 'confirmed' })).value, ham = (await w.signTransaction(await solIslem(k.ag, h, p.fn, p.arg, b.blockhash))).serialize();
-  Object.assign(k, { hash: E.encodeBase58(ham.slice(1, 65)), son: b.lastValidBlockHeight }); kaydet(k); yaz('Ağa gönderiliyor...');
+  Object.assign(k, { hash: b58(ham.slice(1, 65)), son: b.lastValidBlockHeight }); kaydet(k); yaz('Ağa gönderiliyor...');
   try { await solRpc(k.ag, 'sendTransaction', btoa(String.fromCharCode(...ham)), { encoding: 'base64', preflightCommitment: 'confirmed' }); }
   catch (e) { if (e.rpc && /simulation failed|signature verification/i.test(e.message)) { const s = (await solRpc(k.ag, 'getSignatureStatuses', [k.hash]).catch(() => null))?.value; if (s && !s[0]) { k.durum = 'olmadi'; kaydet(k); throw hata('Ağ işlemi kabul etmedi, hiçbir şey değişmedi.'); } } }
 }
@@ -135,7 +144,14 @@ async function sonucla(k, tur = 60) {
 }
 
 /* ---------- pencere ---------- */
-const hataYazi = e => { const m = e?.message || String(e); return e?.code === 4001 || /reject|cancel|denied|declined/i.test(m) ? 'Cüzdanda onaylamadın. Hiçbir şey değişmedi.' : e?.code === -32002 ? 'Cüzdanında bekleyen bir istek var. Cüzdanı açıp onu yanıtla.' : e?.bizim ? m : 'Hata: ' + m.slice(0, 200); };
+// Kendi mesajlarımız ve ağ hataları, içinde "denied" gibi bir kelime geçse de cüzdan reddi sayılmaz
+const hataYazi = e => {
+  const m = e?.message || String(e), RED = 'Cüzdanda onaylamadın. Hiçbir şey değişmedi.';
+  if (e?.code === 4001) return RED;
+  if (e?.code === -32002) return 'Cüzdanında bekleyen bir istek var. Cüzdanı açıp onu yanıtla.';
+  if (e?.bizim) return m;
+  return !e?.rpc && !e?.ag && /reject|cancel|denied|declined/i.test(m) ? RED : 'Hata: ' + m.slice(0, 200);
+};
 const dg = (m, f, c = '') => { const b = el('button', { type: 'button', textContent: m, className: c }); b.onclick = f; return b; };
 async function ac(t) {                       // t: { ag, adr }
   const A = agBul(t.ag); if (!A || acik || document.getElementById('yakOrtu')) return; const onceki = document.activeElement, adr = A.sol ? t.adr : A.tron && /^T/.test(t.adr) ? tCoz(t.adr).toLowerCase() : t.adr.toLowerCase(), yazi = a => A.sol ? a : goster(A, a);
@@ -155,9 +171,9 @@ async function ac(t) {                       // t: { ag, adr }
     const a = el('input', { id: 'isA', maxLength: A.sol ? 32 : 50, autocomplete: 'off', value: h.ad }), s = el('input', { id: 'isS', maxLength: A.sol ? 10 : 12, autocomplete: 'off', value: h.sembol });
     const devam = dg('Devam', () => calis(async () => {
       const ad = a.value.trim(), sembol = s.value.trim(); if (!ad || !sembol) throw hata('Adı ve sembolü yaz.');
+      // Metaplex sınırı karakter değil bayt sayar: ad 32, sembol 10
+      if (h.kayit && (utf(ad).length > 32 || utf(sembol).length > 10)) throw hata(`${utf(ad).length > 32 ? 'Ad' : 'Sembol'} çok uzun. ş, ğ, ı gibi Türkçe harfler iki karakter yer tutar, emojiler daha fazla.`);
       if (ad === h.ad && sembol === h.sembol) throw hata('Yeni isim eskisiyle aynı.');
-      if (A.sol && (utf(ad).length > 32 || utf(sembol).length > 10)) throw hata('Solana\'da ad en fazla 32, sembol en fazla 10 karakter olabilir (Türkçe harfler 2 sayılır).');
-      const x = taklit(ad, sembol); if (x) throw hata(x[1]);
       await hazirla('isimDegistir', [ad, sembol], p => [satir('Eski:', `${h.ad} (${h.sembol})`), satir('Yeni:', `${ad} (${sembol})`), satir('Ağ ücreti:', p.ucret), el('p', { textContent: `Değişiklik zincirde kalıcı olarak görünür. ${A.tron ? 'TronScan' : A.sol ? 'Solscan' : 'Etherscan gibi tarayıcılar'}, borsa siteleri ve cüzdanlar eski ismi bir süre ya da kalıcı olarak göstermeye devam edebilir.` })], 'İsmi değiştir', `${ad} (${sembol})`);
     }), 'a');
     a.onkeydown = s.onkeydown = e => { if (e.key === 'Enter') devam.click(); };
