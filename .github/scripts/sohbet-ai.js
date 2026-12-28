@@ -23,7 +23,7 @@ const REPO = process.env.REPO; // "owner/repo"
 const RUN_ID = process.env.RUN_ID;
 const REQUEST_ID = process.env.REQUEST_ID || "";
 const PROVIDER = (process.env.PROVIDER || "gemini").toLowerCase();
-const USER_MESSAGE = process.env.USER_MESSAGE || "";
+let USER_MESSAGE = process.env.USER_MESSAGE || ""; // main() içinde çözülür
 const MODE = (process.env.MODE || "change").toLowerCase(); // "change" | "explain"
 const ALLOW_FILES = new Set(
   (process.env.ALLOW_FILES || "").split(",").map(s => s.trim()).filter(Boolean)
@@ -224,6 +224,9 @@ function preparePlan(plan, byPath, oldPlainByPath) {
     const base = prepared.has(f.path) ? prepared.get(f.path) : original;
     const next = applyEdits(f.path, base, f.edits);
     checkContentIntegrity(f.path, original, next);
+    if ((original.match(CHAT_KEY_RE) || [])[1] !== (next.match(CHAT_KEY_RE) || [])[1]) {
+      throw new Error(`${f.path}: SB_CHAT_KEY satırı değiştirilemez`);
+    }
     if (countSyntaxErrors(f.path, next) > countSyntaxErrors(f.path, original)) {
       throw new Error(`${f.path}: değişiklik JavaScript sözdizimi hatası oluşturuyor`);
     }
@@ -282,17 +285,49 @@ function reencryptFile(filePath, cfg, newPlaintext, oldPlaintext) {
   fs.writeFileSync(fullPath, newContent, "utf-8");
 }
 
+// --- Sohbet gizliliği -------------------------------------------------------
+// Repo (loglar, sohbet-status dalı, PR'lar) herkese açık. İstek ve yanıtlar,
+// index.html'in ŞİFRELİ kısmındaki SB_CHAT_KEY ile AES-256-GCM şifrelenir.
+// Bu yüzden loglara, commit'e veya PR metnine istek/özet/hata yazma.
+const CHAT_KEY_RE = /var SB_CHAT_KEY = '([A-Za-z0-9+\/=]{44})';/;
+let chatKey = null;
+
+function loadChatKey() {
+  const m = decryptEncryptedFile("index.html", ENCRYPTED_CONFIG["index.html"]).match(CHAT_KEY_RE);
+  if (!m) throw new Error("sohbet anahtarı bulunamadı");
+  chatKey = Buffer.from(m[1], "base64");
+}
+
+function sealChat(kind, text) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv("aes-256-gcm", chatKey, iv);
+  c.setAAD(Buffer.from(`${kind}:${REQUEST_ID}`));
+  const ct = Buffer.concat([c.update(text, "utf-8"), c.final(), c.getAuthTag()]);
+  return `enc1:${iv.toString("base64")}:${ct.toString("base64")}`;
+}
+
+function openChat(kind, sealed) {
+  const [v, iv, ct] = sealed.split(":");
+  if (v !== "enc1" || !iv || !ct) throw new Error("geçersiz biçim");
+  const buf = Buffer.from(ct, "base64");
+  const d = crypto.createDecipheriv("aes-256-gcm", chatKey, Buffer.from(iv, "base64"));
+  d.setAAD(Buffer.from(`${kind}:${REQUEST_ID}`));
+  d.setAuthTag(buf.subarray(buf.length - 16));
+  return Buffer.concat([d.update(buf.subarray(0, buf.length - 16)), d.final()]).toString("utf-8");
+}
+
 // --- Durum yazma / LLM çağrıları -------------------------------------------
 
-async function writeStatus(status) {
+// publicError: yalnızca anahtar yokken kullanılan, içerik taşımayan sabit metin.
+async function writeStatus(status, publicError) {
   const payload = {
     request_id: REQUEST_ID,
     run_id: RUN_ID,
-    provider: PROVIDER,
-    message: USER_MESSAGE,
     updated_at: new Date().toISOString(),
-    ...status,
+    status: status.status,
   };
+  if (publicError) payload.error = publicError;
+  else payload.enc = sealChat("res", JSON.stringify(status));
   const tmp = path.join("/tmp", STATUS_FILE);
   fs.writeFileSync(tmp, JSON.stringify(payload, null, 2));
 
@@ -423,6 +458,18 @@ function extractJson(text) {
 }
 
 async function main() {
+  try {
+    loadChatKey();
+  } catch {
+    await writeStatus({ status: "error" }, "Sohbet anahtarı okunamadı (SITE_PASSWORD_INDEX secret'ını kontrol et).");
+    process.exit(1);
+  }
+  try {
+    USER_MESSAGE = openChat("req", USER_MESSAGE);
+  } catch {
+    await writeStatus({ status: "error" }, "İstek şifreli gelmedi. Paneli yenileyip tekrar gönder.");
+    process.exit(1);
+  }
   await writeStatus({ status: "running", step: "başlıyor" });
 
   const allFiles = listAllFiles();
@@ -479,7 +526,8 @@ async function main() {
       ? decryptEncryptedFile(f, ENCRYPTED_CONFIG[f])
       : fs.readFileSync(path.join(ROOT, f), "utf-8");
     oldPlainByPath.set(f, content);
-    return `--- ${f} ---\n${content}`;
+    // Sohbet anahtarı modele gönderilmez.
+    return `--- ${f} ---\n${content.replace(CHAT_KEY_RE, "var SB_CHAT_KEY = '<GIZLI>';")}`;
   }).join("\n\n");
 
   if (MODE === "explain") {
@@ -568,6 +616,7 @@ async function main() {
 
   // Dal oluştur, değişiklikleri yaz, commit+push, PR aç
   const branch = `sohbet-ai/${Date.now()}`;
+  const publicTitle = `Sohbet AI değişikliği (${REQUEST_ID.replace(/[^\w-]/g, "").slice(0, 8) || RUN_ID})`;
   sh(`git checkout -b ${branch}`);
   const encryptedTouched = [];
   for (const [p, content] of prepared) {
@@ -580,12 +629,12 @@ async function main() {
     }
   }
   sh(`git add -A`);
-  run("git", ["-c", "user.name=sohbet-ai", "-c", "user.email=sohbet-ai@users.noreply.github.com", "commit", "-m", `Sohbet AI: ${plan.summary || USER_MESSAGE}`]);
+  run("git", ["-c", "user.name=sohbet-ai", "-c", "user.email=sohbet-ai@users.noreply.github.com", "commit", "-m", publicTitle]);
   sh(`git push origin ${branch}`);
 
-  let prBody = `Bu PR, panelin "Sohbet" özelliği üzerinden otomatik oluşturuldu.\n\n**İstek:** ${USER_MESSAGE}\n\n**Özet:** ${plan.summary || ""}`;
+  let prBody = `Bu PR, panelin "Sohbet" özelliği üzerinden otomatik oluşturuldu. İstek ve özet gizlidir, yalnızca Sohbet ekranında görünür.`;
   if (encryptedTouched.length) {
-    prBody += `\n\n**Not:** ${encryptedTouched.join(", ")} şifreli olduğu için GitHub diff görünümü okunaklı olmayacaktır (sadece şifreli blok değişir). Değişikliğin ne olduğunu yukarıdaki özetten ve/veya siteyi önizleyerek değerlendirin.`;
+    prBody += `\n\n**Not:** ${encryptedTouched.join(", ")} şifreli olduğu için GitHub diff görünümü okunaklı olmayacaktır (sadece şifreli blok değişir). Değişikliğin özeti Sohbet ekranındadır.`;
   }
   prBody += `\n\nLütfen incele ve uygunsa birleştir (otomatik birleştirilmez).`;
   // Gövde bir geçici dosyaya yazılır ve --body-file ile verilir: böylece shell'in
@@ -595,7 +644,7 @@ async function main() {
   fs.writeFileSync(bodyFile, prBody, "utf-8");
   let prOut;
   try {
-    prOut = run("gh", ["pr", "create", "--title", "Sohbet AI: " + (plan.summary || USER_MESSAGE).slice(0, 60), "--body-file", bodyFile, "--base", "main", "--head", branch, "--repo", REPO], {
+    prOut = run("gh", ["pr", "create", "--title", publicTitle, "--body-file", bodyFile, "--base", "main", "--head", branch, "--repo", REPO], {
       env: { ...process.env, GH_TOKEN: GITHUB_TOKEN },
     });
   } finally {
@@ -607,7 +656,7 @@ async function main() {
 }
 
 main().catch(async (e) => {
-  console.error(e);
+  console.error("Hata oluştu; ayrıntı şifreli olarak Sohbet ekranına yazıldı."); // log herkese açık
   try { await writeStatus({ status: "error", step: "hata", error: String(e && e.message || e) }); } catch {}
   process.exit(1);
 });
