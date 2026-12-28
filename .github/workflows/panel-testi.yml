@@ -1,0 +1,39 @@
+name: Panel testi
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Kütüphaneler kaynağıyla aynı mı?
+        working-directory: .github/kutuphane
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node build.mjs /tmp/kutuphane > /dev/null
+          diff -r /tmp/kutuphane ../../kutuphane && echo "✅ Aynı"
+      - name: Kontrat derleyicinin parmak izi doğru mu?
+        run: |
+          curl -fsSL https://cdn.jsdelivr.net/npm/solc@0.8.26/soljson.js -o /tmp/soljson.js
+          echo "35ba6661f3bdaed995fc7af14c405502290cf681b3fd062fe8738cfdf6db14ed  /tmp/soljson.js" | sha256sum -c
+      - name: Test tarayıcısını kur
+        working-directory: .github/test
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Paneli dene
+        env:
+          SITE_PASSWORD_INDEX: ${{ secrets.SITE_PASSWORD_INDEX }}
+        run: node .github/test/panel-testi.mjs .

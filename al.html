@@ -60,11 +60,10 @@ const EVM_MODE = location.hash.startsWith('#evm.');
 let L, conn, tx, info, wallet, ready = false;
 if (EVM_MODE) await evmInit();
 else try {
-  const DEPS = '?deps=@solana/web3.js@1.98.0,@solana/buffer-layout@4.0.1';
-  const [B, W, T] = await Promise.all([import('https://esm.sh/buffer@6.0.3'), import('https://esm.sh/@solana/web3.js@1.98.0'), import('https://esm.sh/@solana/spl-token@0.4.14' + DEPS)]);
+  const [B, W, T] = await Promise.all([import('./kutuphane/buffer.js'), import('./kutuphane/web3.js'), import('./kutuphane/spl-token.js')]);
   window.Buffer = window.Buffer || B.Buffer;
   L = { ...W, ...T };
-  const M = await import('https://esm.sh/@solana/spl-token-metadata@0.1.6' + DEPS); L.meta = M;
+  const M = await import('./kutuphane/spl-metadata.js'); L.meta = M;
   await load();
 } catch (e) { $('#tname').textContent = 'Link açılamadı'; say(esc(e.message || e)); }
 
@@ -194,7 +193,7 @@ async function evmInit() {
   try {
     const [, net, a] = location.hash.slice(1).split('.');
     N = ENETS[net]; if (!N) throw new Error('Bilinmeyen ağ.');
-    E = await import('https://esm.sh/ethers@6.13.4');
+    E = await import('./ethers-6.13.4.min.js');
     addr = E.getAddress(a);
     const rp = new E.JsonRpcProvider(N.rpc);
     const SA = ['function panelSaleVersion() view returns (uint256)', 'function seller() view returns (address)', 'function buyer() view returns (address)', 'function token() view returns (address)', 'function price() view returns (uint256)', 'function amount() view returns (uint256)', 'function withOwnership() view returns (bool)', 'function expiry() view returns (uint256)', 'function state() view returns (uint8)', 'function ready() view returns (bool)'];

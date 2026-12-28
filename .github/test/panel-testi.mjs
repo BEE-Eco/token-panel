@@ -1,0 +1,99 @@
+// Paneli gerçek tarayıcıda, internete kapalı ve sahte cüzdanla dener.
+// Log herkese açık: panel içeriğini ya da şifreyi yazdırma, yalnızca kısa sonuç yaz.
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { chromium } from 'playwright';
+
+const KOK = path.resolve(process.argv[2] || '.'), SIFRE = process.env.SITE_PASSWORD_INDEX || '';
+let hata = 0;
+const bak = (ad, tamam, not = '') => { console.log(`${tamam ? '✅' : '❌'} ${ad}${tamam || !not ? '' : ' → ' + not}`); if (!tamam) hata++; };
+const oku = f => fs.readFileSync(path.join(KOK, f), 'utf8');
+
+/* 1. Dosyalar */
+const js = fs.readdirSync(KOK).filter(f => f.endsWith('.js'));
+for (const f of js) {
+  const modul = /(^|[;}\n])\s*export\s*[{*d]/.test(oku(f));
+  const r = spawnSync(process.execPath, ['--check', `--input-type=${modul ? 'module' : 'commonjs'}`, '-'], { input: oku(f), encoding: 'utf8' });
+  if (r.status !== 0) bak(`${f} yazımı`, false, (r.stderr.match(/\w*Error: .*/) || [''])[0].slice(0, 160));
+}
+bak(`${js.length} betiğin yazımı denendi`, true);
+for (const f of fs.readdirSync(KOK).filter(f => f.endsWith('.json'))) { try { JSON.parse(oku(f)); } catch { bak(`${f} okunuyor`, false); } }
+
+/* 2. Yerel sunucu + dışarıya kapalı tarayıcı */
+const TUR = { '.js': 'text/javascript', '.html': 'text/html; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const srv = http.createServer((q, y) => {
+  const f = path.join(KOK, decodeURIComponent(new URL(q.url, 'http://x').pathname));
+  if (!f.startsWith(KOK + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) { y.writeHead(404); return y.end(); }
+  y.writeHead(200, { 'content-type': TUR[path.extname(f)] || 'text/plain' }); fs.createReadStream(f).pipe(y);
+});
+await new Promise(t => srv.listen(0, '127.0.0.1', t));
+const U = `http://127.0.0.1:${srv.address().port}/`;
+const br = await chromium.launch();
+
+async function sayfa(yol) {
+  const c = await br.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 } }), s = await c.newPage(), hatalar = [], eksik = [], disKod = new Set();
+  s.on('pageerror', e => hatalar.push(String(e.message).slice(0, 160)));
+  s.on('response', r => { if (r.url().startsWith(U) && r.status() === 404 && !r.url().endsWith('favicon.ico')) eksik.push(new URL(r.url()).pathname); });
+  await s.route('**/*', r => {
+    const q = r.request(); if (q.url().startsWith(U) || /^(blob|data):/.test(q.url())) return r.continue();
+    if (q.resourceType() === 'script') disKod.add(new URL(q.url()).host);
+    return r.abort();
+  });
+  // Yalnızca adres veren sahte Phantom: hiçbir şey imzalamaz.
+  await s.addInitScript(() => {
+    const A = '11111111111111111111111111111112', pk = { toString: () => A, toBase58: () => A };
+    const w = { isPhantom: true, publicKey: null, isConnected: false, on() {}, off() {}, removeListener() {},
+      async connect() { this.publicKey = pk; this.isConnected = true; return { publicKey: pk }; }, async disconnect() {},
+      signTransaction: async () => { throw new Error('test: imza yok'); }, signAndSendTransaction: async () => { throw new Error('test: imza yok'); } };
+    window.phantom = { solana: w }; window.solana = w;
+  });
+  await s.goto(U + yol);
+  return { s, son: ad => { bak(`${ad}: betik hatası yok`, !hatalar.length, [...new Set(hatalar)].join(' | ')); bak(`${ad}: eksik dosya yok`, !eksik.length, eksik.join(', ')); bak(`${ad}: dışarıdan kod yüklemiyor`, !disKod.size, [...disKod].join(', ')); } };
+}
+
+try {
+  /* 3. Kütüphaneler */
+  { const { s, son } = await sayfa('token.html');
+    const r = await s.evaluate(async () => {
+      const i = x => import(`/kutuphane/${x}.js`), [B, W, T, M, G, dl, cp, S] = await Promise.all(['buffer', 'web3', 'spl-token', 'spl-metadata', 'spl-group', 'dlmm', 'cp-amm', 'dbc'].map(i));
+      window.Buffer = B.Buffer; const k = W.Keypair.fromSeed(new Uint8Array(32).fill(1)), c = new W.Connection('https://x.invalid');
+      const t = new W.Transaction({ feePayer: k.publicKey, recentBlockhash: k.publicKey.toBase58() }).add(T.createBurnCheckedInstruction(k.publicKey, k.publicKey, k.publicKey, 5n, 6, [], T.TOKEN_2022_PROGRAM_ID)); t.sign(k);
+      return t.verifySignatures() && !!M.pack && Object.keys(G).length > 0 && !!dl.default && !!new cp.CpAmm(c) && !!new S.DynamicBondingCurveClient(c, 'confirmed');
+    }).catch(e => String(e.message).slice(0, 160));
+    bak('Solana ve Meteora kütüphaneleri çalışıyor', r === true, String(r)); son('token.html'); }
+
+  /* 4. Müşterinin ödeme sayfası (bozuk linkle: kütüphane değil, link hatası görünmeli) */
+  { const { s, son } = await sayfa('al.html'); await s.waitForTimeout(3000);
+    const m = await s.locator('body').innerText(); bak('al.html: kütüphaneler yükleniyor', /Link eksik ya da bozuk/.test(m)); son('al.html'); }
+
+  /* 5. Şifreli sayfaların giriş ekranı */
+  for (const f of ['bot.html', 'satis.html']) { const { s, son } = await sayfa(f); bak(`${f}: giriş ekranı açılıyor`, await s.locator('input').first().isVisible()); son(f); }
+
+  /* 6. Panel */
+  { const { s, son } = await sayfa('index.html');
+    bak('index.html: giriş ekranı açılıyor', await s.locator('#p').isVisible());
+    if (!SIFRE) console.log('⚠️  SITE_PASSWORD_INDEX yok: panelin içi denenmedi.');
+    else {
+      await s.fill('#p', SIFRE); await s.click('#b'); await s.waitForSelector('nav a[href="#uret"]', { timeout: 30000 }); await s.waitForTimeout(4000);
+      bak('Kütüphaneler yüklendi', !(await s.locator('#gatemsg').textContent()).trim());
+      const menu = (await s.locator('nav a').allInnerTexts()).join(' | ');
+      for (const m of ['Token Üret', 'Tokenlerim', 'Havuz', 'Eğrili Lansman', 'Tek Kişilik', 'Adres Üret', 'Karşılık', 'Satış Linki', 'Satışlarım', 'Sohbet', 'Dosyalar', 'Satış Botu']) bak(`Menüde "${m}" var`, menu.includes(m));
+      await s.click('#conn2'); await s.waitForTimeout(1500);
+      for (const h of ['uret', 'tokenler', 'havuz', 'dbc', 'solo', 'adres', 'karsilik', 'satis', 'satislar', 'sohbet', 'dosyalar']) {
+        await s.locator(`nav a[href="#${h}"]`).first().click(); await s.waitForTimeout(400);
+        bak(`"${h}" sayfası açılıyor`, await s.locator(`#v-${h}`).isVisible());
+      }
+      await s.click('nav a[href="#adres"]'); await s.fill('#g-pre', 'a'); await s.click('#b-grind');
+      const buldu = await s.waitForFunction(() => /\ba[1-9A-HJ-NP-Za-km-z]{31,43}\b/.test(document.querySelector('#v-adres').innerText), null, { timeout: 40000 }).then(() => true, () => false);
+      bak('Adres arama çalışıyor', buldu);
+      for (const ag of ['eth-sepolia', 'bsc-testnet', 'tron-nile', 'sol-devnet']) {
+        await s.selectOption('#net', ag); await s.waitForTimeout(700); bak(`${ag} ağına geçiliyor`, await s.locator('#net').inputValue() === ag);
+      }
+    }
+    son('index.html'); }
+} catch (e) { bak('Test tamamlandı', false, String(e.message).split('\n')[0].slice(0, 200)); }
+await br.close(); srv.close();
+console.log(hata ? `\n❌ ${hata} sorun var.` : '\n✅ Her şey yolunda.');
+process.exit(hata ? 1 : 0);

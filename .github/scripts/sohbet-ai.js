@@ -667,6 +667,11 @@ async function main() {
   }
   const prUrl = prOut.trim().split("\n").pop();
 
+  // Bot PR'larında testler kendiliğinden başlamaz; bu dal için elle başlatılır. Başlamazsa PR yine geçerlidir.
+  try {
+    run("gh", ["api", "-X", "POST", `repos/${REPO}/actions/workflows/panel-testi.yml/dispatches`, "-f", `ref=${branch}`], { env: { ...process.env, GH_TOKEN: GITHUB_TOKEN } });
+  } catch { console.error("Panel testi başlatılamadı."); }
+
   await writeStatus({ status: "done", step: "pr açıldı", summary: (plan.summary || "") + readNote, pr_url: prUrl });
 }
 
