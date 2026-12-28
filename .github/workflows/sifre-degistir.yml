@@ -1,0 +1,34 @@
+name: Panel şifresini değiştir
+
+# Sonucu "sifre-degisim" dalına koyar; canlıya kendiliğinden geçmez.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sifre-degistir
+
+jobs:
+  degistir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Yeniden şifrele
+        env:
+          SITE_PASSWORD_INDEX: ${{ secrets.SITE_PASSWORD_INDEX }}
+          SITE_PASSWORD_NEW: ${{ secrets.SITE_PASSWORD_NEW }}
+        run: node .github/scripts/sifre-degistir.js
+      - name: Dala gönder
+        run: |
+          B="sifre-degisim-${GITHUB_RUN_ID}"
+          git checkout -b "$B"
+          git add index.html
+          git -c user.name=sohbet-ai -c user.email=sohbet-ai@users.noreply.github.com commit -m "Panel sifresi degisti"
+          git push origin "$B"
