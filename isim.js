@@ -3,7 +3,17 @@
    Pencere biçimi ve Solana bağlantısı yak.js'inkidir. Özel anahtar istemez; işlem yalnızca yetkili cüzdandan gider. */
 (() => {
 const T = window.tpKolay; if (!T || window.tpIsim) return;
-const { AG, tCoz, bek, hata, istek, rpc, bagla, tronBul, evmUcret, enerji, sayiYaz, byt, goster, disBag, taklit, isimKaydet } = T;
+const { AG, tCoz, bek, hata, istek, rpc, bagla, tronBul, evmUcret, enerji, sayiYaz, byt, goster, disBag, isimKaydet } = T;
+// Yeni isim bilinen bir tokenın adını taşıyamaz: benzer harfler (0/O, Kiril a, tam genişlik) aynı sayılır. Denetim bu dosyanın içindedir, kolay-uret.js'e bağlı değildir
+const BENZER = { 0: 'O', 1: 'I', 3: 'E', 5: 'S', 7: 'T', $: 'S', '₮': 'T', А: 'A', В: 'B', С: 'C', Ѕ: 'S', Е: 'E', Н: 'H', І: 'I', К: 'K', М: 'M', О: 'O', Р: 'P', Т: 'T', Х: 'X', У: 'Y', Α: 'A', Β: 'B', Ε: 'E', Η: 'H', Ι: 'I', Κ: 'K', Μ: 'M', Ν: 'N', Ο: 'O', Ρ: 'P', Τ: 'T', Χ: 'X', Υ: 'Y', Ζ: 'Z' };
+const duzIsim = s => [...s.normalize('NFKD').toUpperCase()].map(c => BENZER[c] || c).join('').replace(/[^A-Z]/g, '');
+const BILINEN = /^(TRX|TRON|TRONIX|ETH|WETH|ETHER|ETHEREUM|BTC|WBTC|BITCOIN|BNB|WBNB|DAI|BUSD|TUSD|USDD|FDUSD|PYUSD|USDE|SOL|SOLANA|XRP|EURT|EURC)$/;
+function taklit(ad, sembol) {                // sorun yoksa null, varsa [kutu, yazı]
+  if (new TextEncoder().encode(ad).length > 100) return ['ad', 'Ad çok uzun.'];
+  if (!/^[!-~]{1,24}$/.test(sembol)) return ['se', 'Sembol yalnızca İngilizce harf ve rakam olmalı, örnek MAVI.'];
+  for (const [i, x] of [['ad', ad], ['se', sembol]]) { const d = duzIsim(x); if (/\p{C}/u.test(x)) return [i, 'Görünmeyen karakter var. Yazıyı elle yeniden yaz.']; if (BILINEN.test(d) || /USDT|USDC|TETHER|USDCOIN/.test(d)) return [i, `"${x}" bilinen bir tokenın adına çok benziyor. Alıcıyı yanıltmaması için kullanılamaz.`]; }
+  return null;
+}
 const el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
 const hex41 = a => '41' + a.slice(2).toLowerCase(), kisa = a => a.slice(0, 6) + '…' + a.slice(-4);
 let E, I, acik = null, mesgul = false;
