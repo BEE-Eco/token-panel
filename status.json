@@ -3,7 +3,7 @@
   "run_id": "52402119706",
   "provider": "gemini",
   "message": "index.html dosyasindaki Sohbet panelinin PAT kaydetme fonksiyonu (sbSecSet) ne yapiyor, kisaca acikla.",
-  "updated_at": "2026-12-28T22:47:09.178Z",
+  "updated_at": "2026-12-28T22:47:10.817Z",
   "status": "running",
-  "step": "başlıyor"
+  "step": "dosyalar seçiliyor"
 }
