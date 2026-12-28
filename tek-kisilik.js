@@ -4,7 +4,7 @@
 (() => {
 const T = window.tpKolay, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T || !net || !ana || document.getElementById('tekKisilik')) return;
-const { taklit, isimYukle, yetkiDugme, MINTNOT, listeDugme, kaldirildi, kontratDugme, tronSec, tronSay, adresKutu, adresAra, kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan, enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
+const { isimYukle, yetkiDugme, MINTNOT, listeDugme, kaldirildi, kontratDugme, tronSec, tronSay, adresKutu, adresAra, kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan, enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, byt, say, yazi, pinVar, pinOku, pinYaz, pinle } = T;
 let E, K;
 const SIFIR = '0x' + '0'.repeat(40);
 // npm: havuz kontratı (NonfungiblePositionManager). Kaynak: Uniswap, PancakeSwap ve SunSwap'ın kendi belgeleri
@@ -521,7 +521,7 @@ async function baslat() {
     if (!ad) throw hata('Token adını yaz.', { alan: 'ad' });
     if (!sembol || /\s/.test(sembol)) throw hata('Sembolü boşluksuz yaz, örnek MAVI.', { alan: 'se' });
     if (logo && (!/^image\/(png|jpeg)$/.test(logo.type) || logo.size > 1048576)) throw hata('Logo PNG ya da JPG ve en fazla 1 MB olmalı.', { alan: 'lo' });
-    const deg = $('dg').checked ? 1 : 0, mint = $('mn').checked ? 1 : 0, tk = (deg || mint) && taklit(ad, sembol); if (tk) throw hata(tk[1], { alan: tk[0] === 'ad' ? 'ad' : 'se' });
+    const deg = $('dg').checked ? 1 : 0, mint = $('mn').checked ? 1 : 0;
     if (!logoVar(ad + '|' + sembol)) throw hata('Logo seçmedin, token logosuz kurulur ve sonradan eklenemez. ' + logoKural() + ' Logosuz kurmak istiyorsan düğmeye bir daha bas.');
     const ist = AG[ag].tron ? adk.oku() : null; yaz('Hazırlanıyor...'); await hazirla(); depoBak(); const v = await degerler(), { A, k } = v;
     const im = [ag, ad, sembol].join('|'), ayni = liste().find(x => x.durum !== 'olmadi' && [x.ag, x.f.ad, x.f.sembol].join('|') === im);
@@ -692,7 +692,7 @@ async function bilgiOku(uri) {
 }
 // Token bu panelin kaynağından mı: derleyicinin koda yazdığı iz karşılaştırılır. Panelin kendi kodunda iz yoksa eleme yapılmaz
 let izler;
-const izAl = s => [...s.matchAll(/64(?:69706673|74726f6e)5822(1220[0-9a-f]{64})/g)].map(x => x[1]);
+const izAl = s => [...s.matchAll(/64697066735822(1220[0-9a-f]{64})/g)].map(x => x[1]);
 async function panelToken(A, adr) {
   if (!izler) {
     await isimYukle(); const f = { ad: '', sembol: '', ondalik: 0, birim: '0', sahip: SIFIR, bilgi: '' };

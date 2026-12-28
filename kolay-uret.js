@@ -508,16 +508,6 @@ let meta = null, mesgul = false, onayli = '', acikAg = '', ucNo = 0;
 const yaz = (m, h) => { $('d').className = h ? 'h' : ''; $('d').replaceChildren(...[].concat(m)); $('d').hidden = !m; };
 const arzOku = s => { s = s.trim(); if (/^\d{1,3}([., ]\d{3})+$/.test(s)) s = s.replace(/[., ]/g, ''); return /^\d{1,30}$/.test(s) && BigInt(s) > 0n ? BigInt(s) : null; };
 const okunus = n => { for (const [b, a] of [[10n ** 12n, 'trilyon'], [10n ** 9n, 'milyar'], [10n ** 6n, 'milyon'], [1000n, 'bin']]) if (n >= b) return Number(n * 100n / b) / 100 + ' ' + a; return String(n); };
-// Adı değişebilen token bilinen bir tokenın adını taşıyamaz: benzer harfler (0/O, Kiril a, tam genişlik) aynı sayılır. Kontrat da USDT, USDC ve Tether'i ayrıca reddeder
-const BENZER = { 0: 'O', 1: 'I', 3: 'E', 5: 'S', 7: 'T', $: 'S', '₮': 'T', А: 'A', В: 'B', С: 'C', Ѕ: 'S', Е: 'E', Н: 'H', І: 'I', К: 'K', М: 'M', О: 'O', Р: 'P', Т: 'T', Х: 'X', У: 'Y', Α: 'A', Β: 'B', Ε: 'E', Η: 'H', Ι: 'I', Κ: 'K', Μ: 'M', Ν: 'N', Ο: 'O', Ρ: 'P', Τ: 'T', Χ: 'X', Υ: 'Y', Ζ: 'Z' };
-const duzIsim = s => [...s.normalize('NFKD').toUpperCase()].map(c => BENZER[c] || c).join('').replace(/[^A-Z]/g, '');
-const BILINEN = /^(TRX|TRON|TRONIX|ETH|WETH|ETHER|ETHEREUM|BTC|WBTC|BITCOIN|BNB|WBNB|DAI|BUSD|TUSD|USDD|FDUSD|PYUSD|USDE|SOL|SOLANA|XRP|EURT|EURC)$/;
-function taklit(ad, sembol) {                // sorun yoksa null, varsa [kutu, yazı]
-  if (new TextEncoder().encode(ad).length > 100) return ['ad', 'Ad çok uzun.'];
-  if (!/^[!-~]{1,24}$/.test(sembol)) return ['se', 'Bu seçenekle sembol yalnızca İngilizce harf ve rakam olmalı, örnek MAVI.'];
-  for (const [i, x] of [['ad', ad], ['se', sembol]]) { const d = duzIsim(x); if (/\p{C}/u.test(x)) return [i, 'Görünmeyen karakter var. Yazıyı elle yeniden yaz.']; if (BILINEN.test(d) || /USDT|USDC|TETHER|USDCOIN/.test(d)) return [i, `"${x}" bilinen bir tokenın adına çok benziyor. Alıcıyı yanıltmaması için bu seçenekle kullanılamaz.`]; }
-  return null;
-}
 function oku() {
   const ad = $('ad').value.trim(), sembol = $('se').value.trim(), arz = arzOku($('ar').value), on = $('on').value.trim();
   const hatali = (i, m) => { $(i).focus(); throw hata(m); };
@@ -531,7 +521,6 @@ function oku() {
   const aciklama = $('ac').value.trim(), anahtar = T_jwt($('pi')), var_ = !!(logo || aciklama || Object.keys(bag).length);
   if (var_ && !anahtar && !pinVar()) { $('pk').hidden = false; hatali('pi', 'Logo ve bilgiler için Pinata anahtarını yapıştır. Logosuz kurmak istersen logo ve bilgi alanlarını boşalt.'); }
   meta = var_ ? { logo, aciklama, bag, anahtar } : null;
-  if ($('dg').checked || $('mn').checked) { const t = taklit(ad, sembol); if (t) hatali(t[0], t[1]); }
   return { ...($('dg').checked ? { deg: 1 } : {}), ...($('mn').checked ? { mint: 1 } : {}), ad, sembol, arz: String(arz), ondalik: Number(on), birim: String(arz * 10n ** BigInt(on)) };
 }
 async function ucretYaz() {
@@ -952,7 +941,7 @@ ana.after(kk); setInterval(kontratCiz, 400);
 // Transfer ekranı, başka bir menü açılırken diğer ekranların dinleyicilerinden önce kapanmalı
 addEventListener('click', e => { const a = e.target.closest?.('nav a'); if (a && a.id !== 'transferNav' && a.id !== 'botNav') window.tpTransfer?.kapat(); }, true);
 addEventListener('tp-liste', () => { if (E) listeCiz(); });
-window.tpKolay = { yetkiDugme, kaynakBul, satirlar, indir, TSAPI, taklit, isimKaydet, isimYukle, isimDugme, MINTNOT, listeDugme, kaldirildi, kaldirVeBildir, uretilenler, uretilenLogo, goster, tCoz, kontratDugme, tronSatir, tronSec, tronSay, adresKutu, adresAra, kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan: tron => !!(tron ? window.tpCuzdan?.tron() && tronCuzdan() === window.tpCuzdan.tron() : !evmler.size && !window.ethereum && window.tpCuzdan?.evm()), enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
+window.tpKolay = { yetkiDugme, kaynakBul, satirlar, indir, TSAPI, isimKaydet, isimYukle, isimDugme, MINTNOT, listeDugme, kaldirildi, kaldirVeBildir, uretilenler, uretilenLogo, goster, tCoz, kontratDugme, tronSatir, tronSec, tronSay, adresKutu, adresAra, kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan: tron => !!(tron ? window.tpCuzdan?.tron() && tronCuzdan() === window.tpCuzdan.tron() : !evmler.size && !window.ethereum && window.tpCuzdan?.evm()), enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
 // Cüzdan uygulamasının içinde açılınca aynı ağ ve ekranla başlar
 { const q = new URLSearchParams(location.search), ag = q.get('ag'), e = q.get('ekran'); if (AG[ag]) { history.replaceState(null, '', location.pathname + (/^(solo|dbc)$/.test(e) ? '#' + e : '')); const o = [...net.options].find(x => agAnahtar(x.textContent) === ag); if (o && agAnahtar() !== ag) { net.value = o.value; net.dispatchEvent(new Event('change', { bubbles: true })); } } }
@@ -979,6 +968,6 @@ window.fetch = function (i, o) {
   return y;
 };
 // async: false: dosyalar yazıldıkları sırayla çalışır
-document.head.append(el('script', { src: 'cuzdan.js?v=5', async: false }), el('script', { src: 'entegre.js?v=3', async: false }), el('script', { src: 'egri-lansman.js?v=13', async: false }), el('script', { src: 'karsilik.js?v=3', async: false }), el('script', { src: 'tek-kisilik.js?v=39', async: false }), el('script', { src: 'transfer.js?v=1', async: false }), el('script', { src: 'yak.js?v=2', async: false }), el('script', { src: 'isim.js?v=3', async: false }), el('script', { src: 'dogrula.js?v=2', async: false }), el('script', { src: 'basim.js?v=1', async: false }));
+document.head.append(el('script', { src: 'cuzdan.js?v=5', async: false }), el('script', { src: 'entegre.js?v=3', async: false }), el('script', { src: 'egri-lansman.js?v=13', async: false }), el('script', { src: 'karsilik.js?v=3', async: false }), el('script', { src: 'tek-kisilik.js?v=40', async: false }), el('script', { src: 'transfer.js?v=1', async: false }), el('script', { src: 'yak.js?v=2', async: false }), el('script', { src: 'isim.js?v=3', async: false }), el('script', { src: 'dogrula.js?v=2', async: false }), el('script', { src: 'basim.js?v=1', async: false }));
 yukle().then(async () => { listeCiz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) bitir(k).catch(() => {}); }).catch(() => {});
 })();
