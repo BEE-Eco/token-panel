@@ -30,7 +30,7 @@ const srv = http.createServer((q, y) => {
 });
 await new Promise(t => srv.listen(0, '127.0.0.1', t));
 const U = `http://127.0.0.1:${srv.address().port}/`;
-const br = await chromium.launch();
+const br = await chromium.launch({ channel: 'chrome' });
 
 async function sayfa(yol) {
   const c = await br.newContext({ serviceWorkers: 'block', viewport: { width: 1280, height: 900 } }), s = await c.newPage(), hatalar = [], eksik = [], disKod = new Set();
