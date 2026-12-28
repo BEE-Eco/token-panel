@@ -3,7 +3,7 @@
   "run_id": "52395834423",
   "provider": "gemini",
   "message": "entegre.js dosyasinin en ustundeki yorum blogunа bir satir daha ekle: PR govdesi duzeltme testi. Baska hicbir sey degistirme.",
-  "updated_at": "2026-12-28T22:08:05.812Z",
+  "updated_at": "2026-12-28T22:08:12.354Z",
   "status": "running",
-  "step": "dosyalar seçiliyor"
+  "step": "değişiklik üretiliyor"
 }
