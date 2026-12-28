@@ -3,7 +3,7 @@
   "run_id": "52404605416",
   "provider": "gemini",
   "message": "index.html dosyasinin en sonuna, </body> etiketinden hemen once, <!-- izin-testi-3 --> seklinde zararsiz bir HTML yorum satiri ekle. Baska hicbir seyi degistirme.",
-  "updated_at": "2026-12-28T23:03:19.751Z",
+  "updated_at": "2026-12-28T23:03:21.033Z",
   "status": "running",
-  "step": "başlıyor"
+  "step": "dosyalar seçiliyor"
 }
