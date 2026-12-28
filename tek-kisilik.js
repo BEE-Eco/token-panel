@@ -109,6 +109,8 @@ async function dene(A, sahip, tx, ek = { d: 0n, g: 0n, b: 0n }) {
     try { const [g1, g2] = [await rpc(A, 'eth_estimateGas', t), tx.to ? await rpc(A, 'eth_estimateGas', t) : '0x0'].map(BigInt); limit = (g1 > g2 ? g1 : g2) * 12n / 10n; }
     catch (e) { if (!e.rpc) throw e; if (/insufficient funds/i.test(e.message)) throw hata(`Cüzdandaki ${A.para} bu işlem ve ağ ücreti için yetmiyor. Bu adım yapılmadı.`); throw hata('Ağ deneme işlemini kabul etmedi, bu adım yapılmadı. Neden: ' + cevir(e.message.slice(0, 160))); }
     const uc = await evmUcret(A); alan = uc.alan; ust = limit * uc.tavan;
+    // Base, ağ ücretine ek olarak Ethereum'a yazılan veri için de ücret keser
+    if (A.id === 8453 || A.id === 84532) ust += BigInt(await rpc(A, 'eth_call', { to: '0x420000000000000000000000000000000000000F', data: new E.Interface(['function getL1Fee(bytes) view returns (uint256)']).encodeFunctionData('getL1Fee', [tx.data]) }, 'latest')) * 13n / 10n;
   }
   if (bak < tx.value + ust + sonra) throw az(tx.value + ust + sonra);
   return { ust, limit, alan };
@@ -123,18 +125,55 @@ async function gonder(A, c, tx, u, kayit) {
     const im = await tronBul().trx.sign(structuredClone(t.tx)), s = im?.signature?.[0]?.replace(/^0x/, '');
     if (!/^[0-9a-f]{130}$/i.test(s || '') || im.txID !== t.tx.txID) throw hata('Cüzdan işlemi imzalamadı. Bu adım yapılmadı.');
     const k = { hash: t.tx.txID, son: t.son, imzali: byt(1, t.tx.raw_data_hex) + byt(2, s.toLowerCase()), ...(tx.to ? {} : { adr: t.adres }) };
-    kayit(k);
+    if (kayit(k) === false) { kayit(null); throw hata(DEPODOLU); }
     const y = await istek(A, '/wallet/broadcasthex', { transaction: k.imzali }).catch(() => null);
     if (y && !y.result && y.code && !/DUP_TRANSACTION|SUCCESS|SERVER_BUSY|OTHER_ERROR|NO_CONNECTION|NOT_ENOUGH_EFFECTIVE/.test(y.code)) { kayit(null); throw hata('Tron ağı işlemi kabul etmedi, bu adım yapılmadı. Neden: ' + (/BAND/.test(y.code) ? 'TRX yetersiz.' : y.code)); }
     return k;
   }
-  const blok = Number(await rpc(A, 'eth_blockNumber'));
+  const [blok, once] = (await Promise.all([rpc(A, 'eth_blockNumber'), rpc(A, 'eth_getTransactionCount', c.adr, 'latest')])).map(Number);
   const hash = await c.p.request({ method: 'eth_sendTransaction', params: [{ from: c.adr, ...(tx.to ? { to: tx.to } : {}), data: tx.data, value: '0x' + tx.value.toString(16), gas: '0x' + u.limit.toString(16), ...u.alan }] });
   if (!/^0x[0-9a-f]{64}$/i.test(hash || '')) throw hata('Cüzdan işlem numarası vermedi. Yeniden denemeden önce cüzdanındaki son işlemlere bak.');
-  const k = { hash, blok }; kayit(k); return k;
+  const k = { hash, blok, once, sahip: c.adr, nonce: undefined }; kayit(k); return k;
+}
+// Adreste kod var mı: geride kalmış tek sunucuya güvenilmez, hepsine birkaç kez sorulur. null: yanıt alınamadı
+async function kodVar(A, adr) {
+  let yanit = false;
+  for (let m = 0; m < 5; m++) {
+    if (m) await bek(3000); yanit = false;
+    for (const u of A.rpc) try {
+      const B = { ...A, rpc: [u] }, c = A.tron ? await istek(B, '/wallet/getcontract', { value: hex41(adr) }) : await rpc(B, 'eth_getCode', adr, 'latest');
+      if (A.tron ? c.bytecode : c?.length > 2) return true; if (A.tron ? !Object.keys(c).length : c) yanit = true;
+    } catch (e) { if (!e.ag && !e.rpc) throw e; }
+  }
+  return yanit ? false : null;
+}
+// Havuz kurulmadıysa arzın tamamı hâlâ cüzdandadır
+const havuzYok = async (A, k) => !!k.adr && await oku(A, k.adr, 'balanceOf', k.f.sahip) === BigInt(k.f.arz) * 10n ** BigInt(k.f.dt);
+// Cüzdanda hızlandırılan, iptal edilen ya da ağdan düşen işlemin sonucu (EVM). bak: havuz kaydını okur, kur: kurulan kontratı tanır. null: henüz belli değil
+async function degisti(A, k, n, bak, kur) {
+  const sahip = k.sahip || k.f?.sahip; if (!sahip || !(bak || kur)) return null;
+  const t = await rpc(A, 'eth_getTransactionByHash', k.hash); if (t) k.nonce = Number(t.nonce);
+  const simdi = Number(await rpc(A, 'eth_getTransactionCount', sahip, 'latest')), belli = k.nonce !== undefined;
+  if (belli ? simdi <= k.nonce : t || n < 200 || k.once === undefined || simdi <= k.once) {
+    if (t || k.blok === undefined) return null; const b = await rpc(A, 'eth_getBlockByNumber', '0x' + k.blok.toString(16), false);
+    if (!b || Date.now() / 1000 - Number(b.timestamp) < 86400) return null;      // bir gündür ağda görünmeyen işlem düşmüştür
+  }
+  await bek(4000); if (await rpc(A, 'eth_getTransactionReceipt', k.hash)) return null;
+  if (bak) {
+    let okundu = false;
+    for (let m = 0; m < 3; m++) { if (m) await bek(3000); try { const l = await bak(); if (l) return l; okundu = true; } catch (e) { if (!e.ag && !e.rpc) throw e; okundu = false; } }
+    return okundu || await havuzYok(A, k) ? { durum: 'olmadi' } : null;
+  }
+  const adres = s => E.getCreateAddress({ from: sahip, nonce: s }).toLowerCase();
+  if (belli) { if (simdi <= k.nonce) return { durum: 'olmadi' }; const v = await kodVar(A, adres(k.nonce)); return v === null ? null : v ? { durum: 'tamam', adr: adres(k.nonce), loglar: [] } : { durum: 'olmadi' }; }
+  if (k.once !== undefined) for (let s = k.once; s < Math.min(simdi, k.once + 20); s++) {
+    const a = adres(s); if ((await rpc(A, 'eth_getCode', a, 'latest')).length <= 2) continue;
+    try { if (await kur(a)) return { durum: 'tamam', adr: a, loglar: [] }; } catch (e) { if (!e.bos && !/revert/i.test(e.message)) throw e; }
+  }
+  return { durum: 'olmadi' };
 }
 // { durum: 'tamam' | 'olmadi' | 'belirsiz', loglar, adr }
-async function bekle(A, k, bak) {
+async function bekle(A, k, bak, kur) {
   for (let n = 0; n < 260; n++) {
     try {
       if (A.tron) {
@@ -145,30 +184,42 @@ async function bekle(A, k, bak) {
       } else {
         const r = await rpc(A, 'eth_getTransactionReceipt', k.hash);
         if (r) return BigInt(r.status) === 1n ? { durum: 'tamam', loglar: r.logs, adr: r.contractAddress?.toLowerCase() } : { durum: 'olmadi' };
-        if (bak && n > 3 && n % 4 === 0) { const l = await bak(); if (l) return l; }     // cüzdanda hızlandırılan işlemin numarası değişir
+        if (bak && n > 3 && n % 4 === 0) { const l = await bak().catch(e => { if (!e.ag && !e.rpc) throw e; }); if (l) return l; }     // cüzdanda hızlandırılan işlemin numarası değişir
+        if (n % 4 === 3) { const s = await degisti(A, k, n, bak, kur); if (s) return s; }
       }
     } catch (e) { if (!e.ag && !e.rpc && !e.bos) throw e; }
     await bek(3000);
   }
   return { durum: 'belirsiz' };
 }
+const kayitsiz = () => hata('Sonuç henüz belli değil. Cüzdanındaki son işlemlere bak, işlem bittiyse yeniden dene.');   // kaydı tutulmayan adımlar
 const belirsiz = () => hata('Sonuç henüz belli değil. Yeniden başlatmadan önce sayfayı biraz sonra yenile, kaldığı yerden bakar.');
 
 /* ---------- kayıt ---------- */
 const YERI = 'tek-kisilik', FAB = 'tek-kisilik-fab';
 const json = (k, b) => { try { return JSON.parse(localStorage.getItem(k)) ?? b; } catch { return b; } };
 const liste = () => { const l = json(YERI, []); return Array.isArray(l) ? l : []; };
-const kaydet = k => { try { const l = liste(), n = l.findIndex(x => x.no === k.no); if (n < 0 && kaldirildi(k.ag, k.adr)) return; if (n < 0) l.unshift(k); else l[n] = k; localStorage.setItem(YERI, JSON.stringify(l.slice(0, 100))); } catch { } };
-const fabYaz = (ag, adr, v) => { try { const f = json(FAB, {}); if (v) f[ag + adr] = v; else delete f[ag + adr]; localStorage.setItem(FAB, JSON.stringify(f)); } catch { } };
+const kaydet = k => { try { const l = liste(), n = l.findIndex(x => x.no === k.no); if (n < 0 && kaldirildi(k.ag, k.adr)) return true; if (n < 0) l.unshift(k); else l[n] = k; localStorage.setItem(YERI, JSON.stringify(l.slice(0, 100))); return true; } catch { return false; } };
+const fabYaz = (ag, adr, v) => { try { const f = json(FAB, {}); if (v) f[ag + adr] = v; else delete f[ag + adr]; localStorage.setItem(FAB, JSON.stringify(f)); return true; } catch { return false; } };
+// Cüzdan açılmadan önce bakılır: depo doluysa lansman kaydı tutulamaz
+const DEPODOLU = 'Tarayıcının kayıt alanı dolu ya da kapalı, lansman kaydı tutulamıyor. Kayıtlı logoyu kaldırıp yeniden dene. Bu adım yapılmadı.';
+const depoBak = () => { let v = true; try { localStorage.setItem('tp-depo', 'x'.repeat(60000)); } catch { v = false; } try { localStorage.removeItem('tp-depo'); } catch { } if (!v) throw hata(DEPODOLU); };
 
 /* ---------- lansman adımları ---------- */
-const fabUygun = async (A, adr, sahip) => { try { return (await oku(A, adr, 'sahip')).toLowerCase() === sahip && (await oku(A, adr, 'npm')).toLowerCase() === adresCoz(A, A.npm, 'Havuz kontratı'); } catch (e) { if (e.bos) return false; throw e; } };
+// Tek boş yanıtla kontrat yok sayılmaz, yoksa boşuna yeniden kurulur: bütün sunucular yok demedikçe hata verir
+const fabUygun = async (A, adr, sahip) => {
+  for (let m = 0; ; m++) {
+    try { return (await oku(A, adr, 'sahip')).toLowerCase() === sahip && (await oku(A, adr, 'npm')).toLowerCase() === adresCoz(A, A.npm, 'Havuz kontratı'); } catch (e) { if (!e.bos) throw e; }
+    if (m === 2) { if (await kodVar(A, adr) === false) return false; throw hata('Lansman kontratı şu an okunamadı. Biraz sonra yeniden dene.', { ag: true }); }
+    await bek(1500);
+  }
+};
 // Tokenı her ağda cüzdan kurar (gezgin sitelerinde çıkaran cüzdan görünsün); kontrat hazır tokenla çalışır
 async function fabrika(A0, c, ek, yaz) {
   const A = { ...A0, anahtar: A0.anahtar + '#2' };
   let f = json(FAB, {})[A.anahtar + c.adr];
   if (f && !f.tamam) {
-    yaz('Önceki kurulum adımının sonucu bekleniyor...'); const r = await bekle(A, f);
+    yaz('Önceki kurulum adımının sonucu bekleniyor...'); const r = await bekle(A, { ...f, sahip: c.adr }, null, a => fabUygun(A, a, c.adr));
     if (r.durum === 'belirsiz') throw belirsiz();
     if (r.durum === 'tamam') { f = { adr: r.adr, tamam: 1 }; fabYaz(A.anahtar, c.adr, f); } else { f = null; fabYaz(A.anahtar, c.adr); }
   }
@@ -177,7 +228,7 @@ async function fabrika(A0, c, ek, yaz) {
   yaz('Lansman kontratı ağda deneniyor...'); const u = await dene(A, c.adr, tx, ek);
   yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında onayla: lansman kontratının kurulumu. Bu ağda yalnızca bir kez gerekir. Ağ ücreti en çok ${sayiYaz(u.ust, HANE(A))} ${A.para}.`);
   const k = await gonder(A, c, tx, u, v => fabYaz(A.anahtar, c.adr, v));
-  yaz('Lansman kontratı kuruluyor, bekleniyor...'); const r = await bekle(A, k);
+  yaz('Lansman kontratı kuruluyor, bekleniyor...'); const r = await bekle(A, k, null, a => fabUygun(A, a, c.adr));
   if (r.durum === 'belirsiz') throw belirsiz();
   if (r.durum === 'olmadi') { fabYaz(A.anahtar, c.adr); throw hata('Lansman kontratı kurulamadı. Token oluşmadı, yeniden deneyebilirsin.'); }
   for (let n = 0; n < 10; n++) { if (await fabUygun(A, r.adr, c.adr)) { fabYaz(A.anahtar, c.adr, { adr: r.adr, tamam: 1 }); return r.adr; } await bek(2000); }
@@ -190,26 +241,33 @@ async function izinVer(A, c, para, fab, tutar, ad, yaz, olmadi) {
     const tx = { to: para, data: i.encodeFunctionData('approve', [fab, t]), value: 0n }, u = await dene(A, c.adr, tx);
     yaz(`Cüzdanında onayla: ${t ? ad + ' kullanma izni' : 'eski iznin sıfırlanması'}.`);
     const r = await bekle(A, await gonder(A, c, tx, u, () => {}));
-    if (r.durum !== 'tamam') throw r.durum === 'belirsiz' ? belirsiz() : hata(olmadi || 'İzin işlemi olmadı, yalnızca ağ ücreti gitti. Token cüzdanında duruyor, listeden "Lansmana devam et" ile sürdür.');
+    if (r.durum !== 'tamam') throw r.durum === 'belirsiz' ? kayitsiz() : hata(olmadi || 'İzin işlemi olmadı, yalnızca ağ ücreti gitti. Token cüzdanında duruyor, listeden "Lansmana devam et" ile sürdür.');
   }
   for (let n = 0; n < 10 && await oku(A, para, 'allowance', c.adr, fab) < tutar; n++) await bek(2000);
 }
 const lansmanLogu = (r, fab) => { const i = arayuz(); for (const l of r.loglar || []) if (l.address.toLowerCase() === fab) { const p = i.parseLog(l); if (p?.name === 'Lansman') return p.args; } };
 async function bitir(k, yeni, p) {
   const A = agBilgi(k.ag), i = arayuz();
-  const bak = async () => { const l = (await rpc(A, 'eth_getLogs', { address: k.fab, fromBlock: '0x' + k.blok.toString(16), toBlock: 'latest', topics: [i.getEvent('Lansman').topicHash, ...(k.adr ? [E.zeroPadValue(k.adr, 32)] : [])] })); return l.length ? { durum: 'tamam', loglar: [l[l.length - 1]] } : null; };
-  let r = k.toplu ? await topluBekle(A, k, p, bak) : await bekle(A, k, bak); if (k.toplu && r.durum === 'tamam' && !lansmanLogu(r, k.fab)) r = await bak().catch(() => null) || r;
+  const soyle = m => { if (yeni || !mesgul) yaz(m); };   // yarım kalan lansman, süren işlemin mesajını ezmez
+  const bak = async () => {
+    const ara = async son => { const l = await rpc(A, 'eth_getLogs', { address: k.fab, fromBlock: '0x' + k.blok.toString(16), toBlock: son, topics: [i.getEvent('Lansman').topicHash, ...(k.adr ? [E.zeroPadValue(k.adr, 32)] : [])] }); return l.length ? { durum: 'tamam', loglar: [l[l.length - 1]] } : null; };
+    try { return await ara('latest'); } catch (e) {      // aralık sunucuya uzun geldiyse yalnızca işlemin yakınına bakılır; orada yoksa "yok" sayılmaz
+      if (!e.rpc) throw e; const l = await ara('0x' + Math.min(k.blok + 9000, Number(await rpc(A, 'eth_blockNumber'))).toString(16)); if (l) return l; throw e;
+    }
+  };
+  let r = k.toplu ? await topluBekle(A, k, p, bak) : await bekle(A, k, bak); if (k.toplu && r.durum === 'tamam' && !lansmanLogu(r, k.fab)) try { r = await bak() || r; } catch { throw belirsiz(); }
   if (r.durum === 'belirsiz') throw belirsiz();
   const g = r.durum === 'tamam' && lansmanLogu(r, k.fab);
+  if (!g && liste().some(x => x.no === k.no && x.durum === 'tamam')) { listeCiz(); return; }   // bu sırada zincirden bulunmuş
   delete k.imzali; delete k.toplu; k.durum = g ? 'tamam' : k.tokenHazir ? 'token' : 'olmadi';
   if (g) Object.assign(k, { adr: g.token.toLowerCase(), havuz: g.havuz.toLowerCase(), poz: String(g.pozisyon), odenen: String(g.odenen), alinan: String(g.alinan), alindi: g.odenen > 0n });
   kaydet(k); listeCiz();
   if (!g && k.tokenHazir) throw hata('Havuz kurulamadı, yalnızca ağ ücreti gitti. Token cüzdanında duruyor. Listeden "Lansmana devam et" ile yeniden deneyebilirsin.');
   if (!g) throw hata('İşlem ağda gerçekleşmedi, token oluşmadı. Yalnızca ağ ücreti gitti. Yeniden deneyebilirsin.');
-  yaz([el('b', { textContent: `${k.f.ad} hazır.` }), el('div', { className: 'm', textContent: goster(A, k.adr) }), k.alindi ? `Ödediğin: ${miktar(k.odenen, k.f.dk)} ${k.f.para}. Cüzdanına gelen: ${miktar(k.alinan, k.f.dt)} ${k.f.sembol}.` : 'Eğri kuruldu ve herkese açık. Aşağıdan "Eğrinin tamamını al" ile al.', el('div', { className: 'r' }, disBag('Token sayfasını aç', tokenSayfasi(k.ag, goster(A, k.adr), goster(A, k.havuz))))]);
-  { const p = el('p'); $('d').append(p); kontrol(k).then(m => { p.textContent = m; }); }
-  if (A.tron) { $('d').append(el('p', { textContent: TRONNOT })); if (yeni) tronscanIzle(k.ag, goster(A, k.adr), { ad: k.f.ad, sembol: k.f.sembol, ondalik: k.f.dt, logo: k.f.logo }, m => yaz(m), () => !mesgul); }
-  else if (yeni) await cuzdanaEkle(A, goster(A, k.adr), k.f.sembol, k.f.dt, k.f.logo).catch(() => {});
+  soyle([el('b', { textContent: `${k.f.ad} hazır.` }), el('div', { className: 'm', textContent: goster(A, k.adr) }), k.alindi ? `Ödediğin: ${miktar(k.odenen, k.f.dk)} ${k.f.para}. Cüzdanına gelen: ${miktar(k.alinan, k.f.dt)} ${k.f.sembol}.` : 'Eğri kuruldu ve herkese açık. Aşağıdan "Eğrinin tamamını al" ile al.', el('div', { className: 'r' }, disBag('Token sayfasını aç', tokenSayfasi(k.ag, goster(A, k.adr), goster(A, k.havuz))))]);
+  if (yeni || !mesgul) { const p = el('p'); $('d').append(p); kontrol(k).then(m => { p.textContent = m; }); }
+  if (A.tron) { if (yeni || !mesgul) $('d').append(el('p', { textContent: TRONNOT })); if (yeni) tronscanIzle(k.ag, goster(A, k.adr), { ad: k.f.ad, sembol: k.f.sembol, ondalik: k.f.dt, logo: k.f.logo }, m => yaz(m), () => !mesgul); }
+  else if (yeni) await cuzdanaEkle(agBilgiEk(k.ag), goster(A, k.adr), k.f.sembol, k.f.dt, k.f.logo).catch(() => {});
 }
 
 // 1) tokenı cüzdan kurar  2) arz için izin  3) havuz ve alım tek işlemde. Yarıda kalırsa listeden sürdürülür.
@@ -219,11 +277,11 @@ async function tokenKur(A, c, k, ek, fab, ist) {
   const tx = { data: '0x' + kurulum(f), value: 0n, ekBayt: 1600, ...(A.tron ? { kur: async (blok, limit, an) => { const t = await adresAra(f, blok, limit, an, ist, yaz); if (ist) onayYaz(); return { son: t.son, adres: t.adres, tx: t.tx }; } } : {}) };
   yaz('Token ağda deneniyor...'); const u = await dene(A, c.adr, tx, ek);
   const onayYaz = () => yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında onayla: ${f.ad} (${f.sembol}) tokenının kurulumu. Ağ ücreti en çok ${sayiYaz(u.ust, HANE(A))} ${A.para}.`); if (!ist) onayYaz();
-  await gonder(A, c, tx, u, x => { if (x) Object.assign(k, x, { durum: 'tokenbekliyor' }); else k.durum = 'olmadi'; kaydet(k); listeCiz(); });
+  await gonder(A, c, tx, u, x => { if (x) Object.assign(k, x, { durum: 'tokenbekliyor' }); else k.durum = 'olmadi'; const v = kaydet(k); listeCiz(); return v; });
   yaz('Token kuruluyor, bekleniyor...'); await tokenBekle(k);
 }
 async function tokenBekle(k) {
-  const r = await bekle(agBilgi(k.ag), k); if (r.durum === 'belirsiz') throw belirsiz();
+  const A = agBilgi(k.ag), r = await bekle(A, k, null, async a => !liste().some(x => x.no !== k.no && x.ag === k.ag && x.adr === a) && await oku(A, a, 'symbol') === k.f.sembol && await havuzYok(A, { ...k, adr: a })); if (r.durum === 'belirsiz') throw belirsiz();
   delete k.imzali; k.durum = r.durum === 'tamam' ? 'token' : 'olmadi'; k.tokenHazir = r.durum === 'tamam'; if (r.adr) k.adr = r.adr; k.tokenHash = k.hash; kaydet(k); listeCiz();
   if (!k.tokenHazir) throw hata('Token ağda oluşmadı. Yalnızca ağ ücreti gitti. Yeniden deneyebilirsin.');
   dogrula();
@@ -242,7 +300,7 @@ async function havuzKur(A, c, k, fab) {
   const tx = { to: fab, value: f.al && yerel ? butce : 0n, data: arayuz().encodeFunctionData('baslatHazir', [k.adr, [f.karsi, f.ucret, e.alt, e.ust, e.kok, butce, f.al, arz]]) };
   yaz('Lansman ağda deneniyor...'); const u = await dene(A, c.adr, tx);
   yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında onayla: ${f.ad} (${f.sembol}) havuzu${f.al ? ` ve alımı, ödenecek en fazla ${miktar(butce, f.dk)} ${f.para}` : ''}, ağ ücreti en çok ${sayiYaz(u.ust, HANE(A))} ${A.para}.`);
-  await gonder(A, c, tx, u, x => { if (x) Object.assign(k, x, { durum: 'bekliyor' }); else k.durum = 'token'; kaydet(k); listeCiz(); });
+  await gonder(A, c, tx, u, x => { if (x) Object.assign(k, x, { durum: 'bekliyor' }); else k.durum = 'token'; const v = kaydet(k); listeCiz(); return v; });
   yaz('Onaylandı, havuz kuruluyor. Genelde bir dakikadan kısa sürer...'); await bitir(k, true);
 }
 // Cüzdan toplu onayı (EIP-5792) bu ağda destekliyorsa izin ve havuz tek onayda gider. Desteklemiyorsa false döner, adımlar ayrı ayrı sürer
@@ -267,7 +325,7 @@ async function topluKur(A, c, k, fab, arz, deger, veri) {
 async function topluBekle(A, k, p, bak) {
   for (let n = 0; n < 200; n++) {
     if (p) { const s = await p.request({ method: 'wallet_getCallsStatus', params: [k.toplu] }).catch(() => null), d = Number(s?.status); if (d >= 200 && d < 300) return { durum: 'tamam', loglar: (s.receipts || []).flatMap(r => r.logs || []) }; if (d >= 400) return { durum: 'olmadi' }; }
-    if (n % 3 === 2) { const l = await bak().catch(() => null); if (l) return l; if (!p && n > 15 && Date.now() - parseInt(k.no) > 900000) return { durum: 'olmadi' }; }
+    if (n % 3 === 2) { let okundu = true; const l = await bak().catch(() => { okundu = false; return null; }); if (l) return l; if (!p && n > 15 && Date.now() - parseInt(k.no) > 900000 && (okundu || await havuzYok(A, k).catch(() => false))) return { durum: 'olmadi' }; }
     await bek(3000);
   }
   return { durum: 'belirsiz' };
@@ -275,7 +333,7 @@ async function topluBekle(A, k, p, bak) {
 async function devamEt(k) {
   if (mesgul) return; if (agAnahtar() !== k.ag) { yaz('Önce yukarıdan bu tokenın ağını seç.', 1); return; } kilitle(true);
   try {
-    await hazirla(); const A = agBilgiEk(k.ag); yaz('Cüzdanında bağlantıyı onayla...'); const c = await bagla(A);
+    await hazirla(); depoBak(); const A = agBilgiEk(k.ag); yaz('Cüzdanında bağlantıyı onayla...'); const c = await bagla(A);
     if (c.adr !== k.f.sahip) throw hata('Lansmanı yalnızca tokenı kuran cüzdan sürdürebilir. Cüzdanda o hesabı seç.');
     await havuzKur(A, c, k, await fabrika(A, c, undefined, yaz1));
   } catch (e) { hataYaz(e); }
@@ -320,6 +378,7 @@ const miktar = (v, h) => bicim(Number(v) / 10 ** h, 4);
 function sayi(i, ne, hane) {                  // "1.000.000", "1,5", "0.001" → sabit ondalıklı tam sayı
   let s = $(i).value.trim().replace(/\s/g, '');
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); else if (/^[1-9]\d{0,2}(\.\d{3}){2,}$/.test(s) || (i === 'ar' && /^[1-9]\d{0,2}(\.\d{3})+$/.test(s))) s = s.replace(/\./g, '');
+  else if (/^[1-9]\d{0,2}\.\d{3}$/.test(s)) throw hata(`${ne}: "${s}" iki türlü okunabilir. ${s.replace('.', '')} ya da ${s.replace('.', ',').replace(/,?0+$/, '')} yaz.`, { alan: i });
   if (!/^\d{1,18}(\.\d+)?$/.test(s)) { throw hata(`${ne} alanına sayı yaz.`, { alan: i }); }
   const [t, k = ''] = s.split('.'), v = BigInt(t + k.slice(0, hane).padEnd(hane, '0'));
   if (v <= 0n) throw hata(`${ne} sıfırdan büyük olmalı.`, { alan: i }); return v;
@@ -464,7 +523,7 @@ async function baslat() {
     if (logo && (!/^image\/(png|jpeg)$/.test(logo.type) || logo.size > 1048576)) throw hata('Logo PNG ya da JPG ve en fazla 1 MB olmalı.', { alan: 'lo' });
     const deg = $('dg').checked ? 1 : 0, mint = $('mn').checked ? 1 : 0, tk = (deg || mint) && taklit(ad, sembol); if (tk) throw hata(tk[1], { alan: tk[0] === 'ad' ? 'ad' : 'se' });
     if (!logoVar(ad + '|' + sembol)) throw hata('Logo seçmedin, token logosuz kurulur ve sonradan eklenemez. ' + logoKural() + ' Logosuz kurmak istiyorsan düğmeye bir daha bas.');
-    const ist = AG[ag].tron ? adk.oku() : null; yaz('Hazırlanıyor...'); await hazirla(); const v = await degerler(), { A, k } = v;
+    const ist = AG[ag].tron ? adk.oku() : null; yaz('Hazırlanıyor...'); await hazirla(); depoBak(); const v = await degerler(), { A, k } = v;
     const im = [ag, ad, sembol].join('|'), ayni = liste().find(x => x.durum !== 'olmadi' && [x.ag, x.f.ad, x.f.sembol].join('|') === im);
     if (ayni && onayli !== im) { onayli = im; throw hata(ayni.durum === 'token' ? 'Bu tokenın lansmanı yarım kaldı. Aşağıdaki listeden "Lansmana devam et" ile sürdür. Yine de yenisini istiyorsan düğmeye bir daha bas.' : 'Bu ad ve sembolle bu ağda zaten bir lansmanın var. İkincisini istiyorsan düğmeye bir daha bas.'); }
     onayli = '';
@@ -492,7 +551,7 @@ async function sonradanAl(k) {
     const tx = { to: k.fab, value: yerel ? butce : 0n, data: arayuz().encodeFunctionData('al', [k.adr, k.f.karsi, k.f.ucret, BigInt(k.f.kok), butce]) };
     yaz('Alım ağda deneniyor...'); const u = await dene(A, c.adr, tx);
     yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında onayla: eğrinin tamamı, en fazla ${miktar(butce, k.f.dk)} ${k.f.para}, ağ ücreti en çok ${sayiYaz(u.ust, HANE(A))} ${A.para}.`);
-    const r = await bekle(A, await gonder(A, c, tx, u, () => {})); if (r.durum === 'belirsiz') throw belirsiz(); if (r.durum === 'olmadi') throw hata('Alım ağda gerçekleşmedi. Yalnızca ağ ücreti gitti.');
+    const r = await bekle(A, await gonder(A, c, tx, u, () => {})); if (r.durum === 'belirsiz') throw kayitsiz(); if (r.durum === 'olmadi') throw hata('Alım ağda gerçekleşmedi. Yalnızca ağ ücreti gitti.');
     k.alindi = true; kaydet(k); listeCiz(); yaz('Eğrinin tamamı alındı.');
   } catch (e) { hataYaz(e); }
   kilitle(false);
@@ -631,24 +690,36 @@ async function bilgiOku(uri) {
     return { logo: r ? GECIT + r : '', ac: m(b.description).slice(0, 500), bag };
   } catch { return {}; }
 }
+// Token bu panelin kaynağından mı: derleyicinin koda yazdığı iz karşılaştırılır. Panelin kendi kodunda iz yoksa eleme yapılmaz
+let izler;
+const izAl = s => [...s.matchAll(/64(?:69706673|74726f6e)5822(1220[0-9a-f]{64})/g)].map(x => x[1]);
+async function panelToken(A, adr) {
+  if (!izler) {
+    await isimYukle(); const f = { ad: '', sembol: '', ondalik: 0, birim: '0', sahip: SIFIR, bilgi: '' };
+    const l = [...[{}, { deg: 1 }, { mint: 1 }].flatMap(x => [kurulum({ ...f, ...x }), kurulum({ ...f, ...x, tron: 1 })]), K.kod, K.hazirKod].filter(Boolean).map(x => izAl(x.toLowerCase())); izler = l.every(x => x.length) ? new Set(l.flat()) : new Set();
+  }
+  if (!izler.size) return true;
+  const kod = String(A.tron ? (await istek(A, '/wallet/getcontract', { value: hex41(adr) })).bytecode || '' : await rpc(A, 'eth_getCode', adr, 'latest')).toLowerCase();
+  if (kod.length <= 2) throw hata('Kontrat okunamadı.', { ag: true }); return izAl(kod).some(x => izler.has(x));
+}
 async function agdaBul(ag, S) {
   const A = agBilgi(ag), i = bulA(), npm = adresCoz(A, A.npm, ''), o = async (to, ad, ...p) => i.decodeFunctionResult(ad, await cagir(A, SIFIR, to, i.encodeFunctionData(ad, p))), bir = async (...p) => (await o(...p))[0];
-  const n = Number(await bir(npm, 'balanceOf', S)); let yeni = 0; if (!n) return 0;
+  const n = Number(await bir(npm, 'balanceOf', S)); let yeni = 0, eksik = false; if (!n) return { yeni, eksik };
   const [weth, fab] = (await Promise.all([oku(A, npm, 'WETH9'), oku(A, npm, 'factory')])).map(x => x.toLowerCase());
   // Kontratta bulunmayan soru yanıtsız kalır: deg adı değişebilir, mint basılabilir kurulmuş demektir
   const yetkiOku = async a => { const s = ad => bir(a, ad).then(v => [v], e => { if (e?.ag) throw e; return null; }), k = await s('isimKilitli'); if (!k) return [0, 0]; const m = await s('basimKapali'); return [!m || !k[0] ? 1 : 0, m ? 1 : 0]; };
-  for (let s = n - 1; s >= Math.max(0, n - 50); s--) {
+  for (let s = n - 1; s >= Math.max(0, n - 50); s--) try {      // okunamayan tek kayıt diğerlerini durdurmaz
     const no = await bir(npm, 'tokenOfOwnerByIndex', S, s), poz = String(no), p = await o(npm, 'positions', no), bos = !p.likidite && !p.borc0 && !p.borc1, L = liste(), var_ = L.find(k => k.ag === ag && k.poz === poz);
     if (var_) { if (bos && !var_.cekildi) { var_.cekildi = true; kaydet(var_); yeni++; } continue; }
     let adr = '', bilgi = '', karsi = ''; const c = [p.token0.toLowerCase(), p.token1.toLowerCase()];
     for (const [x, y] of [c, [c[1], c[0]]]) if (!adr && x !== weth) try { bilgi = await bir(x, 'contractURI'); if (bilgi && !/^ipfs:/.test(bilgi)) continue; adr = x; karsi = y; } catch (e) { if (e?.ag) throw e; }
-    if (!adr || kaldirildi(ag, adr)) continue;
+    if (!adr || kaldirildi(ag, adr) || !await panelToken(A, adr)) continue;
     const yerel = karsi === weth, [ad, sembol, dt, arz, havuz, para, dk, b, [deg, mint]] = await Promise.all([bir(adr, 'name'), bir(adr, 'symbol'), bir(adr, 'decimals'), bir(adr, 'totalSupply'), bir(fab, 'getPool', adr, karsi, p.ucret), yerel ? AG[ag].para : bir(karsi, 'symbol'), yerel ? HANE(A) : bir(karsi, 'decimals'), bilgiOku(bilgi), yetkiOku(adr)]);
     const para_ = await bir(karsi, 'balanceOf', havuz), eski = L.find(k => k.ag === ag && k.adr === adr);
     const f = { ...(deg ? { deg } : {}), ...(mint ? { mint } : {}), ad, sembol, bilgi, ac: b.ac || '', bag: b.bag || {}, logo: b.logo || '', dt: Number(dt), dk: Number(dk), arz: String(arz / 10n ** dt), ucret: Number(p.ucret), karsi: yerel ? SIFIR : karsi, para, al: true, sahip: S };
     kaydet({ ...(eski || { no: `z-${ag}-${poz}`, f }), ag, durum: 'tamam', adr, havuz: havuz.toLowerCase(), poz, alindi: para_ > 0n || bos, ...(bos ? { cekildi: true } : {}) }); yeni++;
-  }
-  return yeni;
+  } catch (e) { if (e?.ag || (e?.bizim && !A.tron && !/revert/i.test(e.message))) eksik = true; }
+  return { yeni, eksik };
 }
 let araniyor = false;
 async function zincirdenGetir(metin, sessiz) {
@@ -657,7 +728,7 @@ async function zincirdenGetir(metin, sessiz) {
     await hazirla(); const a = String(metin).trim(), tron = /^T/.test(a); let S;
     try { S = adresCoz(tron ? agBilgi('tron-main') : { ...agBilgi('eth-main'), tron: 0 }, a, ''); } catch { throw hata('Cüzdan adresini tam yaz: Tron için T ile, diğerleri için 0x ile başlar.'); }
     m('Ağlarda aranıyor...'); const aglar = Object.keys(YER).filter(k => !!AG[k].tron === tron), kotu = []; let yeni = 0;
-    await Promise.all(aglar.map(async k => { try { yeni += await agdaBul(k, S); } catch { kotu.push(AG[k].ad); } }));
+    await Promise.all(aglar.map(async k => { try { const b = await agdaBul(k, S); yeni += b.yeni; if (b.eksik) kotu.push(AG[k].ad); } catch { kotu.push(AG[k].ad); } }));
     adYaz(tron ? 'tron' : 'evm', a); if (yeni || !sessiz) listeCiz();
     const say_ = liste().filter(k => k.f?.sahip === S && k.durum === 'tamam').length;
     m((say_ ? `Bu cüzdanın ${say_} lansmanı listede.` : 'Bu cüzdanda panelden kurulmuş lansman bulunamadı.') + (kotu.length ? ` Okunamayan ağlar: ${kotu.join(', ')}. Biraz sonra yeniden dene.` : ''), !!kotu.length);
@@ -688,7 +759,7 @@ async function listeCiz() {
     kop.onclick = async () => { try { await navigator.clipboard.writeText(adr); kop.textContent = 'Kopyalandı'; } catch { kop.textContent = 'Kopyalanamadı, elle seç'; } setTimeout(() => { kop.textContent = 'Adresi kopyala'; }, 2000); };
     const bag = (t, href) => el('a', { className: 'b', href, target: '_blank', rel: 'noopener', textContent: t }), r = el('div', { className: 'r' }, kop, bag('Tarayıcıda aç', A.ex + (A.tron ? '/token20/' : '/token/') + adr));
     const cz = el('button', { type: 'button', textContent: 'Cüzdanımda göster' });
-    cz.onclick = async () => { cz.disabled = true; try { await cuzdanaEkle(A, adr, k.f.sembol, k.f.dt, k.f.logo); } catch (e) { if (e?.code !== 4001) yaz(e?.bizim ? e.message : 'Cüzdana eklenemedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.', 1); } cz.disabled = false; };
+    cz.onclick = async () => { cz.disabled = true; try { await cuzdanaEkle(agBilgiEk(k.ag), adr, k.f.sembol, k.f.dt, k.f.logo); } catch (e) { if (e?.code !== 4001) yaz(e?.bizim ? e.message : 'Cüzdana eklenemedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.', 1); } cz.disabled = false; };
     r.append(cz);
     if (A.poz) r.append(bag('Likiditeyi yönet', A.poz(k.poz)));
     if (!k.alindi && !k.cekildi && k.fab) { const b = el('button', { type: 'button', textContent: 'Eğrinin tamamını al' }); b.onclick = () => sonradanAl(k); r.append(b); }
@@ -720,7 +791,7 @@ $('ps').onclick = async () => {
 };
 pinataYaz();
 $('cuD').onclick = async () => { try { const t = !!AG[acikAg]?.tron; if (uzakCuzdan(t)) await window.tpCuzdan.kes(t ? 'tron' : 'evm'); else if (t) await tronSec(); else await evmSec(); bagliAdr = sahipAdr = ''; cuzdanYaz(); } catch (e) { if (e?.code !== 4001) hataYaz(e); } };
-$('cuB').onclick = async () => { try { await hazirla(); yaz('Cüzdanında bağlantıyı onayla...'); const A = agBilgi(acikAg); bagliYaz(A, await bagla(A)); yaz(''); $('za').value = bagliAdr; zincirdenGetir(bagliAdr); } catch (e) { hataYaz(e); } };
+$('cuB').onclick = async () => { try { await hazirla(); yaz('Cüzdanında bağlantıyı onayla...'); const A = agBilgiEk(acikAg); bagliYaz(A, await bagla(A)); yaz(''); $('za').value = bagliAdr; zincirdenGetir(bagliAdr); } catch (e) { hataYaz(e); } };
 for (const i of ['ar', 'bu', 'he', 'kaA', 'se']) $(i).oninput = ozetle;
 { const t = formOku().taslak || {}; for (const i of TASLAK) if (t[i]) $(i).value = t[i]; ekAc(); }
 $('f').addEventListener('input', () => { formYaz(); isimBak(); }); $('f').addEventListener('change', formYaz);
@@ -780,5 +851,5 @@ addEventListener('click', e => {
 net.addEventListener('change', () => setTimeout(agDegis, 0));
 setInterval(agDegis, 400); agDegis();
 window.tpTek = { kontrolEt, egri, tronTx, YER, TAKAS, hazirla };
-hazirla().then(async () => { for (const k of liste().filter(x => /bekliyor$/.test(x.durum) && (x.hash || x.toplu))) await (k.durum === 'bekliyor' ? bitir(k) : tokenBekle(k)).catch(hataYaz); }).catch(() => {});
+hazirla().then(async () => { for (const k of liste().filter(x => /bekliyor$/.test(x.durum) && (x.hash || x.toplu))) (k.durum === 'bekliyor' ? bitir(k) : tokenBekle(k)).catch(e => { if (!mesgul) hataYaz(e); }); }).catch(() => {});
 })();
