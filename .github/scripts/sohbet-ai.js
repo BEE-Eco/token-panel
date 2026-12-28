@@ -291,9 +291,13 @@ function reencryptFile(filePath, cfg, newPlaintext, oldPlaintext) {
 // Bu yüzden loglara, commit'e veya PR metnine istek/özet/hata yazma.
 const CHAT_KEY_RE = /var SB_CHAT_KEY = '([A-Za-z0-9+\/=]{44})';/;
 let chatKey = null;
+let fileGuide = {}; // index.html'deki SB_FILES: { "yol": ["grup", "açıklama"] }
 
 function loadChatKey() {
-  const m = decryptEncryptedFile("index.html", ENCRYPTED_CONFIG["index.html"]).match(CHAT_KEY_RE);
+  const page = decryptEncryptedFile("index.html", ENCRYPTED_CONFIG["index.html"]);
+  const m = page.match(CHAT_KEY_RE);
+  // Rehber yoksa ya da bozuksa bot yalnızca dosya adlarıyla çalışmaya devam eder.
+  try { fileGuide = JSON.parse(page.match(/var SB_FILES = (\{.*\});/)[1]); } catch { fileGuide = {}; }
   if (!m) throw new Error("sohbet anahtarı bulunamadı");
   chatKey = Buffer.from(m[1], "base64");
 }
@@ -474,7 +478,7 @@ async function main() {
 
   const allFiles = listAllFiles();
   const fileList = allFiles.map(f =>
-    `${f.path} (${f.size} bayt)${f.restricted ? ` [KISITLI: ${f.reason}]` : ""}`
+    `${f.path} (${f.size} bayt)${f.restricted ? ` [KISITLI: ${f.reason}]` : ""}${fileGuide[f.path] ? ` — ${fileGuide[f.path][1]}` : ""}`
   ).join("\n");
 
   // Round 1: hangi dosyalar gerekli?
@@ -484,6 +488,8 @@ async function main() {
     "incelemen/değiştirmen gereken TÜM dosyaları seç — [KISITLI] etiketli olsa",
     "bile, isteği yerine getirmek için gerçekten gerekliyse yine de adını listele;",
     "erişim izni ayrıca ayrı bir mekanizmayla kontrol edilecek, bunu sen düşünme.",
+    "Dosya açıklamalarını dikkate al. Aynı işlem Solana için index.html'de, diğer ağlar için ayrı .js dosyalarında olabilir:",
+    "istek tek bir ağı belirtmiyorsa ikisini de seç, belirtiyorsa yalnızca o ağın dosyasını seç.",
     'Sadece şu JSON formatında cevap ver: {"files": ["dosya1.js", "dosya2.js"]}',
   ].join(" ");
   const user1 = `Dosya listesi:\n${fileList}\n\nKullanıcı isteği:\n${USER_MESSAGE}`;
@@ -497,7 +503,15 @@ async function main() {
   await writeStatus({ status: "running", step: "dosyalar seçiliyor" });
   const pick = extractJson(await callLLM(sys1, user1, schema1));
   const byPath = new Map(allFiles.map(f => [f.path, f]));
-  const wanted = (pick.files || []).filter(f => byPath.has(f));
+  const picked = [...new Set(pick.files || [])].filter(f => byPath.has(f));
+  // İzinle bile açılamayan dosyalar isteği kilitlemesin; atlanır ve yanıtta belirtilir.
+  const unreadable = picked.filter(f => byPath.get(f).restricted && !byPath.get(f).possible);
+  const wanted = picked.filter(f => !unreadable.includes(f));
+  if (!wanted.length && unreadable.length) {
+    throw new Error(`Gereken dosya açılamıyor: ${unreadable.map(f => `${f} (${byPath.get(f).reason})`).join(", ")}`);
+  }
+  const readNote = `\n\nBaktığım dosyalar: ${wanted.join(", ") || "yok"}` +
+    (unreadable.length ? `\nAçamadığım dosyalar: ${unreadable.join(", ")}` : "");
 
   // İzin kontrolü: kısıtlı ve bu çalıştırmada kullanılamayan dosya var mı?
   const needsPermission = [];
@@ -537,6 +551,7 @@ async function main() {
       "Sen bir kripto token-panel statik sitesinin kod asistanısın.",
       "Sana verilen dosyaların içeriğini ve kullanıcının sorusunu/isteğini oku.",
       "HİÇBİR DOSYAYI DEĞİŞTİRME, hiçbir kod üretme. Sadece soruyu Türkçe olarak,",
+      "Yalnızca verilen dosyalarda gördüğünü yaz, tahmin yürütme. Davranış ağa göre değişiyorsa her ağı ayrı anlat.",
       "anlaşılır ve öz biçimde yanıtla; gerekirse ilgili dosya/fonksiyon adlarından bahset.",
       'Sadece şu JSON formatında cevap ver: {"summary": "yanıtın (Türkçe, Markdown olabilir)"}',
     ].join(" ");
@@ -548,7 +563,7 @@ async function main() {
     };
     await writeStatus({ status: "running", step: "yanıt hazırlanıyor" });
     const explainPlan = extractJson(await callLLM(sysExplain, userExplain, schemaExplain));
-    await writeStatus({ status: "done", step: "yanıtlandı", summary: explainPlan.summary || "" });
+    await writeStatus({ status: "done", step: "yanıtlandı", summary: (explainPlan.summary || "") + readNote });
     return;
   }
 
@@ -602,7 +617,7 @@ async function main() {
     try {
       plan = extractJson(await callLLM(sys2, user2 + feedback, schema2));
       if (!plan.files || !plan.files.length) {
-        await writeStatus({ status: "done", step: "değişiklik gerekmedi", summary: plan.summary || "Değişiklik önerilmedi." });
+        await writeStatus({ status: "done", step: "değişiklik gerekmedi", summary: (plan.summary || "Değişiklik önerilmedi.") + readNote });
         return;
       }
       prepared = preparePlan(plan, byPath, oldPlainByPath);
@@ -652,7 +667,7 @@ async function main() {
   }
   const prUrl = prOut.trim().split("\n").pop();
 
-  await writeStatus({ status: "done", step: "pr açıldı", summary: plan.summary || "", pr_url: prUrl });
+  await writeStatus({ status: "done", step: "pr açıldı", summary: (plan.summary || "") + readNote, pr_url: prUrl });
 }
 
 main().catch(async (e) => {
