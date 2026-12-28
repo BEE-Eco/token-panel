@@ -1,11 +1,7 @@
 {
-  "request_id": "manualtest-1798498985",
-  "run_id": "52404605416",
-  "provider": "gemini",
-  "message": "index.html dosyasinin en sonuna, </body> etiketinden hemen once, <!-- izin-testi-3 --> seklinde zararsiz bir HTML yorum satiri ekle. Baska hicbir seyi degistirme.",
-  "updated_at": "2026-12-28T23:03:29.275Z",
-  "status": "done",
-  "step": "pr açıldı",
-  "summary": "index.html dosyasinin en sonuna zararsiz bir yorum satiri eklendi",
-  "pr_url": "https://github.com/BEE-Eco/token-panel/pull/5"
+  "request_id": "t179849923913556",
+  "run_id": "52405276760",
+  "updated_at": "2026-12-28T23:07:49.444Z",
+  "status": "running",
+  "enc": "enc1:z64gk5joD8wnWYaI:XHFyBmTCHO55oC8pkhHVz+NVgxnhDIIcpoY2brflBv02ja5M5HqdnJlPue+AA88GrbzaBT/Gs9A="
 }
