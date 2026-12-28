@@ -79,13 +79,15 @@ async function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function callGemini(systemPrompt, userPrompt) {
+async function callGemini(systemPrompt, userPrompt, schema) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_API_KEY eksik");
   const model = "gemini-3.5-flash-lite";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const maxAttempts = 4;
   let lastErr;
+  const generationConfig = { responseMimeType: "application/json" };
+  if (schema) generationConfig.responseSchema = schema;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const res = await fetch(url, {
       method: "POST",
@@ -93,7 +95,7 @@ async function callGemini(systemPrompt, userPrompt) {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-        generationConfig: { responseMimeType: "application/json" },
+        generationConfig,
       }),
     });
     if (res.ok) {
@@ -154,10 +156,10 @@ async function callAnthropic(systemPrompt, userPrompt) {
   return data.content?.map(p => p.text).join("") || "";
 }
 
-async function callLLM(systemPrompt, userPrompt) {
+async function callLLM(systemPrompt, userPrompt, schema) {
   if (PROVIDER === "openai") return callOpenAI(systemPrompt, userPrompt);
   if (PROVIDER === "anthropic") return callAnthropic(systemPrompt, userPrompt);
-  return callGemini(systemPrompt, userPrompt);
+  return callGemini(systemPrompt, userPrompt, schema);
 }
 
 function extractJson(text) {
@@ -167,7 +169,16 @@ function extractJson(text) {
   if (startArr !== -1 && (start === -1 || startArr < start)) s = startArr;
   if (s === -1) throw new Error("Modelden JSON alınamadı: " + text.slice(0, 500));
   const end = Math.max(text.lastIndexOf("}"), text.lastIndexOf("]"));
-  return JSON.parse(text.slice(s, end + 1));
+  const slice = text.slice(s, end + 1);
+  try {
+    return JSON.parse(slice);
+  } catch (e) {
+    // Bazı modeller string içinde gecersiz kacis karakterleri birakabiliyor
+    // (ör. tek basina "\" ). Bilinen gecerli JSON kacis dizilerini koru,
+    // digerlerindeki ters egik cizgiyi kacislayarak tekrar dene.
+    const fixed = slice.replace(/\\(?!["\\/bfnrtu])/g, "\\\\");
+    return JSON.parse(fixed);
+  }
 }
 
 async function main() {
@@ -186,8 +197,14 @@ async function main() {
   ].join(" ");
   const user1 = `Dosya listesi:\n${fileList}\n\nKullanıcı isteği:\n${USER_MESSAGE}`;
 
+  const schema1 = {
+    type: "OBJECT",
+    properties: { files: { type: "ARRAY", items: { type: "STRING" } } },
+    required: ["files"],
+  };
+
   await writeStatus({ status: "running", step: "dosyalar seçiliyor" });
-  const pick = extractJson(await callLLM(sys1, user1));
+  const pick = extractJson(await callLLM(sys1, user1, schema1));
   const wanted = (pick.files || []).filter(f => files.some(x => x.path === f));
 
   // Round 2: değişiklikleri üret
@@ -205,8 +222,24 @@ async function main() {
   ].join(" ");
   const user2 = `Dosya içerikleri:\n\n${contents}\n\nKullanıcı isteği:\n${USER_MESSAGE}`;
 
+  const schema2 = {
+    type: "OBJECT",
+    properties: {
+      summary: { type: "STRING" },
+      files: {
+        type: "ARRAY",
+        items: {
+          type: "OBJECT",
+          properties: { path: { type: "STRING" }, content: { type: "STRING" } },
+          required: ["path", "content"],
+        },
+      },
+    },
+    required: ["summary", "files"],
+  };
+
   await writeStatus({ status: "running", step: "değişiklik üretiliyor" });
-  const plan = extractJson(await callLLM(sys2, user2));
+  const plan = extractJson(await callLLM(sys2, user2, schema2));
 
   if (!plan.files || !plan.files.length) {
     await writeStatus({ status: "done", step: "değişiklik gerekmedi", summary: plan.summary || "Değişiklik önerilmedi." });
