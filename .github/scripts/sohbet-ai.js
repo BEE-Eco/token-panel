@@ -84,7 +84,7 @@ async function callGemini(systemPrompt, userPrompt, schema) {
   if (!key) throw new Error("GEMINI_API_KEY eksik");
   const model = "gemini-3.5-flash-lite";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const maxAttempts = 4;
+  const maxAttempts = 6;
   let lastErr;
   const generationConfig = { responseMimeType: "application/json" };
   if (schema) generationConfig.responseSchema = schema;
@@ -106,7 +106,7 @@ async function callGemini(systemPrompt, userPrompt, schema) {
     lastErr = new Error(`Gemini API hatası: ${res.status} ${bodyText}`);
     // 503 (model gecici olarak mesgul) veya 429 (rate limit): birkaç saniye bekleyip tekrar dene
     if ((res.status === 503 || res.status === 429) && attempt < maxAttempts) {
-      await sleep(attempt * 3000);
+      await sleep(attempt * 5000);
       continue;
     }
     throw lastErr;
