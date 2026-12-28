@@ -3,9 +3,19 @@
 // repo bağlamını gönderir, önerilen dosya değişikliklerini uygular ve
 // bir Pull Request açar (otomatik merge etmez). Sonucu "sohbet-status"
 // dalındaki bir JSON dosyasına yazar ki Sohbet arayüzü izleyebilsin.
+//
+// Bazı dosyalar varsayılan olarak kısıtlıdır (şifreli, üçüncü parti,
+// çok büyük). LLM bir kısıtlı dosyaya ihtiyaç duyarsa, değişiklik
+// yapmadan "permission_needed" durumu yazılır; kullanıcı Sohbet
+// arayüzünde "İzin ver ve devam et" dediğinde ALLOW_FILES ile aynı
+// istek tekrar tetiklenir ve o dosya(lar) bu çalıştırma için izinli
+// sayılır. Şifreli dosyalar (ör. index.html) için ayrıca site şifresi
+// bir GitHub secret olarak tanımlı olmalıdır — tanımlı değilse izin
+// verilse bile açılamaz.
 
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const { execSync } = require("child_process");
 
 const REPO = process.env.REPO; // "owner/repo"
@@ -14,37 +24,168 @@ const REQUEST_ID = process.env.REQUEST_ID || "";
 const PROVIDER = (process.env.PROVIDER || "gemini").toLowerCase();
 const USER_MESSAGE = process.env.USER_MESSAGE || "";
 const MODE = (process.env.MODE || "change").toLowerCase(); // "change" | "explain"
+const ALLOW_FILES = new Set(
+  (process.env.ALLOW_FILES || "").split(",").map(s => s.trim()).filter(Boolean)
+);
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 
 const ROOT = process.cwd();
 const STATUS_BRANCH = "sohbet-status";
 const STATUS_FILE = "status.json";
 
-// Şifreli / üçüncü parti / çok büyük dosyalar: bu sistem bunlara dokunamaz.
-const EXCLUDE = new Set([
-  "index.html", "bot.html", "satis.html", // AES-GCM şifreli payload içeriyor
-  "ethers-6.13.4.min.js", "wc.js",         // üçüncü parti kütüphaneler
-  "egri-doppler.js", "egri-lansman.js",    // çok büyük, üretken içerik
-]);
+// Hiçbir koşulda listelenmeyen/dokunulmayan dizinler ve ikili (binary) uzantılar.
 const EXCLUDE_DIRS = new Set([".git", ".github", "meta", "simge", "node_modules"]);
+const BINARY_EXT = new Set([
+  ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp",
+  ".woff", ".woff2", ".ttf", ".otf", ".eot",
+  ".zip", ".gz", ".mp4", ".mp3", ".pdf",
+]);
+
+// Şifreli dosyalar: AES-256-GCM, PBKDF2HMAC(SHA256). Şifre bir GitHub secret'tan
+// okunur; secret tanımlı değilse dosya "possible:false" olarak işaretlenir
+// (izin verilse de açılamaz).
+const ENCRYPTED_CONFIG = {
+  "index.html": { passwordEnv: "SITE_PASSWORD_INDEX", keyOrder: ["s", "i", "c", "n"], quoted: false },
+  "bot.html": { passwordEnv: "SITE_PASSWORD_BOT", keyOrder: ["s", "i", "n", "c"], quoted: true },
+  "satis.html": { passwordEnv: "SITE_PASSWORD_BOT", keyOrder: ["s", "i", "n", "c"], quoted: true },
+};
+const THIRD_PARTY = new Set(["ethers-6.13.4.min.js", "wc.js"]);
+const LARGE_GENERATED = new Set(["egri-doppler.js", "egri-lansman.js"]);
 const MAX_FILE_BYTES = 400 * 1024;
+const HARD_MAX_FILE_BYTES = 5 * 1024 * 1024; // izinle de aşılamaz (güvenlik/sanity sınırı)
 
 function sh(cmd, opts = {}) {
   return execSync(cmd, { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], ...opts }).toString();
 }
 
-function listCandidateFiles() {
+function describeFile(name, size) {
+  if (ENCRYPTED_CONFIG[name]) {
+    const cfg = ENCRYPTED_CONFIG[name];
+    const hasPassword = !!process.env[cfg.passwordEnv];
+    return {
+      path: name, size, restricted: true, kind: "encrypted",
+      reason: hasPassword ? "şifreli dosya (izinle açılıp düzenlenebilir)" : "şifreli dosya (bu dosyanın şifresi tanımlı değil, şu an açılamaz)",
+      possible: hasPassword,
+    };
+  }
+  if (THIRD_PARTY.has(name)) {
+    return { path: name, size, restricted: true, kind: "third_party", reason: "üçüncü parti kütüphane (izinle değiştirilebilir)", possible: true };
+  }
+  if (LARGE_GENERATED.has(name)) {
+    return { path: name, size, restricted: true, kind: "large_generated", reason: "büyük/üretken içerik (izinle değiştirilebilir)", possible: true };
+  }
+  if (size > HARD_MAX_FILE_BYTES) {
+    return { path: name, size, restricted: true, kind: "too_large", reason: `dosya ${HARD_MAX_FILE_BYTES} bayttan büyük, izinle de dahil edilemez`, possible: false };
+  }
+  if (size > MAX_FILE_BYTES) {
+    return { path: name, size, restricted: true, kind: "oversized", reason: `dosya ${MAX_FILE_BYTES} bayttan büyük (izinle dahil edilebilir)`, possible: true };
+  }
+  return { path: name, size, restricted: false };
+}
+
+function listAllFiles() {
   const out = [];
   for (const name of fs.readdirSync(ROOT)) {
-    if (EXCLUDE_DIRS.has(name) || EXCLUDE.has(name)) continue;
+    if (EXCLUDE_DIRS.has(name)) continue;
     const full = path.join(ROOT, name);
     const stat = fs.statSync(full);
     if (!stat.isFile()) continue;
-    if (stat.size > MAX_FILE_BYTES) continue;
-    out.push({ path: name, size: stat.size });
+    if (BINARY_EXT.has(path.extname(name).toLowerCase())) continue;
+    out.push(describeFile(name, stat.size));
   }
   return out;
 }
+
+function isUsable(entry) {
+  // Bu çalıştırmada okunabilir/düzenlenebilir mi?
+  if (!entry.restricted) return true;
+  if (!entry.possible) return false;
+  return ALLOW_FILES.has(entry.path);
+}
+
+// --- Şifreli dosya yardımcıları -------------------------------------------
+
+function readEncryptedBlob(fileContent) {
+  const m = fileContent.match(/const D=(\{[\s\S]*?,n:\d+\});/);
+  if (!m) throw new Error("const D={...} bloğu bulunamadı");
+  const rawJson = m[1].replace(/([{,]\s*)([a-zA-Z_]+):/g, '$1"$2":');
+  return JSON.parse(rawJson);
+}
+
+function decryptEncryptedFile(filePath, cfg) {
+  const password = process.env[cfg.passwordEnv];
+  if (!password) throw new Error(`${cfg.passwordEnv} tanımlı değil`);
+  const content = fs.readFileSync(path.join(ROOT, filePath), "utf-8");
+  const D = readEncryptedBlob(content);
+  const salt = Buffer.from(D.s, "base64");
+  const iv = Buffer.from(D.i, "base64");
+  const ctFull = Buffer.from(D.c, "base64");
+  const iterations = D.n;
+  const tag = ctFull.subarray(ctFull.length - 16);
+  const ct = ctFull.subarray(0, ctFull.length - 16);
+  const key = crypto.pbkdf2Sync(password, salt, iterations, 32, "sha256");
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+  decipher.setAuthTag(tag);
+  const plaintext = Buffer.concat([decipher.update(ct), decipher.final()]);
+  return plaintext.toString("utf-8");
+}
+
+function buildDLiteral(cfg, values) {
+  const kv = cfg.keyOrder.map(k => {
+    const key = cfg.quoted ? `"${k}"` : k;
+    const val = k === "n" ? String(values[k]) : `"${values[k]}"`;
+    return `${key}:${val}`;
+  }).join(",");
+  return `const D={${kv}};`;
+}
+
+// Şifreli bir dosyanın yeni düz-metin içeriğini şifreleyip disk üzerindeki
+// dosyayı günceller. Tuzu (salt) ve iterasyon sayısını korur, yeni rastgele
+// IV üretir, round-trip doğrulaması yapar ve değişikliğin yalnızca şifreli
+// blok satırını etkilediğini kontrol eder (kabuk/şablon bozulmasın diye).
+function reencryptFile(filePath, cfg, newPlaintext) {
+  const password = process.env[cfg.passwordEnv];
+  if (!password) throw new Error(`${cfg.passwordEnv} tanımlı değil`);
+  const fullPath = path.join(ROOT, filePath);
+  const content = fs.readFileSync(fullPath, "utf-8");
+  const D = readEncryptedBlob(content);
+  const salt = Buffer.from(D.s, "base64");
+  const iterations = D.n;
+  const key = crypto.pbkdf2Sync(password, salt, iterations, 32, "sha256");
+
+  const plaintextBuf = Buffer.from(newPlaintext, "utf-8");
+  const newIv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, newIv);
+  const ct = Buffer.concat([cipher.update(plaintextBuf), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  const ctFull = Buffer.concat([ct, tag]);
+
+  const newDLiteral = buildDLiteral(cfg, {
+    s: D.s, i: newIv.toString("base64"), c: ctFull.toString("base64"), n: D.n,
+  });
+
+  // Round-trip doğrulama: tekrar çöz, orijinal düz metinle birebir eşleşmeli.
+  const decipher = crypto.createDecipheriv("aes-256-gcm", key, newIv);
+  decipher.setAuthTag(tag);
+  const checkPt = Buffer.concat([decipher.update(ct), decipher.final()]);
+  if (!checkPt.equals(plaintextBuf)) throw new Error(`${filePath}: round-trip doğrulaması başarısız`);
+
+  const newContent = content.replace(/const D=\{[\s\S]*?,n:\d+\};/, () => newDLiteral);
+  if (newContent === content) throw new Error(`${filePath}: içerik değişmedi (beklenmeyen durum)`);
+  if (newContent.split(newDLiteral).length - 1 !== 1) throw new Error(`${filePath}: beklenmeyen eşleşme sayısı`);
+
+  // Sadece şifreli blok satırının değiştiğini doğrula (kabuk/şablon korunuyor).
+  const oldLines = content.split("\n");
+  const newLines = newContent.split("\n");
+  if (oldLines.length !== newLines.length) throw new Error(`${filePath}: satır sayısı değişti, beklenmeyen durum`);
+  let diffCount = 0;
+  for (let i = 0; i < oldLines.length; i++) if (oldLines[i] !== newLines[i]) diffCount++;
+  if (diffCount !== 1) throw new Error(`${filePath}: beklenenden fazla satır değişti (${diffCount}), güvenlik nedeniyle iptal edildi`);
+
+  fs.writeFileSync(fullPath, newContent, "utf-8");
+}
+
+// --- Durum yazma / LLM çağrıları -------------------------------------------
 
 async function writeStatus(status) {
   const payload = {
@@ -185,15 +326,18 @@ function extractJson(text) {
 async function main() {
   await writeStatus({ status: "running", step: "başlıyor" });
 
-  const files = listCandidateFiles();
-  const fileList = files.map(f => `${f.path} (${f.size} bayt)`).join("\n");
+  const allFiles = listAllFiles();
+  const fileList = allFiles.map(f =>
+    `${f.path} (${f.size} bayt)${f.restricted ? ` [KISITLI: ${f.reason}]` : ""}`
+  ).join("\n");
 
   // Round 1: hangi dosyalar gerekli?
   const sys1 = [
     "Sen bir kripto token-panel statik sitesinin kod asistanısın.",
     "Elindeki dosya listesinden, kullanıcının isteğini gerçekleştirmek için",
-    "incelemen gereken dosyaları seç. Şifreli (index.html, bot.html, satis.html)",
-    "dosyalara erişimin YOK, onları isteme.",
+    "incelemen/değiştirmen gereken TÜM dosyaları seç — [KISITLI] etiketli olsa",
+    "bile, isteği yerine getirmek için gerçekten gerekliyse yine de adını listele;",
+    "erişim izni ayrıca ayrı bir mekanizmayla kontrol edilecek, bunu sen düşünme.",
     'Sadece şu JSON formatında cevap ver: {"files": ["dosya1.js", "dosya2.js"]}',
   ].join(" ");
   const user1 = `Dosya listesi:\n${fileList}\n\nKullanıcı isteği:\n${USER_MESSAGE}`;
@@ -206,10 +350,32 @@ async function main() {
 
   await writeStatus({ status: "running", step: "dosyalar seçiliyor" });
   const pick = extractJson(await callLLM(sys1, user1, schema1));
-  const wanted = (pick.files || []).filter(f => files.some(x => x.path === f));
+  const byPath = new Map(allFiles.map(f => [f.path, f]));
+  const wanted = (pick.files || []).filter(f => byPath.has(f));
 
+  // İzin kontrolü: kısıtlı ve bu çalıştırmada kullanılamayan dosya var mı?
+  const needsPermission = [];
+  for (const p of wanted) {
+    const entry = byPath.get(p);
+    if (entry.restricted && !isUsable(entry)) {
+      needsPermission.push({ path: p, reason: entry.reason, possible: entry.possible });
+    }
+  }
+  if (needsPermission.length) {
+    await writeStatus({
+      status: "permission_needed",
+      step: "izin gerekli",
+      needs: needsPermission,
+    });
+    return;
+  }
+
+  // Dosya içeriklerini oku (şifreli + izinliyse çöz, değilse düz oku).
   const contents = wanted.map(f => {
-    const content = fs.readFileSync(path.join(ROOT, f), "utf-8");
+    const entry = byPath.get(f);
+    const content = (entry.restricted && entry.kind === "encrypted")
+      ? decryptEncryptedFile(f, ENCRYPTED_CONFIG[f])
+      : fs.readFileSync(path.join(ROOT, f), "utf-8");
     return `--- ${f} ---\n${content}`;
   }).join("\n\n");
 
@@ -242,6 +408,8 @@ async function main() {
     "Sana verilen dosyaların TAM içeriğini ve kullanıcının isteğini oku.",
     "Yalnızca gerçekten değiştirmen gereken dosyaları, YENİ TAM İÇERİKLERİYLE döndür.",
     "Mevcut davranışı bozma, istenmeyen değişiklik yapma, yorum satırı ekleme.",
+    "Şifreli dosyalar sana düz metin (çözülmüş) olarak verildi; onlar için de",
+    "aynı şekilde YENİ TAM düz-metin içeriğini döndür, şifreleme/kodlama senin işin değil.",
     'Sadece şu JSON formatında cevap ver: {"summary": "kısa özet (Türkçe)", "files": [{"path": "...", "content": "..."}]}',
   ].join(" ");
   const user2 = `Dosya içerikleri:\n\n${contents}\n\nKullanıcı isteği:\n${USER_MESSAGE}`;
@@ -273,15 +441,28 @@ async function main() {
   // Dal oluştur, değişiklikleri yaz, commit+push, PR aç
   const branch = `sohbet-ai/${Date.now()}`;
   sh(`git checkout -b ${branch}`);
+  const encryptedTouched = [];
   for (const f of plan.files) {
-    if (EXCLUDE.has(f.path) || f.path.includes("..")) continue; // şifreli dosyalara asla yazma
-    fs.writeFileSync(path.join(ROOT, f.path), f.content, "utf-8");
+    if (f.path.includes("..") || path.isAbsolute(f.path)) continue; // path traversal koruması
+    const entry = byPath.get(f.path);
+    if (!entry) continue; // listede olmayan/round-1'de seçilmemiş dosyaya asla yazma
+    if (entry.restricted && !isUsable(entry)) continue; // izinsiz kısıtlı dosyaya asla yazma
+    if (entry.restricted && entry.kind === "encrypted") {
+      reencryptFile(f.path, ENCRYPTED_CONFIG[f.path], f.content);
+      encryptedTouched.push(f.path);
+    } else {
+      fs.writeFileSync(path.join(ROOT, f.path), f.content, "utf-8");
+    }
   }
   sh(`git -c user.name=sohbet-ai -c user.email=sohbet-ai@users.noreply.github.com add -A`);
   sh(`git -c user.name=sohbet-ai -c user.email=sohbet-ai@users.noreply.github.com commit -m "Sohbet AI: ${plan.summary || USER_MESSAGE}"`);
   sh(`git push origin ${branch}`);
 
-  const prBody = `Bu PR, panelin "Sohbet" özelliği üzerinden otomatik oluşturuldu.\n\n**İstek:** ${USER_MESSAGE}\n\n**Özet:** ${plan.summary || ""}\n\nLütfen incele ve uygunsa birleştir (otomatik birleştirilmez).`;
+  let prBody = `Bu PR, panelin "Sohbet" özelliği üzerinden otomatik oluşturuldu.\n\n**İstek:** ${USER_MESSAGE}\n\n**Özet:** ${plan.summary || ""}`;
+  if (encryptedTouched.length) {
+    prBody += `\n\n**Not:** ${encryptedTouched.join(", ")} şifreli olduğu için GitHub diff görünümü okunaklı olmayacaktır (sadece şifreli blok değişir). Değişikliğin ne olduğunu yukarıdaki özetten ve/veya siteyi önizleyerek değerlendirin.`;
+  }
+  prBody += `\n\nLütfen incele ve uygunsa birleştir (otomatik birleştirilmez).`;
   // Gövde bir geçici dosyaya yazılır ve --body-file ile verilir: böylece shell'in
   // çift tırnak içinde "\n" dizisini gerçek satır sonuna çevirmemesi sorunu oluşmaz
   // (JSON.stringify + shell quoting, gerçek satır sonlarını literal "\n" metnine çeviriyordu).

@@ -29,6 +29,11 @@ on:
           - change
           - explain
         default: change
+      allow_files:
+        description: "Bu çalıştırma için izin verilen kısıtlı dosyalar (virgülle ayrılmış)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -59,10 +64,13 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SITE_PASSWORD_INDEX: ${{ secrets.SITE_PASSWORD_INDEX }}
+          SITE_PASSWORD_BOT: ${{ secrets.SITE_PASSWORD_BOT }}
           PROVIDER: ${{ inputs.provider }}
           USER_MESSAGE: ${{ inputs.message }}
           REQUEST_ID: ${{ inputs.request_id }}
           MODE: ${{ inputs.mode }}
+          ALLOW_FILES: ${{ inputs.allow_files }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
         run: node .github/scripts/sohbet-ai.js
