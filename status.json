@@ -1,10 +1,9 @@
 {
   "request_id": "",
-  "run_id": "52387443105",
+  "run_id": "52390060098",
   "provider": "gemini",
-  "message": "entegre.js dosyasinin en ustundeki yorum bloguna bir satir ekle: Sohbet AI test calismasi. Baska hicbir sey degistirme.",
-  "updated_at": "2026-12-28T21:17:43.470Z",
-  "status": "error",
-  "step": "hata",
-  "error": "Gemini API hatası: 401 {\n  \"error\": {\n    \"code\": 401,\n    \"message\": \"API key not valid. Please pass a valid API key.\",\n    \"status\": \"UNAUTHENTICATED\",\n    \"details\": [\n      {\n        \"@type\": \"type.googleapis.com/google.rpc.ErrorInfo\",\n        \"reason\": \"ACCESS_TOKEN_TYPE_UNSUPPORTED\",\n        \"metadata\": {\n          \"service\": \"generativelanguage.googleapis.com\",\n          \"method\": \"google.ai.generativelanguage.v1beta.GenerativeService.GenerateContent\"\n        }\n      }\n    ]\n  }\n}\n"
+  "message": "entegre.js dosyasinin en ustundeki yorum blogunа bir satir ekle: Sohbet AI test calismasi. Baska hicbir sey degistirme.",
+  "updated_at": "2026-12-28T21:33:11.378Z",
+  "status": "running",
+  "step": "başlıyor"
 }
