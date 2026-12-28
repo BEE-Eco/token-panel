@@ -1,10 +1,9 @@
 {
-  "request_id": "manualtest-1798498808",
-  "run_id": "52404131221",
+  "request_id": "manualtest-1798498985",
+  "run_id": "52404605416",
   "provider": "gemini",
-  "message": "index.html dosyasinin en sonuna, </body> etiketinden hemen once, <!-- izin-testi-2 --> seklinde zararsiz bir HTML yorum satiri ekle. Baska hicbir seyi degistirme.",
-  "updated_at": "2026-12-28T23:00:42.652Z",
-  "status": "error",
-  "step": "hata",
-  "error": "index.html: içerik şüpheli şekilde küçüldü (278420 -> 20783 karakter). Muhtemelen LLM çıktısı kesildi (token sınırı). Güvenlik nedeniyle işlem tamamen iptal edildi, hiçbir dosya yazılmadı/PR açılmadı."
+  "message": "index.html dosyasinin en sonuna, </body> etiketinden hemen once, <!-- izin-testi-3 --> seklinde zararsiz bir HTML yorum satiri ekle. Baska hicbir seyi degistirme.",
+  "updated_at": "2026-12-28T23:03:19.751Z",
+  "status": "running",
+  "step": "başlıyor"
 }
