@@ -3,7 +3,8 @@
   "run_id": "52390820632",
   "provider": "gemini",
   "message": "entegre.js dosyasinin en ustundeki yorum blogunа bir satir ekle: Sohbet AI test calismasi. Baska hicbir sey degistirme.",
-  "updated_at": "2026-12-28T21:37:35.142Z",
-  "status": "running",
-  "step": "değişiklik üretiliyor"
+  "updated_at": "2026-12-28T21:37:45.744Z",
+  "status": "error",
+  "step": "hata",
+  "error": "Bad escaped character in JSON at position 5638"
 }
