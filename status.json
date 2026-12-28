@@ -3,7 +3,9 @@
   "run_id": "52392057254",
   "provider": "gemini",
   "message": "entegre.js dosyasinin en ustundeki yorum blogunа bir satir ekle: Sohbet AI test calismasi. Baska hicbir sey degistirme.",
-  "updated_at": "2026-12-28T21:45:08.974Z",
-  "status": "running",
-  "step": "değişiklik üretiliyor"
+  "updated_at": "2026-12-28T21:45:26.936Z",
+  "status": "done",
+  "step": "pr açıldı",
+  "summary": "entegre.js dosyasının en üstündeki yorum bloğuna Sohbet AI test calismasi eklendi.",
+  "pr_url": "https://github.com/BEE-Eco/token-panel/pull/1"
 }
