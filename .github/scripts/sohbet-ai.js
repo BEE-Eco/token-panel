@@ -258,9 +258,19 @@ async function main() {
   sh(`git push origin ${branch}`);
 
   const prBody = `Bu PR, panelin "Sohbet" özelliği üzerinden otomatik oluşturuldu.\n\n**İstek:** ${USER_MESSAGE}\n\n**Özet:** ${plan.summary || ""}\n\nLütfen incele ve uygunsa birleştir (otomatik birleştirilmez).`;
-  const prOut = sh(`gh pr create --title ${JSON.stringify("Sohbet AI: " + (plan.summary || USER_MESSAGE).slice(0, 60))} --body ${JSON.stringify(prBody)} --base main --head ${branch} --repo ${REPO}`, {
-    env: { ...process.env, GH_TOKEN: GITHUB_TOKEN },
-  });
+  // Gövde bir geçici dosyaya yazılır ve --body-file ile verilir: böylece shell'in
+  // çift tırnak içinde "\n" dizisini gerçek satır sonuna çevirmemesi sorunu oluşmaz
+  // (JSON.stringify + shell quoting, gerçek satır sonlarını literal "\n" metnine çeviriyordu).
+  const bodyFile = path.join(require("os").tmpdir(), `sohbet-ai-pr-body-${Date.now()}.md`);
+  fs.writeFileSync(bodyFile, prBody, "utf-8");
+  let prOut;
+  try {
+    prOut = sh(`gh pr create --title ${JSON.stringify("Sohbet AI: " + (plan.summary || USER_MESSAGE).slice(0, 60))} --body-file ${JSON.stringify(bodyFile)} --base main --head ${branch} --repo ${REPO}`, {
+      env: { ...process.env, GH_TOKEN: GITHUB_TOKEN },
+    });
+  } finally {
+    fs.rmSync(bodyFile, { force: true });
+  }
   const prUrl = prOut.trim().split("\n").pop();
 
   await writeStatus({ status: "done", step: "pr açıldı", summary: plan.summary || "", pr_url: prUrl });
