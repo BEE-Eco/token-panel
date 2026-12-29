@@ -517,6 +517,18 @@ const yaz = (m, h) => { $('d').className = h ? 'h' : ''; $('d').replaceChildren(
 const arzOku = s => { s = s.trim(); if (/^\d{1,3}([., ]\d{3})+$/.test(s)) s = s.replace(/[., ]/g, ''); return /^\d{1,30}$/.test(s) && BigInt(s) > 0n ? BigInt(s) : null; };
 const okunus = n => { for (const [b, a] of [[10n ** 12n, 'trilyon'], [10n ** 9n, 'milyar'], [10n ** 6n, 'milyon'], [1000n, 'bin']]) if (n >= b) return Number(n * 100n / b) / 100 + ' ' + a; return String(n); };
 const SURENOT = 'Süreyi saniye olarak yaz: 60 (1 dakika) ile 31536000 (1 yıl) arasında tam sayı.';
+// Süreli isim alanlarını denetler; Tek Kişilik Lansman da kullanır. al: alan kimliğinden değeri okur, hatali: (alan, mesaj) hata verir
+function sureliOku(ad, sembol, al, hatali) {
+  const sAd = al('sra').trim(), sSe = al('srb').trim(), sn = sureOku(al('srs'));
+  if (!sn) hatali('srs', SURENOT);
+  if (!sAd) hatali('sra', 'Süre dolunca geçerli olacak adı yaz.');
+  if (!sSe || /\s/.test(sSe)) hatali('srb', 'Sonraki sembolü boşluksuz yaz, örnek KIRMIZI.');
+  if (!/^[\x21-\x7e]+$/.test(sembol)) hatali('se', 'Süreli isimde sembol yalnızca İngilizce harf ve rakam olabilir (ş, ğ, ı, ç, ö, ü olmaz).');
+  if (!/^[\x21-\x7e]+$/.test(sSe)) hatali('srb', 'Sembol yalnızca İngilizce harf ve rakam olabilir (ş, ğ, ı, ç, ö, ü olmaz).');
+  for (const [i, x] of [['ad', ad], ['sra', sAd]]) if (new TextEncoder().encode(x).length > 100) hatali(i, 'Ad çok uzun, kısalt.');
+  if (sAd === ad && sSe === sembol) hatali('sra', 'Sonraki ad ve sembol ilkiyle aynı.');
+  return { ad: sAd, sembol: sSe, sn, ilkAd: ad, ilkSembol: sembol };
+}
 function oku() {
   const ad = $('ad').value.trim(), sembol = $('se').value.trim(), arz = arzOku($('ar').value), on = $('on').value.trim();
   const hatali = (i, m) => { $(i).focus(); throw hata(m); };
@@ -530,18 +542,7 @@ function oku() {
   const aciklama = $('ac').value.trim(), anahtar = T_jwt($('pi')), var_ = !!(logo || aciklama || Object.keys(bag).length);
   if (var_ && !anahtar && !pinVar()) { $('pk').hidden = false; hatali('pi', 'Logo ve bilgiler için Pinata anahtarını yapıştır. Logosuz kurmak istersen logo ve bilgi alanlarını boşalt.'); }
   meta = var_ ? { logo, aciklama, bag, anahtar } : null;
-  let sureli = null;
-  if ($('sr').checked) {
-    const sAd = $('sra').value.trim(), sSe = $('srb').value.trim(), sn = sureOku($('srs').value);
-    if (!sn) hatali('srs', SURENOT);
-    if (!sAd) hatali('sra', 'Süre dolunca geçerli olacak adı yaz.');
-    if (!sSe || /\s/.test(sSe)) hatali('srb', 'Sonraki sembolü boşluksuz yaz, örnek KIRMIZI.');
-    if (!/^[\x21-\x7e]+$/.test(sembol)) hatali('se', 'Süreli isimde sembol yalnızca İngilizce harf ve rakam olabilir (ş, ğ, ı, ç, ö, ü olmaz).');
-    if (!/^[\x21-\x7e]+$/.test(sSe)) hatali('srb', 'Sembol yalnızca İngilizce harf ve rakam olabilir (ş, ğ, ı, ç, ö, ü olmaz).');
-    for (const [i, x] of [['ad', ad], ['sra', sAd]]) if (new TextEncoder().encode(x).length > 100) hatali(i, 'Ad çok uzun, kısalt.');
-    if (sAd === ad && sSe === sembol) hatali('sra', 'Sonraki ad ve sembol ilkiyle aynı.');
-    sureli = { ad: sAd, sembol: sSe, sn, ilkAd: ad, ilkSembol: sembol };
-  }
+  const sureli = $('sr').checked ? sureliOku(ad, sembol, i => $(i).value, hatali) : null;
   return { ...(sureli ? { sureli } : {}), ...($('dg').checked ? { deg: 1 } : {}), ...($('mn').checked ? { mint: 1 } : {}), ad, sembol, arz: String(arz), ondalik: Number(on), birim: String(arz * 10n ** BigInt(on)) };
 }
 async function ucretYaz() {
@@ -972,7 +973,7 @@ ana.after(kk); setInterval(kontratCiz, 400);
 // Transfer ekranı, başka bir menü açılırken diğer ekranların dinleyicilerinden önce kapanmalı
 addEventListener('click', e => { const a = e.target.closest?.('nav a'); if (a && a.id !== 'transferNav' && a.id !== 'botNav') window.tpTransfer?.kapat(); }, true);
 addEventListener('tp-liste', () => { if (E) listeCiz(); });
-window.tpKolay = { sureYaz, sureOku, yetkiDugme, kaynakBul, satirlar, indir, TSAPI, isimKaydet, isimYukle, isimDugme, MINTNOT, listeDugme, kaldirildi, kaldirVeBildir, uretilenler, uretilenLogo, goster, tCoz, kontratDugme, tronSatir, tronSec, tronSay, adresKutu, adresAra, kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan: tron => !!(tron ? window.tpCuzdan?.tron() && tronCuzdan() === window.tpCuzdan.tron() : !evmler.size && !window.ethereum && window.tpCuzdan?.evm()), enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
+window.tpKolay = { sureYaz, sureOku, sureliOku, SURENOT, yetkiDugme, kaynakBul, satirlar, indir, TSAPI, isimKaydet, isimYukle, isimDugme, MINTNOT, listeDugme, kaldirildi, kaldirVeBildir, uretilenler, uretilenLogo, goster, tCoz, kontratDugme, tronSatir, tronSec, tronSay, adresKutu, adresAra, kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan: tron => !!(tron ? window.tpCuzdan?.tron() && tronCuzdan() === window.tpCuzdan.tron() : !evmler.size && !window.ethereum && window.tpCuzdan?.evm()), enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
 // Cüzdan uygulamasının içinde açılınca aynı ağ ve ekranla başlar
 { const q = new URLSearchParams(location.search), ag = q.get('ag'), e = q.get('ekran'); if (AG[ag]) { history.replaceState(null, '', location.pathname + (/^(solo|dbc)$/.test(e) ? '#' + e : '')); const o = [...net.options].find(x => agAnahtar(x.textContent) === ag); if (o && agAnahtar() !== ag) { net.value = o.value; net.dispatchEvent(new Event('change', { bubbles: true })); } } }
@@ -999,7 +1000,7 @@ window.fetch = function (i, o) {
   return y;
 };
 // async: false: dosyalar yazıldıkları sırayla çalışır
-document.head.append(el('script', { src: 'cuzdan.js?v=5', async: false }), el('script', { src: 'entegre.js?v=3', async: false }), el('script', { src: 'egri-lansman.js?v=13', async: false }), el('script', { src: 'karsilik.js?v=3', async: false }), el('script', { src: 'tek-kisilik.js?v=40', async: false }), el('script', { src: 'transfer.js?v=1', async: false }), el('script', { src: 'yak.js?v=2', async: false }), el('script', { src: 'isim.js?v=5', async: false }), el('script', { src: 'dogrula.js?v=4', async: false }), el('script', { src: 'basim.js?v=1', async: false }), el('script', { src: 'test-iste.js?v=1', async: false }));
+document.head.append(el('script', { src: 'cuzdan.js?v=5', async: false }), el('script', { src: 'entegre.js?v=3', async: false }), el('script', { src: 'egri-lansman.js?v=13', async: false }), el('script', { src: 'karsilik.js?v=3', async: false }), el('script', { src: 'tek-kisilik.js?v=41', async: false }), el('script', { src: 'transfer.js?v=1', async: false }), el('script', { src: 'yak.js?v=2', async: false }), el('script', { src: 'isim.js?v=5', async: false }), el('script', { src: 'dogrula.js?v=4', async: false }), el('script', { src: 'basim.js?v=1', async: false }), el('script', { src: 'test-iste.js?v=1', async: false }));
 // Süresi dolan tokenların yeni adı ağdan okunur, panel kaydına yazılır
 async function sureliBak() {
   for (const k of liste().filter(x => x.f?.sureli && x.durum === 'tamam' && x.adr && !(x.f.ad === x.f.sureli.ad && x.f.sembol === x.f.sureli.sembol) && Date.now() >= (parseInt(x.no) || 0) + x.f.sureli.sn * 1000)) try {
