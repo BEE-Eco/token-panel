@@ -490,6 +490,7 @@ async function main() {
     "erişim izni ayrıca ayrı bir mekanizmayla kontrol edilecek, bunu sen düşünme.",
     "Dosya açıklamalarını dikkate al. Aynı işlem Solana için index.html'de, diğer ağlar için ayrı .js dosyalarında olabilir:",
     "istek tek bir ağı belirtmiyorsa ikisini de seç, belirtiyorsa yalnızca o ağın dosyasını seç.",
+    "İstek yalnızca dosyaların sayısını, adlarını ya da ne işe yaradıklarını soruyorsa hiçbir dosya seçme, boş liste döndür.",
     'Sadece şu JSON formatında cevap ver: {"files": ["dosya1.js", "dosya2.js"]}',
   ].join(" ");
   const user1 = `Dosya listesi:\n${fileList}\n\nKullanıcı isteği:\n${USER_MESSAGE}`;
