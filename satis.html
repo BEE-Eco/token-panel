@@ -83,7 +83,10 @@ fieldset legend{float:left;width:100%;font-size:16px}fieldset legend+*{clear:bot
 </section>
 <section id="ekran" aria-label="Bot ekranı">
   <h2 id="hal" role="status">Bot çalışmıyor</h2>
+  <div class="row" id="arac" style="flex-wrap:wrap;margin-bottom:12px"><button id="yenile">Yenile</button><button id="bildirim">Bildirim aç</button><button id="indir">Kaydı indir</button><button id="temizle">Kaydı temizle</button></div>
+  <p id="takip" role="status" style="white-space:pre-line;margin:0 0 8px" hidden></p>
   <div id="fiyat"></div>
+  <div id="gelir" role="status" style="font-weight:700;margin-top:10px" hidden></div>
   <ul id="log"></ul>
   <p id="bos">Bot başlayınca fiyatlar ve satışlar burada görünür. Bot bu sekmede çalışır, sekme kapanınca durur. Özel anahtarını hiçbir yere yazma.</p>
 </section>
@@ -235,7 +238,7 @@ const SADE=[
 ]
 ];
 // Solana bölümündeki Yenile düğmesi
-const YENILE="// ---- Yenile: fiyatı, son alımları ve bakiyeyi o an okur, bot çalışırken de kullanılır ----\nconst takipKur = () => {\n  const dugme = Object.assign(document.createElement('button'), { type: 'button', id: 'yenile', textContent: 'Yenile' });\n  const yer = Object.assign(document.createElement('p'), { id: 'takip' }), kutu = document.createElement('div');\n  yer.style.whiteSpace = 'pre-line';\n  yer.setAttribute('role', 'status');\n  kutu.append(dugme, yer);\n  $('kayit').before(kutu);\n  const yaz = (n, b = 4) => Number(n).toLocaleString('tr-TR', { maximumSignificantDigits: b }), yuzde = n => `%${n > 0 ? '+' : ''}${n.toFixed(1).replace('.', ',')}`;\n  dugme.addEventListener('click', async () => {\n    if (!satisListe.length) { yer.textContent = 'Liste boş. Önce token ekle.'; return; }\n    dugme.disabled = true;\n    dugme.textContent = 'Yenileniyor...';\n    try {\n      const liste = [...satisListe], { adres } = satisCuzdan(), havuz = {};\n      let fiyatHata = false;\n      const fiyatOku = async () => {\n        try {\n          for (let n = 0; n < liste.length; n += 30) {\n            const c = await fetch('https://api.dexscreener.com/latest/dex/tokens/' + liste.slice(n, n + 30).map(x => x.adres).join(','), { cache: 'no-store' });\n            if (!c.ok) throw new Error('fiyat');\n            for (const p of (await c.json()).pairs || []) {\n              const a = p.baseToken.address;\n              if (p.chainId === 'solana' && Number(p.priceUsd) > 0 && (p.liquidity?.usd || 0) >= (havuz[a]?.liquidity?.usd || 0)) havuz[a] = p;\n            }\n          }\n        } catch { fiyatHata = true; }\n      };\n      const bakiyeOku = async x => {\n        if (!adres) return null;\n        try { return (await solRpc('getTokenAccountsByOwner', adres, { mint: x.adres }, { encoding: 'jsonParsed', commitment: 'confirmed' })).value.reduce((a, y) => a + Number(y.account.data.parsed.info.tokenAmount.uiAmountString), 0); } catch { return undefined; }\n      };\n      const [, ...bakiye] = await Promise.all([fiyatOku(), ...liste.map(bakiyeOku)]);\n      const satir = liste.map((x, n) => {\n        const p = havuz[x.adres], b = bakiye[n], ref = Number(eskiDurum(x)?.ref) || Number(x.alis) || 0, m = [];\n        if (p) {\n          m.push(`${yaz(p.priceUsd)} dolar`);\n          if (ref) m.push(`başlangıca göre ${yuzde((p.priceUsd / ref - 1) * 100)}`);\n          if (p.priceChange?.m5 !== undefined) m.push(`son 5 dakikada ${yuzde(Number(p.priceChange.m5))}`);\n          if (p.txns?.m5) m.push(`${p.txns.m5.buys} alım, ${p.txns.m5.sells} satış`);\n          m.push(`likidite ${Math.round(p.liquidity?.usd || 0).toLocaleString('tr-TR')} dolar`);\n        } else m.push(fiyatHata ? 'fiyat okunamadı' : 'fiyatı henüz görünmüyor');\n        if (b !== null) m.push(b === undefined ? 'bakiye okunamadı' : `cüzdanda ${b.toLocaleString('tr-TR')}`);\n        return `${x.ad}: ${m.join(' | ')}`;\n      });\n      yer.textContent = `Son yenileme ${new Date().toLocaleTimeString('tr-TR')}\\n${satir.join('\\n')}`;\n    } catch (e) { yer.textContent = 'Yenilenemedi: ' + (e.message || e); }\n    dugme.disabled = false;\n    dugme.textContent = 'Yenile';\n  });\n};\ntakipKur();\n";
+const YENILE="// ---- Yenile: fiyatı, son alımları ve bakiyeyi o an okur, bot çalışırken de kullanılır ----\nconst takipKur = () => {\n  const dugme = Object.assign(document.createElement('button'), { type: 'button', id: 'yenile', textContent: 'Yenile' });\n  const yer = Object.assign(document.createElement('p'), { id: 'takip' }), kutu = document.createElement('div');\n  yer.style.whiteSpace = 'pre-line';\n  yer.setAttribute('role', 'status');\n  kutu.append(dugme, yer);\n  $('kayit').before(kutu);\n  const yaz = (n, b = 4) => Number(n).toLocaleString('tr-TR', { maximumSignificantDigits: b }), yuzde = n => `%${n > 0 ? '+' : ''}${n.toFixed(1).replace('.', ',')}`;\n  dugme.addEventListener('click', async () => {\n    if (!satisListe.length) { yer.textContent = 'Liste boş. Önce token ekle.'; return; }\n    dugme.disabled = true;\n    dugme.textContent = 'Yenileniyor...';\n    try {\n      const liste = [...satisListe], { adres } = satisCuzdan(), havuz = {};\n      let fiyatHata = false;\n      const fiyatOku = async () => {\n        try {\n          for (let n = 0; n < liste.length; n += 30) {\n            const c = await fetch('https://api.dexscreener.com/latest/dex/tokens/' + liste.slice(n, n + 30).map(x => x.adres).join(','), { cache: 'no-store' });\n            if (!c.ok) throw new Error('fiyat');\n            for (const p of (await c.json()).pairs || []) {\n              const a = p.baseToken.address;\n              if (p.chainId === 'solana' && Number(p.priceUsd) > 0 && (p.liquidity?.usd || 0) >= (havuz[a]?.liquidity?.usd || 0)) havuz[a] = p;\n            }\n          }\n        } catch { fiyatHata = true; }\n      };\n      const bakiyeOku = async x => {\n        if (!adres) return null;\n        try { return (await solRpc('getTokenAccountsByOwner', adres, { mint: x.adres }, { encoding: 'jsonParsed', commitment: 'confirmed' })).value.reduce((a, y) => a + Number(y.account.data.parsed.info.tokenAmount.uiAmountString), 0); } catch { return undefined; }\n      };\n      const [, ...bakiye] = await Promise.all([fiyatOku(), ...liste.map(bakiyeOku)]);\n      const satir = liste.map((x, n) => {\n        const p = havuz[x.adres], b = bakiye[n], ref = Number(eskiDurum(x)?.ref) || Number(x.alis) || 0, m = [];\n        if (p) {\n          m.push(`${yaz(p.priceUsd)} dolar`);\n          if (ref) m.push(`başlangıca göre ${yuzde((p.priceUsd / ref - 1) * 100)}`);\n          if (p.priceChange?.m5 !== undefined) m.push(`son 5 dakikada ${yuzde(Number(p.priceChange.m5))}`);\n          if (p.txns?.m5) m.push(`${p.txns.m5.buys} alım, ${p.txns.m5.sells} satış`);\n          m.push(`likidite ${Math.round(p.liquidity?.usd || 0).toLocaleString('tr-TR')} dolar`);\n        } else m.push(fiyatHata ? 'fiyat okunamadı' : 'fiyatı henüz görünmüyor');\n        if (b !== null) m.push(b === undefined ? 'bakiye okunamadı' : `cüzdanda ${b.toLocaleString('tr-TR')}`);\n        return `${x.ad}: ${m.join(' | ')}`;\n      });\n      yer.textContent = `Son yenileme ${new Date().toLocaleTimeString('tr-TR')}\\n${satir.join('\\n')}`;\n    } catch (e) { yer.textContent = 'Yenilenemedi: ' + (e.message || e); }\n    dugme.disabled = false;\n    dugme.textContent = 'Yenile';\n  });\n  try { window.grafikKur(kutu, 'solana', () => satisListe.map(x => ({ ad: x.ad, adr: x.adres }))); } catch (e) { console.error(e); }\n};\ntakipKur();\n";
 const u=s=>Uint8Array.from(atob(s),ch=>ch.charCodeAt(0));
 document.getElementById('f').addEventListener('submit',async e=>{
   e.preventDefault();const b=document.getElementById('b'),m=document.getElementById('m');
@@ -273,22 +276,22 @@ document.getElementById('f').addEventListener('submit',async e=>{
 /* ---------- BNB seçeneği: Solana botunun koduna dokunmaz ---------- */
 const bnbT=document.getElementById('bnbT');
 const EVMAG=[
-{ k:'bnb', id:56, sekme:'BNB', ag:'BNB Chain', tam:'BNB Chain Mainnet', nat:'BNB', nd:18, cz:'MetaMask', dex:'PancakeSwap V2', ex:'https://bscscan.com', tx:'/tx/',
+{ k:'bnb', ds:'bsc', id:56, sekme:'BNB', ag:'BNB Chain', tam:'BNB Chain Mainnet', nat:'BNB', nd:18, cz:'MetaMask', dex:'PancakeSwap V2', ex:'https://bscscan.com', tx:'/tx/',
   rpc:['https://bsc-dataseed.bnbchain.org','https://bsc-rpc.publicnode.com'],
   router:'0x10ED43C718714eb63d5aA57B78B54704E256024E', factory:'0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73',
   usdt:'0x55d398326f99059fF775485246999027B3197955', ud:18, usdc:'0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d', cd:18,
   every:5000, alim:700, gazKat:11n, gazMax:20000000000n, enaz:'10', not:'' },
-{ k:'bnbu', w:'bnb', id:56, sekme:'BNB Uniswap', ag:'BNB Chain', tam:'BNB Chain Mainnet', nat:'BNB', nd:18, cz:'MetaMask', dex:'Uniswap V2', ex:'https://bscscan.com', tx:'/tx/',
+{ k:'bnbu', ds:'bsc', w:'bnb', id:56, sekme:'BNB Uniswap', ag:'BNB Chain', tam:'BNB Chain Mainnet', nat:'BNB', nd:18, cz:'MetaMask', dex:'Uniswap V2', ex:'https://bscscan.com', tx:'/tx/',
   rpc:['https://bsc-dataseed.bnbchain.org','https://bsc-rpc.publicnode.com'],
   router:'0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24', factory:'0x8909Dc15e40173Ff4699343b6eB8132c65e18eC6', kurFactory:'0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73',
   usdt:'0x55d398326f99059fF775485246999027B3197955', ud:18, usdc:'0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d', cd:18,
   every:5000, alim:700, gazKat:11n, gazMax:20000000000n, enaz:'10', not:'Panelden BNB\'de yapılan eğrili lansmanların havuzu Uniswap\'ta açılır.' },
-{ k:'eth', id:1, sekme:'Ethereum', ag:'Ethereum', tam:'Ethereum Mainnet', nat:'ETH', nd:18, cz:'MetaMask', dex:'Uniswap V2', ex:'https://etherscan.io', tx:'/tx/',
+{ k:'eth', ds:'ethereum', id:1, sekme:'Ethereum', ag:'Ethereum', tam:'Ethereum Mainnet', nat:'ETH', nd:18, cz:'MetaMask', dex:'Uniswap V2', ex:'https://etherscan.io', tx:'/tx/',
   rpc:['https://ethereum-rpc.publicnode.com','https://eth.drpc.org'],
   router:'0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D', factory:'0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f',
   usdt:'0xdAC17F958D2ee523a2206206994597C13D831ec7', ud:6, usdc:'0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48', cd:6,
   every:6000, alim:3000, gazKat:13n, gazMax:200000000000n, enaz:'50', not:'Ethereum\'da her satış için ağ ücreti ödenir ve ücret bazen birkaç doları geçer. Küçük alımlarda satmasın diye "En az kaç dolarlık alım" sınırını düşük tutma.' },
-{ k:'tron', id:728126428, tron:true, sekme:'Tron', ag:'Tron', tam:'Tron', nat:'TRX', nd:6, cz:'TronLink', dex:'SunSwap V2', ex:'https://tronscan.org/#', tx:'/transaction/',
+{ k:'tron', ds:'tron', id:728126428, tron:true, sekme:'Tron', ag:'Tron', tam:'Tron', nat:'TRX', nd:6, cz:'TronLink', dex:'SunSwap V2', ex:'https://tronscan.org/#', tx:'/transaction/',
   rpc:['https://tron-evm-rpc.publicnode.com','https://api.trongrid.io/jsonrpc'], api:['https://tron-rpc.publicnode.com','https://api.trongrid.io'],
   router:'TNJVzGqKBWkJxJB5XYSqGAwUTV15U24pPq', factory:'TKWJdrQkqHisa1X8HUdHEfREvTzw4pMAaY',
   usdt:'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t', ud:6, usdc:null, cd:6,
@@ -323,6 +326,29 @@ function agSecimi(){
   if(h1&&h1.parentElement===bas)h1.after(g);else if(bas)bas.appendChild(g);else{g.style.background='#0b1f4b';sol.before(g);}
   sec(0);
 }
+/* ---------- grafik: DexScreener'ın gömülü grafiği, yalnızca istenince yüklenir. al(): [{ ad, adr, cift? }] ---------- */
+function grafikKur(yer,ag,al,buton){
+  const yap=(t,o)=>Object.assign(document.createElement(t),o),kutu=yap('div',{hidden:true}),sec=yap('select',{}),alan=yap('div',{}),not=yap('p',{}),dg=yap('button',{type:'button',textContent:'Grafiği göster'});
+  sec.setAttribute('aria-label','Grafiği gösterilecek token');sec.style.cssText='width:100%;min-height:44px;margin:10px 0;font:inherit;border-radius:6px;padding:8px 11px';not.setAttribute('role','status');
+  let l=[],sira=0;
+  const goster=async()=>{
+    const no=++sira,x=l[sec.value||0];alan.replaceChildren();if(!x){not.textContent='Liste boş. Önce token ekle.';return;}not.textContent='Grafik aranıyor...';let c=x.cift||'';
+    if(!c)try{const y=await fetch('https://api.dexscreener.com/latest/dex/tokens/'+x.adr,{cache:'no-store'});if(!y.ok)throw 0;const h=((await y.json()).pairs||[]).filter(p=>p.chainId===ag&&p.baseToken.address===x.adr).sort((a,b)=>(b.liquidity?.usd||0)-(a.liquidity?.usd||0));c=h[0]?.pairAddress||'';}catch{if(no===sira)not.textContent='Grafik sitesi yanıt vermedi. Biraz sonra yeniden dene.';return;}
+    if(no!==sira)return;if(!/^[0-9A-Za-z]{30,50}$/.test(c)){not.textContent='Havuz henüz açılmamış, grafik havuz açılınca görünür.';return;}
+    const f=yap('iframe',{src:`https://dexscreener.com/${ag}/${c}?embed=1&loadChartSettings=0&trades=0&tabs=0&info=0&chartTheme=dark&theme=dark&chartStyle=1&chartType=usd&interval=1`,title:x.ad+' fiyat grafiği',referrerPolicy:'no-referrer'});
+    f.style.cssText='display:block;width:100%;height:440px;border:0;border-radius:8px;background:#0b1533';alan.replaceChildren(f);
+    not.replaceChildren('Grafik DexScreener\'dan gelir, yeni havuzda birkaç dakika gecikebilir. ',Object.assign(yap('a',{href:`https://dexscreener.com/${ag}/${c}`,target:'_blank',rel:'noopener noreferrer',textContent:'Büyük aç'})));not.lastChild.style.color='#ff8ab4';
+  };
+  sec.onchange=goster;
+  dg.onclick=()=>{kutu.hidden=!kutu.hidden;dg.textContent=kutu.hidden?'Grafiği göster':'Grafiği gizle';dg.setAttribute('aria-expanded',!kutu.hidden);if(kutu.hidden){sira++;alan.replaceChildren();return;}l=al();sec.replaceChildren(...l.map((x,n)=>new Option(x.ad,n)));sec.hidden=l.length<2;goster();};
+  kutu.append(sec,alan,not);(buton||yer).append(dg);yer.append(kutu);
+}
+window.grafikKur=grafikKur;
+/* Bot çalışırken ekran kendiliğinden kapanıp bilgisayar uyumasın. Kapağı kapatmak ya da sekmeyi kapatmak yine durdurur */
+let uyanik=null;
+setInterval(async()=>{
+  try{const on=sCalisan()&&document.visibilityState==='visible';if(on&&!uyanik&&navigator.wakeLock){uyanik=await navigator.wakeLock.request('screen');uyanik.addEventListener('release',()=>{uyanik=null;});}else if(!sCalisan()&&uyanik){const x=uyanik;uyanik=null;await x.release();}}catch{}
+},5000);
 /* ---------- Şifre değiştir: sayfa şifresi ve bu tarayıcıdaki bot cüzdanlarının şifreleri ---------- */
 const sb64=a=>{let s='';for(const x of a)s+=String.fromCharCode(x);return btoa(s);};
 const sAnahtar=async(sifre,tuz,tur)=>crypto.subtle.deriveKey({name:'PBKDF2',salt:tuz,iterations:tur,hash:'SHA-256'},
@@ -533,13 +559,19 @@ const nf = (n, d = 6) => Number(n).toLocaleString('tr-TR', { maximumSignificantD
 const usd = p36 => nf(E.formatUnits(p36, 36), 5);
 const tokN = (v, t) => nf(E.formatUnits(v, t.dec), 8) + ' ' + t.sym;
 const yz = b => nf(Number(b) / 100, 4);
-function log(msg, cls, hash) {
+const islemAdr = hash => CFG.ex + CFG.tx + (CFG.tron ? hash.slice(2) : hash);
+function log(msg, cls, hash) { satirYaz(msg, cls, hash, Date.now()); gecmis.push({ t: Date.now(), m: msg, c: cls || '', h: hash || '' }); gecmisYaz(); }
+function satirYaz(msg, cls, hash, an) {
   const li = document.createElement('li'), tm = document.createElement('time');
   if (cls) li.className = cls;
-  tm.textContent = new Date().toLocaleTimeString('tr-TR'); li.append(tm, msg);
-  if (hash) { const a = document.createElement('a'); a.href = CFG.ex + CFG.tx + (CFG.tron ? hash.slice(2) : hash); a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'İşlemi gör'; li.append(' ', a); }
+  tm.textContent = zaman(an); li.append(tm, msg);
+  if (hash) { const a = document.createElement('a'); a.href = islemAdr(hash); a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'İşlemi gör'; li.append(' ', a); }
   $('#log').prepend(li); while ($('#log').children.length > 200) $('#log').lastChild.remove();
 }
+// İşlem kaydı bu tarayıcıda saklanır, sayfa yenilenince kaybolmaz
+const KAYIT = `satis-${CFG.k}-kayit`; let gecmis = []; try { gecmis = JSON.parse(localStorage.getItem(KAYIT)) || []; } catch { } if (!Array.isArray(gecmis)) gecmis = [];
+function gecmisYaz() { if (gecmis.length > 300) gecmis = gecmis.slice(-300); try { localStorage.setItem(KAYIT, JSON.stringify(gecmis)); } catch { } }
+const zaman = t => { const d = new Date(t); return (d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString('tr-TR') + ' ') + d.toLocaleTimeString('tr-TR'); };
 const emsg = e => rejected(e) ? 'Onay verilmedi.' : e?.code === 'INSUFFICIENT_FUNDS' ? `Ağ ücreti için ${CFG.nat} yetmiyor.` : (e.reason || e.shortMessage || e.message || String(e));
 const rejected = e => e?.code === 'ACTION_REJECTED' || e?.code === 4001 || e?.info?.error?.code === 4001;
 
@@ -588,7 +620,7 @@ async function add(raw, c) {
 let uid = 0;
 function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
 function field(label, input) { input.id = 'g' + (++uid); return el('div', {}, el('label', { htmlFor: input.id, textContent: label }), input); }
-function inp(o, k, ph) { return el('input', { value: o[k], placeholder: ph || '', inputMode: 'decimal', autocomplete: 'off', oninput() { o[k] = this.value; save(); } }); }
+function inp(o, k, ph) { return el('input', { value: o[k], placeholder: ph || '', inputMode: 'decimal', autocomplete: 'off', oninput() { o[k] = this.value; save(); }, onchange() { if (k === 'adet' && Object.keys(durOku()).length) setTimeout(() => { if (!running && !root.activeElement?.matches('#liste input')) draw(); }, 0); } }); }
 function sel(o, k, opts) {
   const s = el('select', { onchange() { o[k] = this.value; save(); draw(); } });
   for (const [v, l] of opts) s.append(el('option', { value: v, textContent: l, selected: o[k] === v })); return s;
@@ -608,6 +640,11 @@ function draw() {
     box.append(el('div', { className: 'grid' }, field('Kaç token', inp(c, 'adet', 'örnek 10000')),
       ...(c.ne === 'heralim' ? [] : [field('Ne zaman satsın', sel(c, 'ne', [['artis', 'Fiyat artınca'], ['alim', 'İlk alım gelince'], ['heralim', 'Her alımda (alım kadar)'], ['simdi', 'Şimdi']]))]),
       field('Neye çevirsin', sel(c, 'neye', [['USDT', 'USDT'], ...(CFG.usdc ? [['USDC', 'USDC']] : []), [CFG.nat, CFG.nat]]))));
+    const y = durOku()[t.adr];
+    if (y && (y.bitti || y.left !== y.adet || y.ucus)) {
+      const bas = el('button', { textContent: y.bitti ? 'Gizle' : 'Baştan başlat', onclick() { durKoy(t.adr); draw(); } }), sat = `${tokN(BigInt(y.adet) - BigInt(y.left), t)} satıldı${gelirMetni(y.gelir) ? `, ${y.eksik ? 'en az ' : ''}${gelirMetni(y.gelir)} geldi` : ''}`;
+      box.append(el('p', { className: 'hint', textContent: y.bitti ? `Son satış bitti: ${sat}. Yeniden başlatırsan yeni satış sayılır.` : y.imza !== imza(c) ? `Yarım kalan satış var (${sat}), ama miktarı ya da satış şeklini değiştirdin. Başlatırsan yeni ayarla baştan başlar.` : `Yarım kalan satış: ${sat}, ${tokN(BigInt(y.left), t)} kaldı. Gerçek satışı başlatınca buradan sürer.` }), bas);
+    }
     const tiers = c.ne === 'artis' ? c.tiers : c.tiers.slice(0, 1);
     if (c.ne === 'heralim') box.append(el('div', { className: 'grid' }, field('Gelen alımın yüzde kaçı kadar satsın', inp(c, 'oran', '100 = alım kadar, 200 = iki katı')), field('En az kaç dolarlık alım', inp(c, 'enaz', 'boş = her alım'))));
     else tiers.forEach((k, i) => {
@@ -637,7 +674,7 @@ function plan(t) {
   const c = t.c, n = t.sym + ', ', adet = dec(c.adet, t.dec, n + 'kaç token', true);
   const tiers = (c.ne === 'artis' ? c.tiers : c.tiers.slice(0, 1)).map(k => ({ up: c.ne === 'artis' ? pct(k.yuzde, n + 'yüzde kaç artınca', 100000) : 0n, qty: c.ne === 'heralim' ? adet : adet * BigInt(k.pay) / 100n, on: false })).map(k => ({ ...k, rem: k.qty }));
   if (tiers.reduce((s, k) => s + k.qty, 0n) > adet) throw userErr(n + 'kademelerin toplamı yüzde 100\'ü geçiyor.');
-  return { t, ne: c.ne, neye: c.neye, adet, tiers, left: adet, queue: 0n, bek: 0n,
+  return { t, imza: imza(c), gelir: {}, ucus: null, ne: c.ne, neye: c.neye, adet, tiers, left: adet, queue: 0n, bek: 0n,
     oran: c.ne === 'heralim' ? pct(c.oran.trim() || '100', n + 'gelen alımın yüzde kaçı', 1000) : 0n, enaz: c.ne === 'heralim' && c.enaz.trim() ? dec(c.enaz, 18, n + 'en az kaç dolarlık alım') : 0n, why: '', peak: 0n, last: null, dead: false,
     stop: c.stop.trim() ? pct(c.stop, n + 'yüzde kaç düşerse', 99) : 0n, tepe: c.tepe.trim() ? pct(c.tepe, n + 'tepeden yüzde kaç düşerse', 99) : 0n,
     max: c.enCok.trim() ? dec(c.enCok, t.dec, n + 'tek seferde en çok', true) : 0n, entry: c.alis.trim() ? dec(c.alis, 36, n + 'alış fiyatın') : 0n };
@@ -682,6 +719,54 @@ async function signer(run) {
 let q = Promise.resolve();                    // cüzdan pencereleri sırayla açılır
 const wallet = f => { const p = q.then(f); q = p.catch(() => { }); return p; };
 
+/* ---------- kaldığı yer: gerçek satışta her adım saklanır, sayfa yenilenince kalan miktardan sürer ---------- */
+const DUR = `satis-${CFG.k}-durum`, durOku = () => { try { const x = JSON.parse(localStorage.getItem(DUR)); return x && typeof x === 'object' ? x : {}; } catch { return {}; } };
+const durKoy = (adr, v) => { try { const x = durOku(); if (v) x[adr] = v; else delete x[adr]; const j = JSON.stringify(x); localStorage.setItem(DUR, j); return localStorage.getItem(DUR) === j; } catch { return false; } };
+// Miktar, "ne zaman" ya da kademe değişirse yeni satış sayılır
+const imza = c => JSON.stringify([c.adet.trim(), c.ne, c.ne === 'heralim' ? 0 : (c.ne === 'artis' ? c.tiers : c.tiers.slice(0, 1)).map(k => [c.ne === 'artis' ? k.yuzde : '', k.pay])]);
+function durYaz(s) {
+  if (!s.canli) return true; s.durAn = Date.now(); s.durBek = s.bek;
+  return durKoy(s.t.adr, { me: s.me, imza: s.imza, adet: String(s.adet), left: String(s.left), tiers: s.tiers.map(k => [String(k.rem), k.on ? 1 : 0]), bek: String(s.bek), entry: String(s.entry), peak: String(s.peak), out: s.out || '',
+    gelir: Object.fromEntries(Object.entries(s.gelir).map(([k, v]) => [k, String(v)])), ucus: s.ucus ? { amt: String(s.ucus.amt), once: String(s.ucus.once), hash: s.ucus.hash || '' } : null, eksik: s.eksik ? 1 : 0, bitti: s.dead && !s.ucus && s.tamam ? 1 : 0, t: Date.now() });
+}
+function gonderildi(s, hash) { s.sent = hash; if (s.ucus) { s.ucus.hash = hash; durYaz(s); } }
+function ucusBitti(s) { if (s.ucus) { s.ucus = null; durYaz(s); } }
+const gelirD = k => k === CFG.nat ? CFG.nd : k === 'USDT' ? CFG.ud : CFG.cd, gelirMetni = g => Object.entries(g).filter(([, v]) => BigInt(v) > 0n).map(([k, v]) => nf(E.formatUnits(v, gelirD(k)), 7) + ' ' + k).join(' + ');
+// Satıştan gerçekten gelen miktar işlem kaydından okunur; okunamazsa null
+function gelen(rc, s) {
+  try {
+    const nat = s.neye === CFG.nat, tk = (nat ? wbnb : s.neye === 'USDT' ? CFG.usdt : CFG.usdc).toLowerCase(), kime = E.zeroPadValue(nat ? CFG.router : s.me, 32).toLowerCase(), imz = E.id(nat ? 'Withdrawal(address,uint256)' : 'Transfer(address,address,uint256)');
+    const v = rc.logs.filter(x => x.address.toLowerCase() === tk && x.topics[0] === imz && x.topics[nat ? 1 : 2]?.toLowerCase() === kime).reduce((a, x) => a + BigInt(x.data), 0n); return v > 0n ? v : null;
+  } catch { return null; }
+}
+function gelirEkle(s, v) { s.gelir[s.neye] = (s.gelir[s.neye] || 0n) + v; gelirYaz(); }
+function gelirYaz() {
+  const g = {}; for (const s of running?.plans || []) for (const [k, v] of Object.entries(s.gelir)) g[k] = (g[k] || 0n) + v;
+  const m = gelirMetni(g); if (!running) return; $('#gelir').hidden = !m; $('#gelir').textContent = m ? `${running.live ? 'Toplam gelen' : 'Test, gelecek olan'}: ${running.plans.some(s => s.eksik) ? 'en az ' : ''}${m}` : '';
+}
+// Yarım kalan satışı yükler; gönderilmiş ama sonucu görülmemiş işlem önce ağdan okunur
+async function devamEt(s, run) {
+  s.me = run.me; const k = durOku()[s.t.adr]; if (!k || k.bitti) return;
+  const ayni = k.imza === s.imza; if (!ayni && !k.ucus) return;
+  if (k.me !== run.me) { if (!ayni) return; throw userErr(`${s.t.sym}: yarım kalan satış başka bir cüzdanla başlamış (${goster(k.me).slice(0, 6)}…${goster(k.me).slice(-4)}). O cüzdanı kullan ya da listeden "Baştan başlat"a bas.`); }
+  if (ayni) {
+    Object.assign(s, { adet: BigInt(k.adet), left: BigInt(k.left), bek: BigInt(k.bek), peak: BigInt(k.peak), out: k.out || undefined }); if (!s.entry) s.entry = BigInt(k.entry);
+    s.tiers.forEach((x, i) => { if (k.tiers[i]) { x.rem = BigInt(k.tiers[i][0]); x.on = !!k.tiers[i][1]; } }); for (const [n, v] of Object.entries(k.gelir || {})) s.gelir[n] = BigInt(v); s.eksik = k.eksik;
+  }
+  if (k.ucus) {
+    const amt = BigInt(k.ucus.amt), h = k.ucus.hash; let oldu, rc = null; log(`${s.t.sym}: yarıda kalan satışın sonucu ağdan okunuyor...`, '', h);
+    if (h) { rc = await receipt(h); if (!rc) { log(`${s.t.sym}: işlemi açıp bak.`, 'err', h); throw userErr(`${s.t.sym}: önceki satışın sonucu henüz belli değil. Aynı token iki kez satılmasın diye başlamadı. İşlem ağda hiç yoksa listeden "Baştan başlat"a basıp kalan miktarı yaz.`); } oldu = rc.status === 1; }
+    else {
+      const [bal, n1, n2] = await read(() => Promise.all([at(s.t.adr, T_ABI).balanceOf(run.me), CFG.tron ? 0 : rp.getTransactionCount(run.me, 'pending'), CFG.tron ? 0 : rp.getTransactionCount(run.me, 'latest')]));
+      oldu = bal <= BigInt(k.ucus.once) - amt; if (!oldu && n1 > n2) throw userErr(`${s.t.sym}: cüzdanında bekleyen bir işlem var, önceki satış olabilir. Bitmesini bekle ya da cüzdandan iptal et, sonra yeniden başlat.`);
+    }
+    log(`${s.t.sym}: yarıda kalan satış ${oldu ? 'gerçekleşmiş, kalandan düşüldü' : 'gerçekleşmemiş'}.`, oldu ? 'ok' : '', h);
+    if (!ayni) { durKoy(s.t.adr); return; }
+    if (oldu) { const v = rc && gelen(rc, s); if (v) s.gelir[s.neye] = (s.gelir[s.neye] || 0n) + v; else { s.eksik = 1; log(`${s.t.sym}: bu satıştan gelen para okunamadı, toplama eklenmedi.`); } done(s, amt); }
+  }
+  s.canli = true; durYaz(s); if (!s.dead) log(`${s.t.sym}: kaldığı yerden devam, ${tokN(s.left, s.t)} kaldı.`);
+}
+
 /* ---------- satış ---------- */
 function route(s) {
   const out = s.neye === CFG.nat ? wbnb : s.neye === 'USDT' ? CFG.usdt : CFG.usdc;
@@ -709,7 +794,7 @@ async function gasPrice() { const g = (await read(() => rp.getFeeData())).gasPri
 async function raw(t, s) {                   // bot cüzdanı: tarayıcıda imzalar; aynı imzalı işlem en çok bir kez geçerli olur
   const [n, gp] = await Promise.all([read(() => rp.getTransactionCount(W.address, 'pending')), t.gasPrice || gasPrice()]);
   const k = Math.max(n, nonce), signed = await W.signTransaction({ to: t.to, data: t.data || '0x', value: t.value || 0n, gasLimit: t.gasLimit, gasPrice: gp, type: 0, chainId: CFG.id, nonce: k }), hash = E.keccak256(signed);
-  if (s) s.sent = hash;
+  if (s) gonderildi(s, hash);
   try { await rp.broadcastTransaction(signed); }
   catch (e) {
     if (['INSUFFICIENT_FUNDS', 'NONCE_EXPIRED', 'REPLACEMENT_UNDERPRICED'].includes(e.code)) { if (s) s.sent = null; throw e; }
@@ -751,7 +836,7 @@ async function tronGonder(run, s, t) {
     if (y?.txID !== tx.txID || !y.signature?.length) throw userErr('TronLink farklı bir işlem imzaladı, gönderilmedi.'); sg = y.signature;
   }
   const hash = '0x' + tx.txID, gonder = () => tapi('/wallet/broadcasttransaction', { txID: tx.txID, raw_data: tx.raw_data, raw_data_hex: tx.raw_data_hex, visible: false, signature: sg });
-  if (s) s.sent = hash;
+  if (s) gonderildi(s, hash);
   let c; for (let n = 0; n < 2 && !c; n++) try { c = await gonder(); } catch { await sleep(1000); }   // aynı imzalı işlem en çok bir kez geçerli olur
   if (c && !c.result && c.code !== 'DUP_TRANSACTION_ERROR') {
     if (s) s.sent = null; if (c.code === 'TRANSACTION_EXPIRATION_ERROR') throw tekrar('onay 1 dakikayı geçti, işlemin süresi doldu.'); if (c.code === 'SERVER_BUSY') throw tekrar('Tron sunucusu meşgul.');
@@ -766,14 +851,14 @@ async function send(run, s, f, ...a) {
   }
   const gasLimit = await f.estimateGas(...a) * 14n / 10n;   // gaz payı: havuz arada değişirse işlem yarıda kalmasın
   if (run.oto) { const t = await f.populateTransaction(...a); return raw({ to: t.to, data: t.data, gasLimit }, s); }
-  if (s) s.sending = true; const tx = await f(...a, { gasLimit }); if (s) { s.sent = tx.hash; s.sending = false; } return tx.hash;
+  if (s) s.sending = true; const tx = await f(...a, { gasLimit }); if (s) { gonderildi(s, tx.hash); s.sending = false; } return tx.hash;
 }
 const FN = s => s.neye === CFG.nat ? 'swapExactTokensForETHSupportingFeeOnTransferTokens' : 'swapExactTokensForTokensSupportingFeeOnTransferTokens';
 async function sell(s, run) {
   const amt = s.max && s.queue > s.max ? s.max : s.queue;
   const x = await read(() => quote(s, amt));
   const loss = lossOf(x);   // sadece bilgi: kayıp sınırı yok
-  if (!run.live) { s.note = ''; log(`TEST: ${tokN(amt, s.t)} satılırdı, yaklaşık ${outN(x.out, s)} gelirdi. Sebep: ${s.why}. Kayıp yüzde ${yz(loss)}.`, 'ok'); done(s, amt); return; }
+  if (!run.live) { s.note = ''; log(`TEST: ${tokN(amt, s.t)} satılırdı, yaklaşık ${outN(x.out, s)} gelirdi. Sebep: ${s.why}. Kayıp yüzde ${yz(loss)}.`, 'ok'); gelirEkle(s, x.out); done(s, amt); return; }
   await wallet(async () => {
     if (running !== run) return;
     await signer(run);
@@ -798,14 +883,16 @@ async function sell(s, run) {
     const min = y.out * lo / BPS * (BPS - run.slip) / BPS;
     log(`${s.t.sym}: ${tokN(amt, s.t)} ${run.oto ? 'satılıyor' : `için ${CFG.cz} onayı bekleniyor`}. En az ${outN(min, s)} gelecek. Kayıp yüzde ${yz(lossOf(y, lo))}. Sebep: ${s.why}.`);
     const fail = m => { s.fail = (s.fail || 0) + 1; if (!run.oto || s.fail > 2) throw userErr(m); s.sent = null; log(`${s.t.sym}: ${m} Yeniden denenecek.`, 'err'); };
-    let hash;
+    let hash; s.ucus = { amt, once: bal, hash: '' };
+    if (!durYaz(s)) { s.ucus = null; throw userErr('satışın kaydı tutulamadı, tarayıcının kayıt alanı dolu ya da kapalı. Satış yapılmadı.'); }
     try { hash = await send(run, s, new E.Contract(CFG.router, R_ABI, await signer(run))[FN(s)], amt, min, route(s), run.me, dl()); }
-    catch (e) { if (e.code === 'CALL_EXCEPTION' && !s.sent) { s.sending = false; s.wait = Date.now() + 4000; log(`${s.t.sym}: fiyat satış anında oynadı, satış yapılmadı ve ücret ödenmedi. Yeniden denenecek.`, 'err'); return; } if (e.tekrar) { s.wait = Date.now() + 4000; log(`${s.t.sym}: ${e.message} Satış yapılmadı, yeniden denenecek.`, 'err'); return; } throw e; }   // gönderilmeden yakalandı, tekrar denemek güvenli
+    catch (e) { if (!s.sent && (!s.sending || rejected(e) || e.code === 'CALL_EXCEPTION')) ucusBitti(s); if (e.code === 'CALL_EXCEPTION' && !s.sent) { s.sending = false; s.wait = Date.now() + 4000; log(`${s.t.sym}: fiyat satış anında oynadı, satış yapılmadı ve ücret ödenmedi. Yeniden denenecek.`, 'err'); return; } if (e.tekrar) { s.wait = Date.now() + 4000; log(`${s.t.sym}: ${e.message} Satış yapılmadı, yeniden denenecek.`, 'err'); return; } throw e; }   // gönderilmeden yakalandı, tekrar denemek güvenli
     log(`${s.t.sym}: satış gönderildi.`, '', hash);
     const rc = await receipt(hash);
     if (!rc) throw userErr('işlem sonucu 4 dakikada gelmedi. İşlem linkinden kontrol et.');
-    if (rc.status !== 1) return fail('işlem ağda başarısız oldu, token satılmadı. Ağ ücreti gitti.');
-    s.sent = null; s.note = ''; s.fail = 0; log(`${tokN(amt, s.t)} satıldı.`, 'ok', hash); done(s, amt); if (s.ne === 'heralim') kendiSatis(s, rc);
+    if (rc.status !== 1) { ucusBitti(s); return fail('işlem ağda başarısız oldu, token satılmadı. Ağ ücreti gitti.'); }
+    s.sent = null; s.note = ''; s.fail = 0; s.ucus = null; const gl = gelen(rc, s), gm = gl ? `${outN(gl, s)} geldi` : `yaklaşık ${outN(y.out * lo / BPS, s)} geldi`; gelirEkle(s, gl || y.out * lo / BPS);
+    log(`${tokN(amt, s.t)} satıldı, ${gm}.`, 'ok', hash); bildir(`${s.t.sym} satıldı: ${gm}`); done(s, amt); durYaz(s); if (s.ne === 'heralim') { kendiSatis(s, rc); durYaz(s); }
   });
 }
 // Havuzdaki net alımı bekleyen satışa ekler
@@ -825,7 +912,7 @@ function kendiSatis(s, rc) {
 function done(s, amt) {
   s.bek = s.bek > amt ? s.bek - amt : 0n;
   let n = amt; for (const k of s.tiers) if (k.on) { const x = n < k.rem ? n : k.rem; k.rem -= x; n -= x; }
-  s.queue -= amt; s.left -= amt; if (s.left <= 0n) { s.dead = true; log(`${s.t.sym}: hepsi bitti.`); } }
+  s.queue -= amt; s.left -= amt; if (s.left <= 0n) { s.dead = s.tamam = true; log(`${s.t.sym}: hepsi bitti.`); } }
 
 function check(s, m) {
   if (!s.entry) s.entry = m.price;
@@ -843,7 +930,9 @@ function check(s, m) {
     if (k.on) s.queue += k.rem;
   }
   if (s.out) { s.queue = s.left; s.why = s.out; }
-  if (!s.queue && s.tiers.every(k => !k.rem) && !s.stop && !s.tepe) { s.dead = true; log(`${s.t.sym}: satış planı bitti. ${tokN(s.left, s.t)} satılmadan kaldı.`); }
+  if (s.queue > s.left) s.queue = s.left;
+  if (s.canli && (s.bek !== s.durBek || Date.now() - s.durAn > 5000)) durYaz(s);
+  if (!s.queue && s.tiers.every(k => !k.rem) && !s.stop && !s.tepe) { s.dead = s.tamam = true; durYaz(s); log(`${s.t.sym}: satış planı bitti. ${tokN(s.left, s.t)} satılmadan kaldı.`); }
 }
 async function loop(s, run) {
   const seyrek = (m, c) => { if (s.sonM !== m || Date.now() - s.sonA > 30000) { s.sonM = m; s.sonA = Date.now(); log(`${s.t.sym}: ${m}`, c); } };
@@ -865,11 +954,11 @@ async function loop(s, run) {
       if (e.tekrar || e.bos) { s.wait = Date.now() + 4000; seyrek(e.bos ? 'havuz şu an boş, dolması bekleniyor.' : e.message + ' Yeniden denenecek.', 'err'); await sleep(e.bos ? CFG.alim : 1000); continue; }
       const net = !s.sending && !e.user && !rejected(e) && !s.sent && ['NETWORK_ERROR', 'SERVER_ERROR', 'TIMEOUT', 'BAD_DATA', 'UNKNOWN_ERROR'].includes(e.code) || (!s.sending && !e.code && !e.user && !s.sent);
       if (net) { if (!s.neterr) log(`${s.t.sym}: ağa ulaşılamadı, yeniden deneniyor.`, 'err'); s.neterr = 1; }
-      else { s.dead = true; log(`${s.t.sym} durduruldu: ${emsg(e)}`, 'err', s.sent); }   // belirsiz işlemi asla tekrar göndermez
+      else { s.dead = true; log(`${s.t.sym} durduruldu: ${emsg(e)}`, 'err', s.sent); bildir(`${s.t.sym} durduruldu: ${emsg(e)}`); }   // belirsiz işlemi asla tekrar göndermez
     }
     if (!s.dead) await sleep((s.ne === 'alim' || s.ne === 'heralim') && s.tiers.some(k => k.rem && !k.on) ? CFG.alim : CFG.every);
   }
-  if (running === run && run.plans.every(p => p.dead)) stop('Bot işini bitirdi');
+  if (running === run && run.plans.every(p => p.dead)) { stop('Bot işini bitirdi'); if (run.live) bildir('Bot işini bitirdi'); }
 }
 function show(s, m) {
   if (!s.row) { s.row = el('div', { className: 'pr' }, el('span'), el('span')); $('#fiyat').append(s.row); }
@@ -898,9 +987,9 @@ async function unlock() {
   W = await open(k.j, pw); $('#op').value = ''; nonce = 0; panel();
 }
 function keep(json, adr) { try { localStorage.setItem(KEY, json); } catch { } if (get(KEY) !== json) throw userErr('Tarayıcı kaydetmeye izin vermiyor (gizli pencere olabilir). Cüzdan oluşturulmadı.'); }
-const oneTab = () => new Promise((ok, no) => {
+const oneTab = (ad = 'oto') => new Promise((ok, no) => {
   if (!navigator.locks) return ok();
-  navigator.locks.request(`satis-${CFG.w || CFG.k}-oto`, { ifAvailable: true }, l => { if (!l) return no(userErr('Onaysız bot başka bir sekmede çalışıyor.')); return new Promise(r => { freeLock = r; ok(); }); });
+  navigator.locks.request(ad === 'oto' ? `satis-${CFG.w || CFG.k}-oto` : `satis-${CFG.k}-${ad}`, { ifAvailable: true }, l => { if (!l) return no(userErr('Bot başka bir sekmede çalışıyor.')); return new Promise(r => { freeLock = r; ok(); }); });
 });
 async function balances(adr) {
   await init(); const m = new Map(list.map(t => [t.adr, t]));
@@ -937,7 +1026,7 @@ const unpend = () => { pend = null; $('#gonder').textContent = 'Ana cüzdanıma 
 /* ---------- başlat / durdur ---------- */
 const mode = () => $('input[name=mod]:checked').value, live = () => mode() !== 'test';
 const label = () => { $('#basla').textContent = running ? 'Durdur' : live() ? 'Satışı başlat' : 'Testi başlat'; $('#oto').hidden = mode() !== 'oto'; $('#mmrow').hidden = mode() === 'oto'; if (!me) $('#cuz').textContent = live() ? 'Satış için cüzdan gerekir.' : 'Test için cüzdan gerekmez.'; };
-function lock(on) { root.querySelectorAll('#ayar input,#ayar select,#ayar button').forEach(e => { if (e.id !== 'basla') e.disabled = on; }); if (!on) draw(); }
+function lock(on) { root.querySelectorAll('#ayar input,#ayar select,#ayar button').forEach(e => { if (e.id !== 'basla') e.disabled = on; }); $('#temizle').disabled = on; if (!on) draw(); }
 function stop(msg) { running = null; freeLock?.(); freeLock = null; $('#hal').textContent = msg; lock(false); label(); }
 async function start() {
   if (!list.length) throw userErr('Önce listeye bir token ekle.');
@@ -947,28 +1036,34 @@ async function start() {
   await Promise.all(run.plans.filter(s => s.t.pair && (s.ne === 'alim' || s.ne === 'heralim')).map(async s => { try { s.last = await read(() => market(s.t)); } catch { } }));
   if (run.live) {
     if (run.oto) { await unlock(); run.me = W.address; await oneTab(); }
-    else { if (!me) await connect(); run.me = me; }
+    else { if (!me) await connect(); run.me = me; await oneTab('onay'); }
+    for (const s of run.plans) await devamEt(s, run);
     const [bnb, gp] = await Promise.all([read(() => rp.getBalance(run.me)), CFG.tron ? 0n : gasPrice()]);
     if (bnb < (CFG.tron ? CFG.enazNat : gp * 600000n)) throw userErr(`${run.oto ? 'Bot cüzdanında' : 'Cüzdanda'} ağ ücreti için yeterli ${CFG.nat} yok (${nf(E.formatUnits(bnb, CFG.nd), 4)} ${CFG.nat}${CFG.tron ? ', en az 50 TRX gerekir' : ''}).`);
     const state = s => read(() => { const c = at(s.t.adr, T_ABI); return Promise.all([c.balanceOf(run.me), c.allowance(run.me, CFG.router)]); });
     for (const s of run.plans) {
-      const [bal, alw] = await state(s);
-      if (bal < s.adet) throw userErr(`${s.t.sym}: ${run.oto ? 'bot cüzdanında' : 'cüzdanda'} ${tokN(bal, s.t)} var, ${tokN(s.adet, s.t)} satılamaz.`);
-      if (alw < s.adet) {
-        log(`${s.t.sym}: ${CFG.dex} için ${tokN(s.adet, s.t)} harcama izni ${run.oto ? 'veriliyor' : 'isteniyor'}. Bu adım satış yapmaz.`);
-        const hash = await send(run, null, new E.Contract(s.t.adr, T_ABI, await signer(run)).approve, CFG.router, s.adet);
+      if (s.dead) continue; const [bal, alw] = await state(s);
+      if (s.canli && bal < s.left) {           // arada elle satılmış ya da gönderilmiş olabilir
+        if (!bal) { s.dead = s.tamam = true; durYaz(s); log(`${s.t.sym}: cüzdanda satılacak token kalmamış.`); continue; }
+        s.left = bal; log(`${s.t.sym}: cüzdanda ${tokN(bal, s.t)} kalmış, satış buna göre yapılacak.`);
+      }
+      s.canli = true; if (!durYaz(s)) throw userErr('Tarayıcının kayıt alanı dolu ya da kapalı, bot kaldığı yeri saklayamaz. Satış başlamadı.');
+      if (bal < s.left) throw userErr(`${s.t.sym}: ${run.oto ? 'bot cüzdanında' : 'cüzdanda'} ${tokN(bal, s.t)} var, ${tokN(s.left, s.t)} satılamaz.`);
+      if (alw < s.left) {
+        log(`${s.t.sym}: ${CFG.dex} için ${tokN(s.left, s.t)} harcama izni ${run.oto ? 'veriliyor' : 'isteniyor'}. Bu adım satış yapmaz.`);
+        const hash = await send(run, null, new E.Contract(s.t.adr, T_ABI, await signer(run)).approve, CFG.router, s.left);
         const rc = await receipt(hash); if (rc?.status !== 1) throw userErr(s.t.sym + ': harcama izni alınamadı.');
-        for (let i = 0; i < 10 && (await state(s))[1] < s.adet; i++) await sleep(1000);
+        for (let i = 0; i < 10 && (await state(s))[1] < s.left; i++) await sleep(1000);
         log(`${s.t.sym}: harcama izni verildi.`, 'ok', hash);
       }
     }
   }
-  running = run; $('#bos').hidden = true; $('#fiyat').replaceChildren();
+  running = run; $('#bos').hidden = true; $('#fiyat').replaceChildren(); $('#gelir').hidden = true; gelirYaz();
   $('#hal').textContent = run.oto ? 'Bot çalışıyor: onaysız satış' : run.live ? 'Bot çalışıyor: onaylı satış' : 'Bot çalışıyor: test'; log(run.oto ? 'Onaysız satış başladı. Şartlar oluşunca sormadan satar.' : run.live ? 'Onaylı satış başladı.' : 'Test başladı. Satış yapılmaz.');
   lock(true); label(); run.plans.forEach(s => loop(s, run));
 }
 const say = m => $('#durum').textContent = m;
-const act = (id, f) => $(id).onclick = async () => { const b = $(id); b.disabled = true; try { await f(); } catch (e) { say(emsg(e)); } finally { b.disabled = false; if (running && id !== '#basla') b.disabled = true; } };
+const act = (id, f) => $(id).onclick = async () => { const b = $(id); b.disabled = true; try { await f(); } catch (e) { say(emsg(e)); } finally { b.disabled = false; if (running && !['#basla', '#yenile', '#bildirim', '#indir'].includes(id)) b.disabled = true; } };
 act('#ekle', async () => { say('Kontrol ediliyor...'); const t = await add($('#adr').value); $('#adr').value = ''; say(`${t.sym} eklendi.`); });
 act('#bagla', connect);
 const oact = (id, f) => $(id).onclick = async () => { const b = $(id), st = $('#basla'); b.disabled = st.disabled = true; try { await f(); } catch (e) { od(emsg(e)); } finally { b.disabled = st.disabled = false; } };
@@ -996,6 +1091,28 @@ oact('#silc', async () => {
   if (Date.now() - silOnay > 15000) { silOnay = Date.now(); $('#silc').textContent = 'Evet, sil'; setTimeout(() => $('#silc').textContent = 'Bot cüzdanını bu tarayıcıdan sil', 15000); od('Yedek dosyan ya da parolan yoksa içindeki para kaybolur. Silmek için 15 saniye içinde "Evet, sil"e bas.'); return; }
   localStorage.removeItem(KEY); localStorage.removeItem(BK); W = null; silOnay = 0; panel(); od('Bot cüzdanı bu tarayıcıdan silindi.');
 });
+// Bildirim, kayıt, yenile
+const bildir = m => { try { if (running?.live !== false && Notification.permission === 'granted' && bildirimVar()) new Notification('Satış Botu · ' + CFG.sekme, { body: m }); } catch { } };
+const BL = 'satis-bildirim', bildirimVar = () => get(BL) === '1' && window.Notification?.permission === 'granted', bildirimYaz = () => { $('#bildirim').textContent = bildirimVar() ? 'Bildirimi kapat' : 'Bildirim aç'; };
+const tak = m => { $('#takip').textContent = m; $('#takip').hidden = !m; };
+act('#bildirim', async () => {
+  if (bildirimVar()) { try { localStorage.setItem(BL, '0'); } catch { } bildirimYaz(); return; }
+  if (!window.Notification) { tak('Bu tarayıcı bildirim göstermiyor.'); return; }
+  if (await Notification.requestPermission() !== 'granted') { tak('Bildirime izin verilmedi. Adres çubuğundaki kilit simgesinden izin verebilirsin.'); return; } try { localStorage.setItem(BL, '1'); } catch { } bildirimYaz(); tak('Bildirim açıldı. Satış olunca ve bot durunca haber verir.');
+});
+act('#indir', async () => {
+  if (!gecmis.length) { tak('Henüz kayıt yok.'); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + gecmis.map(x => `${new Date(x.t).toLocaleString('tr-TR')}  ${x.m}${x.h ? '  ' + islemAdr(x.h) : ''}`).join('\r\n')], { type: 'text/plain' })); a.download = `satis-kaydi-${CFG.k}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+});
+let temA = 0;
+act('#temizle', async () => { if (Date.now() - temA > 8000) { temA = Date.now(); $('#temizle').textContent = 'Evet, temizle'; setTimeout(() => { $('#temizle').textContent = 'Kaydı temizle'; }, 8000); return; } temA = 0; gecmis = []; gecmisYaz(); $('#log').replaceChildren(); $('#temizle').textContent = 'Kaydı temizle'; $('#bos').hidden = false; });
+act('#yenile', async () => {
+  if (!list.length) { tak('Liste boş. Önce token ekle.'); return; } tak('Yenileniyor...'); const kim = running?.me || (mode() === 'oto' ? ks()?.adr : me), l = [];
+  for (const t of list) { const p = []; try { const m = await read(async () => { await init(); return t.pair ? market(t) : havuzBul(t); }); if (m) { if (!running) t.m = m; p.push(`${usd(m.price)} dolar`, `likidite ${nf(E.formatEther(m.liq), 6)} dolar`); } else p.push('havuzu henüz yok'); if (kim) p.push('cüzdanda ' + tokN(await read(() => at(t.adr, T_ABI).balanceOf(kim)), t)); } catch (e) { p.push(e.bos ? 'havuz boş' : 'okunamadı'); } l.push(`${t.sym}: ${p.join(' | ')}`); }
+  tak(`Son yenileme ${new Date().toLocaleTimeString('tr-TR')}\n${l.join('\n')}`); if (!running) draw();
+});
+bildirimYaz(); grafikKur($('#arac').parentNode.insertBefore(document.createElement('div'), $('#takip')), CFG.ds, () => list.map(t => ({ ad: t.sym, adr: goster(t.adr), cift: t.pair ? goster(t.pair.p) : '' })), $('#arac'));
+if (gecmis.length) { $('#bos').hidden = true; for (const x of gecmis.slice(-200)) satirYaz(String(x.m), x.c, x.h, x.t); }
 if (CFG.not) $('#liste').after(el('p', { className: 'hint', textContent: CFG.not }));
 panel();
 act('#basla', async () => { if (running) { stop('Bot durduruldu'); log('Bot durduruldu.'); return; } say(''); lock(true); try { await start(); } catch (e) { freeLock?.(); freeLock = null; lock(false); log(emsg(e), 'err'); throw e; } });
