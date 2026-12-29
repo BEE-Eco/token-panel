@@ -545,6 +545,12 @@ async function main() {
     return `--- ${f} ---\n${content.replace(CHAT_KEY_RE, "var SB_CHAT_KEY = '<GIZLI>';")}`;
   }).join("\n\n");
 
+  // Depodaki bütün dosyalar (alt klasörler dahil): "kaç dosya var" gibi sorular içerik açılmadan yanıtlanabilsin.
+  const repoFiles = sh("git -c core.quotepath=off ls-files").trim().split("\n");
+  const guideOf = f => (fileGuide[f] || fileGuide[f.slice(0, f.lastIndexOf("/") + 1)] || [])[1];
+  const repoList = `Depoda toplam ${repoFiles.length} dosya var (${repoFiles.filter(f => !f.includes("/")).length} tanesi ana klasörde):\n` +
+    repoFiles.map(f => guideOf(f) ? `${f} — ${guideOf(f)}` : f).join("\n");
+
   if (MODE === "explain") {
     // Sadece açıkla modu: hiçbir dosyaya yazmaz, dal/commit/PR açmaz.
     // Sadece seçilen dosyaların bağlamıyla kullanıcının sorusunu yanıtlar.
@@ -557,11 +563,6 @@ async function main() {
       "anlaşılır ve öz biçimde yanıtla; gerekirse ilgili dosya/fonksiyon adlarından bahset.",
       'Sadece şu JSON formatında cevap ver: {"summary": "yanıtın (Türkçe, Markdown olabilir)"}',
     ].join(" ");
-    // Depodaki bütün dosyalar (alt klasörler dahil): "kaç dosya var" gibi sorular içerik açılmadan yanıtlanabilsin.
-    const repoFiles = sh("git -c core.quotepath=off ls-files").trim().split("\n");
-    const guideOf = f => (fileGuide[f] || fileGuide[f.slice(0, f.lastIndexOf("/") + 1)] || [])[1];
-    const repoList = `Depoda toplam ${repoFiles.length} dosya var (${repoFiles.filter(f => !f.includes("/")).length} tanesi ana klasörde):\n` +
-      repoFiles.map(f => guideOf(f) ? `${f} — ${guideOf(f)}` : f).join("\n");
     const userExplain = `${repoList}\n\nAçılan dosyaların içerikleri:\n\n${contents || "(hiçbir dosya açılmadı)"}\n\nKullanıcının sorusu/isteği:\n${USER_MESSAGE}`;
     const schemaExplain = {
       type: "OBJECT",
@@ -585,14 +586,19 @@ async function main() {
     "replace: find metninin yerine geçecek metin. EKLEME yapmak için find metnini replace içinde aynen koru ve yeni kodu öncesine/sonrasına yaz.",
     "Mevcut davranışı bozma, istenmeyen değişiklik yapma, istenmedikçe yorum satırı ekleme.",
     "Şifreli dosyalar sana düz metin (çözülmüş) olarak verildi; onları da aynı şekilde düzenle, şifreleme senin işin değil.",
-    'Sadece şu JSON formatında cevap ver: {"summary": "kısa özet (Türkçe)", "files": [{"path": "...", "edits": [{"find": "...", "replace": "..."}]}]}',
+    "İstek bir değişiklik değil de soruysa: soru=true yap, files boş olsun ve soruyu summary içinde net yanıtla.",
+    "Dosya sayısı, adları ve ne işe yaradıkları için verilen dosya listesini kullan; sayıyı kendin sayma, yazan toplamı söyle.",
+    "Sorulan sayfa ya da özellik listede ve açılan dosyalarda yoksa 'görünmüyor' de, tahmin yürütme. Kodun ayrıntısı sorulup ilgili dosya açılmadıysa bunu söyle.",
+    "İstek neyin değişeceğini anlatmıyorsa (örneğin 'güzelleştir', 'düzelt'): hiçbir şeyi değiştirme, files boş olsun, summary içinde hangi sayfada neyin değişmesini istediğini sor.",
+    'Sadece şu JSON formatında cevap ver: {"summary": "kısa özet (Türkçe)", "soru": false, "files": [{"path": "...", "edits": [{"find": "...", "replace": "..."}]}]}',
   ].join(" ");
-  const user2 = `Dosya içerikleri:\n\n${contents}\n\nKullanıcı isteği:\n${USER_MESSAGE}`;
+  const user2 = `${repoList}\n\nAçılan dosyaların içerikleri:\n\n${contents || "(hiçbir dosya açılmadı)"}\n\nKullanıcı isteği:\n${USER_MESSAGE}`;
 
   const schema2 = {
     type: "OBJECT",
     properties: {
       summary: { type: "STRING" },
+      soru: { type: "BOOLEAN" },
       files: {
         type: "ARRAY",
         items: {
@@ -624,7 +630,8 @@ async function main() {
     try {
       plan = extractJson(await callLLM(sys2, user2 + feedback, schema2));
       if (!plan.files || !plan.files.length) {
-        await writeStatus({ status: "done", step: "değişiklik gerekmedi", summary: (plan.summary || "Değişiklik önerilmedi.") + readNote });
+        await writeStatus({ status: "done", step: "değişiklik gerekmedi", summary: (plan.summary || "Değişiklik önerilmedi.") +
+          (plan.soru ? '\n\nNot: Soru sormak için "Sadece açıkla" modunu seç, orada daha ayrıntılı yanıt alırsın.' : "") + readNote });
         return;
       }
       prepared = preparePlan(plan, byPath, oldPlainByPath);
