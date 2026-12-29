@@ -551,11 +551,17 @@ async function main() {
       "Sen bir kripto token-panel statik sitesinin kod asistanısın.",
       "Sana verilen dosyaların içeriğini ve kullanıcının sorusunu/isteğini oku.",
       "HİÇBİR DOSYAYI DEĞİŞTİRME, hiçbir kod üretme. Sadece soruyu Türkçe olarak,",
-      "Yalnızca verilen dosyalarda gördüğünü yaz, tahmin yürütme. Davranış ağa göre değişiyorsa her ağı ayrı anlat.",
+      "Dosya sayısı, adları ve ne işe yaradıkları sorulursa sana verilen dosya listesini kullan; sayıyı kendin sayma, yazan toplamı söyle.",
+      "Kodun nasıl çalıştığı sorulursa yalnızca açılan dosyalarda gördüğünü yaz; ilgili dosya açılmadıysa bunu söyle, tahmin yürütme. Davranış ağa göre değişiyorsa her ağı ayrı anlat.",
       "anlaşılır ve öz biçimde yanıtla; gerekirse ilgili dosya/fonksiyon adlarından bahset.",
       'Sadece şu JSON formatında cevap ver: {"summary": "yanıtın (Türkçe, Markdown olabilir)"}',
     ].join(" ");
-    const userExplain = `Dosya içerikleri:\n\n${contents}\n\nKullanıcının sorusu/isteği:\n${USER_MESSAGE}`;
+    // Depodaki bütün dosyalar (alt klasörler dahil): "kaç dosya var" gibi sorular içerik açılmadan yanıtlanabilsin.
+    const repoFiles = sh("git -c core.quotepath=off ls-files").trim().split("\n");
+    const guideOf = f => (fileGuide[f] || fileGuide[f.slice(0, f.lastIndexOf("/") + 1)] || [])[1];
+    const repoList = `Depoda toplam ${repoFiles.length} dosya var (${repoFiles.filter(f => !f.includes("/")).length} tanesi ana klasörde):\n` +
+      repoFiles.map(f => guideOf(f) ? `${f} — ${guideOf(f)}` : f).join("\n");
+    const userExplain = `${repoList}\n\nAçılan dosyaların içerikleri:\n\n${contents || "(hiçbir dosya açılmadı)"}\n\nKullanıcının sorusu/isteği:\n${USER_MESSAGE}`;
     const schemaExplain = {
       type: "OBJECT",
       properties: { summary: { type: "STRING" } },
