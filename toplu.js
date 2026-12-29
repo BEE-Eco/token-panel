@@ -31,7 +31,7 @@ const kilitle = v => { mesgul = v; net.disabled = v; for (const b of kok.querySe
 const yukle = async () => { E ||= await T.ethers(); if (SOL[acikAg]) { if (!window.tpSol) throw hata('Solana dosyası yüklenemedi. Sayfayı yenileyip yeniden dene.'); return; } await TK.hazirla(); if (!KT) try { const y = await fetch('toplu-kontrat.json?v=1'); if (!y.ok) throw 0; KT = await y.json(); } catch { throw hata('Gerekli dosya yüklenemedi. İnternetini kontrol edip yeniden dene.'); } };
 
 /* ---------- ağ okuma ---------- */
-const ara = () => new E.Interface(['function symbol() view returns (string)', 'function decimals() view returns (uint8)', 'function balanceOf(address) view returns (uint256)', 'function yapildi(address,bytes32) view returns (bool)', 'function gonder(bytes32,address,address[],uint256[])']);
+const ara = () => new E.Interface(['function symbol() view returns (string)', 'function decimals() view returns (uint8)', 'function balanceOf(address) view returns (uint256)', 'function yapildi(address,bytes32) view returns (bool)', 'function gonder(bytes32,address,address[],uint256[])', 'function kolaySurum() view returns (uint8)']);
 async function oku(A, to, ad, ...p) {
   const i = ara(), data = i.encodeFunctionData(ad, p);
   const c = A.tron ? '0x' + ((await istek(A, '/wallet/triggerconstantcontract', { owner_address: hex41(SIFIR), contract_address: hex41(to), data: data.slice(2) })).constant_result?.[0] || '') : await rpc(A, 'eth_call', { to, data }, 'latest');
@@ -105,23 +105,25 @@ async function kontrol() {
   const n = PARTI(A), partiler = []; for (let i = 0; i < l.length; i += n) partiler.push({ id: E.hexlify(crypto.getRandomValues(new Uint8Array(32))), l: l.slice(i, i + n).map(([a, v]) => [a, String(v)]), durum: 'sirada' });
   const u = await (A.sol ? solUcret : evmTahmin)(ag, A, c, t, l, partiler);
   if (u.para < u.ucret) throw hata(`Ağ ücreti için yaklaşık ${sayiYaz(u.ucret, HANE(A))} ${A.para} gerekli, sende ${sayiYaz(u.para, HANE(A))} ${A.para} var. Hiçbir şey gönderilmedi.`);
-  plan = { no: Date.now() + '-' + Math.random().toString(36).slice(2, 7), ag, token, sembol: ad, hane, kimden: c.adr, toplam: String(toplam), ...(A.sol ? { prog: t.prog, kaynak: t.kaynak } : {}), partiler }; yaz('');
+  plan = { no: Date.now() + '-' + Math.random().toString(36).slice(2, 7), ag, token, sembol: ad, hane, kimden: c.adr, toplam: String(toplam), ...(A.sol ? { prog: t.prog, kaynak: t.kaynak } : {}), ...(t.kendi ? { kendi: 1 } : {}), partiler }; yaz('');
   const p = (a, b, m) => el('p', {}, el('b', { textContent: a + ' ' }), el('span', { className: m ? 'm' : '', textContent: b })), gn = el('button', { type: 'button', className: 'ana', textContent: 'Gönderimi başlat' }), vz = el('button', { type: 'button', textContent: 'Vazgeç' });
   gn.onclick = () => calis(async () => { const k = plan; if (!k || seciliAg() !== k.ag) { ozetKapat(); throw hata('Ağ değişti. Yeniden kontrol et.'); } if (!kaydet(k)) throw hata('Tarayıcının kayıt alanı dolu ya da kapalı, gönderim takip edilemez. Eski kayıtları listeden kaldırıp yeniden dene. Hiçbir şey gönderilmedi.'); ozetKapat(); ciz(); await surdur(k); }); vz.onclick = () => { ozetKapat(); yaz(''); };
   $('oz').replaceChildren(p(A.test ? 'Deneme ağı:' : 'GERÇEK AĞ:', A.ad), p('Token:', `${ad} · ${goster(A, token)}`, 1), p('Alıcı sayısı:', l.length.toLocaleString('tr-TR')), p('Toplam gidecek:', `${guzel(toplam, hane)} ${ad}`), p('Sende kalacak:', `${guzel(bakiye - toplam, hane)} ${ad}`),
     p('Cüzdan onayı:', u.onay), p('Ağ ücreti:', `yaklaşık en çok ${sayiYaz(u.ucret, HANE(A))} ${A.para}`), ...(u.not || []).map(x => el('p', {}, el('b', { textContent: x }))),
     el('details', {}, el('summary', { textContent: 'Listeyi gör' }), el('div', { className: 'm', style: 'max-height:220px;overflow:auto;white-space:pre-wrap', textContent: l.map(([a, v]) => `${goster(A, a)}  ${guzel(v, hane)}`).join('\n') })),
-    el('p', { className: 's', textContent: `${A.sol ? '' : 'Token izni yalnızca bu toplam kadardır. '}Yarıda kalırsa aşağıdaki listeden "Devam et" ile sürdürürsün, tokenı alan kişiye ikinci kez gitmez.` }), gn, el('div', { className: 'r' }, vz));
+    el('p', { className: 's', textContent: `${A.sol || t.kendi ? '' : 'Token izni yalnızca bu toplam kadardır. '}Yarıda kalırsa aşağıdaki listeden "Devam et" ile sürdürürsün, tokenı alan kişiye ikinci kez gitmez.` }), gn, el('div', { className: 'r' }, vz));
   $('oz').hidden = false; $('hz').hidden = true;
 }
 async function evmOku(ag, A, c, token) {
-  const [s, h, bakiye] = await Promise.all([oku(A, token, 'symbol'), oku(A, token, 'decimals'), oku(A, token, 'balanceOf', c.adr)]); return { ad: String(s).slice(0, 16), hane: Number(h), bakiye };
+  const [s, h, bakiye] = await Promise.all([oku(A, token, 'symbol'), oku(A, token, 'decimals'), oku(A, token, 'balanceOf', c.adr)]); // Kolaylıklar eklenmiş token toplu gönderimi kendi yapar: ayrı kontrat ve izin gerekmez
+  let kendi = 0; try { kendi = Number(await oku(A, token, 'kolaySurum')) === 1 ? 1 : 0; } catch { }
+  return { ad: String(s).slice(0, 16), hane: Number(h), bakiye, kendi };
 }
 // Yaklaşık ücret: kesin tutar her adımda ağda denenip ayrıca söylenir
 async function evmTahmin(ag, A, c, t, l, partiler) {
-  const var_ = json(KYER, {})[ag + c.adr], is_ = BigInt((var_ ? 0 : 750000) + 60000 + partiler.length * 80000 + l.length * 36000), birim = A.tron ? BigInt((await istek(A, '/wallet/getchainparameters', {})).chainParameter.find(x => x.key === 'getEnergyFee')?.value || 100) : (await evmUcret(A)).tavan;
+  const var_ = t.kendi || json(KYER, {})[ag + c.adr], is_ = BigInt((var_ ? 0 : 750000) + 60000 + partiler.length * 80000 + l.length * 36000), birim = A.tron ? BigInt((await istek(A, '/wallet/getchainparameters', {})).chainParameter.find(x => x.key === 'getEnergyFee')?.value || 100) : (await evmUcret(A)).tavan;
   const en = A.tron ? await enerji(A, c.adr) : 0n, ucret = (is_ > en ? is_ - en : 0n) * birim + (A.tron ? BigInt(l.length * 64 + partiler.length * 900 + 4000) * 1000n : 0n), para = A.tron ? BigInt((await istek(A, '/wallet/getaccount', { address: hex41(c.adr) })).balance || 0) : BigInt(await rpc(A, 'eth_getBalance', c.adr, 'latest'));
-  return { ucret, para, onay: `yaklaşık ${partiler.length + 1 + (var_ ? 0 : 1)} (${var_ ? '' : 'bir kereye mahsus kontrat kurulumu, '}token izni, ${partiler.length} parti gönderim)` };
+  return { ucret, para, onay: t.kendi ? `${partiler.length} (bu token toplu gönderimi kendi yapıyor, izin ve ayrı kontrat gerekmez)` : `yaklaşık ${partiler.length + 1 + (var_ ? 0 : 1)} (${var_ ? '' : 'bir kereye mahsus kontrat kurulumu, '}token izni, ${partiler.length} parti gönderim)` };
 }
 
 /* ---------- Solana ---------- */
@@ -230,12 +232,12 @@ async function yurut(k) {
   const A = agBul(k.ag); if (seciliAg() !== k.ag) throw hata(`Önce yukarıdan ${A.ad} ağını seç.`); await yukle(); const c = await baglan(A);
   if (c.adr !== k.kimden) throw hata(`Bu gönderimi başlatan cüzdan ${kisa(goster(A, k.kimden))}. Cüzdanda o hesabı seçip yeniden dene.`);
   if (A.sol) { await solSurdur(k, A, c); bittiYaz(k); return; }
-  if (k.kontrat) { await sonuclari(k, A); } const adr = await kontratHazir(k, A, c);
+  if (k.kontrat) { await sonuclari(k, A); } const adr = k.kendi ? k.token : await kontratHazir(k, A, c);
   if (k.kontrat !== adr) { if (biten(k).length || k.partiler.some(p => p.hash)) throw hata('Bu gönderimin kontratı değişmiş görünüyor. Çift gönderim olmasın diye durduruldu.'); k.kontrat = adr; kaydet(k); }
   const gerek = () => kalan(k).reduce((t, p) => t + p.l.reduce((s, x) => s + BigInt(x[1]), 0n), 0n);
   if (kalan(k).length) {
     const bak = await oku(A, k.token, 'balanceOf', c.adr); if (bak < gerek()) throw hata(`Bakiyen yetmiyor. Kalan kişiler için ${guzel(gerek(), k.hane)} ${k.sembol} gerekli, sende ${guzel(bak, k.hane)} ${k.sembol} var.`);
-    await izinVer(A, c, k.token, adr, gerek(), k.sembol, yaz, 'İzin işlemi olmadı, yalnızca ağ ücreti gitti. Token gönderilmedi, listeden "Devam et" ile sürdür.');
+    if (!k.kendi) await izinVer(A, c, k.token, adr, gerek(), k.sembol, yaz, 'İzin işlemi olmadı, yalnızca ağ ücreti gitti. Token gönderilmedi, listeden "Devam et" ile sürdür.');
   }
   for (const [i, p] of k.partiler.entries()) {
     if (p.durum === 'tamam') continue; const sira = `${i + 1}/${k.partiler.length}. parti, ${p.l.length} kişi`;

@@ -23,6 +23,8 @@ button,a.d{display:flex;align-items:center;justify-content:center;width:100%;min
 button.ana{border:0;background:var(--acc);color:#fff;font-size:17px;margin-top:22px}
 button:disabled{opacity:.6}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input{width:100%;min-height:48px;font:inherit;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg);color:inherit}label{display:block;font-weight:700;font-size:14px;margin:12px 0 4px}
+.kt{margin-top:20px;border:1px solid var(--line);border-radius:12px;padding:16px}.kt h2{margin:0 0 4px;font-size:19px}.kt button.ana{margin-top:14px}details{margin-top:16px}summary{cursor:pointer;font-weight:700;min-height:32px}
 .iki{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px}
 #not{margin:12px 0 0}
 </style>
@@ -35,10 +37,13 @@ button:disabled{opacity:.6}
 <p id="ac" hidden></p>
 <p class="s" id="isim" hidden></p>
 <p class="s" id="mint" hidden></p>
+<p class="s" id="bil" hidden></p>
+<div class="kt" id="sat" hidden><h2>Doğrudan satın al</h2><p class="s" id="satF"></p><label for="satM" id="satL"></label><input id="satM" inputmode="decimal" autocomplete="off" placeholder="0,1"><p class="s" id="satS" role="status"></p><button class="ana" id="satB" type="button">Satın al</button></div>
 <div class="b"><p class="s">Token adresi</p><p id="adr"></p></div>
 <button class="ana" id="ekle" type="button">Cüzdanıma ekle</button>
 <div class="iki" id="sec" hidden></div>
 <p id="not" role="status" hidden></p>
+<details id="uc" hidden><summary id="ucB"></summary><p class="s" id="ucA"></p><label for="ucK">Alıcının adresi</label><input id="ucK" autocomplete="off" spellcheck="false"><label for="ucM">Miktar</label><input id="ucM" inputmode="decimal" autocomplete="off"><button type="button" id="ucI" style="margin-top:14px">İmzala ve kod oluştur</button><div id="ucS" hidden><label for="ucC">Kodun</label><input id="ucC" readonly><button type="button" id="ucY" style="margin-top:8px">Kodu kopyala</button></div></details>
 <div class="iki"><button type="button" id="ka">Adresi kopyala</button><button type="button" id="kb">Bağlantıyı kopyala</button></div>
 <div class="iki" id="bag"></div>
 </div>
@@ -92,7 +97,7 @@ cagir(T, '655570a7').then(async r => {
   goster('isim', oldu ? `Bu tokenın önceki adı ${a} (${s}) idi. ${ne} tarihinde kendiliğinden değişti, bir daha değişmez.` : `Dikkat: bu tokenın adı ve sembolü ${ne} tarihinde kendiliğinden ${a} (${s}) olacak. Tokenı adıyla değil adresiyle tanı.`);
 }).catch(() => {});
 // Sonradan basılabilen token: arz artabilir
-cagir(T, '2cc6bf37').then(r => { if (r.length === 64) goster('mint', sayi(r) ? 'Mint yetkisi kalıcı olarak kapatıldı, artık yeni token basılamaz.' : 'Dikkat: mint yetkisi açık. Tokenı kuran cüzdan sonradan yeni token basıp arzı artırabilir.'); }).catch(() => {});
+cagir(T, '2cc6bf37').then(r => { if (r.length === 64) goster('mint', sayi(r) ? 'Mint yetkisi kalıcı olarak kapatıldı, artık yeni token basılamaz.' : 'Dikkat: mint yetkisi açık. Tokenı kuran cüzdan (ve yetki verdiği kişiler) sonradan yeni token basıp arzı artırabilir.'); }).catch(() => {});
 let logo = '';
 // Logo sunucusu ara sıra geç yanıt verir: bilgi ve resim birkaç kez denenir
 const bek = s => new Promise(r => setTimeout(r, s)), yenile = async f => { for (let n = 0; ; n++) try { return await f(); } catch (e) { if (n > 2) throw e; await bek(1500 * (n + 1)); } };
@@ -132,18 +137,79 @@ async function dene(f) {
   $('ekle').disabled = false;
 }
 const sec = l => { $('sec').replaceChildren(...l); $('sec').hidden = false; }, u = encodeURIComponent(location.href), ac = (m, h) => el('a', { className: 'd', href: h, textContent: m });
-$('ekle').onclick = () => {
-  if (A.tron) {
-    const w = window.tronLink || window.trustwallet?.tronLink || window.trustwallet?.tron; if (w?.request) return dene(() => tronEkle(w));
+// f(sağlayıcı): seçilen cüzdanla yapılacak iş. blok: mesajların altında çıkacağı bölüm
+function cuzdanla(blok, soru, f) {
+  blok.append($('sec'), $('not')); $('sec').hidden = true; if (A.tron) {
+    const w = window.tronLink || window.trustwallet?.tronLink || window.trustwallet?.tron; if (w?.request) return f(w);
     if (telefon) { not('Hangi cüzdanı kullanıyorsun?'); return sec([ac('TronLink', 'tronlinkoutside://pull.activity?param=' + encodeURIComponent(JSON.stringify({ action: 'open', actionId: String(Date.now()), callbackUrl: location.origin, dappIcon: new URL('simge/192.png', location.href).href, dappName: sembol, url: location.href, protocol: 'TronLink', version: '1.0', chainId: '0x2b6653dc' }))), ac('Trust Wallet', 'https://link.trustwallet.com/open_url?coin_id=195&url=' + u)]); }
     return not('Bu tarayıcıda Tron cüzdanı yok. Bağlantıyı telefonunda ya da TronLink kurulu bir tarayıcıda aç.');
   }
-  const l = [...evmler.values()]; if (l.length === 1) return dene(() => evmEkle(l[0].provider));
-  if (l.length > 1) { not('Hangi cüzdana eklensin?'); return sec(l.map(x => { const b = el('button', { type: 'button', textContent: String(x.info.name).slice(0, 40) }); b.onclick = () => dene(() => evmEkle(x.provider)); return b; })); }
-  if (window.ethereum) return dene(() => evmEkle(window.ethereum));
+  const l = [...evmler.values()]; if (l.length === 1) return f(l[0].provider);
+  if (l.length > 1) { not(soru); return sec(l.map(x => { const b = el('button', { type: 'button', textContent: String(x.info.name).slice(0, 40) }); b.onclick = () => f(x.provider); return b; })); }
+  if (window.ethereum) return f(window.ethereum);
   if (telefon) { not('Hangi cüzdanı kullanıyorsun?'); return sec([ac('MetaMask', 'https://link.metamask.io/dapp/' + location.href.replace(/^https:\/\//, '')), ac('Trust Wallet', 'https://link.trustwallet.com/open_url?coin_id=60&url=' + u)]); }
   not('Bu tarayıcıda cüzdan yok. Bağlantıyı telefonunda ya da MetaMask kurulu bir tarayıcıda aç.');
-};
+}
+const ekleKutu = $('ekle').parentNode.insertBefore(el('div'), $('ekle').nextSibling);
+$('ekle').onclick = () => cuzdanla(ekleKutu, 'Hangi cüzdana eklensin?', p => dene(() => A.tron ? tronEkle(p) : evmEkle(p)));
+
+/* ---------- kolaylıklar: doğrudan satın alma ve ağ ücreti ödemeden gönderme. Yalnızca bu özelliklerle kurulan tokenlarda görünür ---------- */
+let PH = A.tron ? 6 : 18; const hx = n => BigInt(n).toString(16).padStart(64, '0');
+async function agdan(m, p) { let son; for (const u of A.rpc) try { const y = await fetch(u + (A.tron ? m : ''), { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(12000), body: JSON.stringify(A.tron ? p : { jsonrpc: '2.0', id: 1, method: m, params: p }) }); const j = await y.json(); if (!y.ok || j.error) throw new Error(j.error?.message || 'HTTP ' + y.status); return A.tron ? j : j.result; } catch (e) { son = e; } throw son; }
+const BIZ = m => Object.assign(new Error(m), { biz: 1 });
+// '1.000,5' ve '0.5' okunur; '1.234' gibi iki anlama gelen yazılış reddedilir
+function tamOku(s, h) {
+  s = s.trim().replace(/\s/g, ''); if (/^\d{1,3}(\.\d{3})+,\d+$/.test(s) || /^\d{1,3}(\.\d{3}){2,}$/.test(s)) s = s.replace(/\./g, ''); else if (/^[1-9]\d{0,2}\.\d{3}$/.test(s)) throw BIZ(`"${s}" iki anlama gelebilir. Binlik ise noktasız, küsurat ise virgülle yaz.`);
+  const m = /^(\d{1,30})(?:[.,](\d+))?$/.exec(s); if (!m) throw BIZ('Miktarı sayı olarak yaz, örnek 0,1.'); if ((m[2] || '').length > h) throw BIZ(`Virgülden sonra en çok ${h} hane yazabilirsin.`);
+  const v = BigInt(m[1] + (m[2] || '').padEnd(h, '0')); if (!v) throw BIZ('Miktarı yaz.'); return v;
+}
+const tam = (v, h) => { const s = String(v).padStart(h + 1, '0'), o = h ? s.slice(-h).replace(/0+$/, '') : ''; return BigInt(h ? s.slice(0, -h) : s).toLocaleString('tr-TR') + (o ? ',' + o : ''); };
+async function hesap(p) {                     // bağlı hesap, 0x'li. EVM'de doğru ağa geçer
+  if (A.tron) { await p.request({ method: 'tron_requestAccounts' }).catch(() => {}); const w = p.tronWeb || window.tronWeb, a = w?.defaultAddress?.base58; if (!a) throw BIZ('Cüzdan hesap vermedi. Kilidini açıp yeniden dene.'); return { a: '0x' + onalti(a), b: a, w }; }
+  const [a] = await p.request({ method: 'eth_requestAccounts' }); if (!onalti(a || '')) throw BIZ('Cüzdan hesap vermedi.'); const c = '0x' + A.id.toString(16);
+  if (Number(await p.request({ method: 'eth_chainId' })) !== A.id) { try { await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: c }] }); } catch (e) { if (e?.code === 4001) throw e; await p.request({ method: 'wallet_addEthereumChain', params: [{ chainId: c, chainName: A.ad, nativeCurrency: { name: A.para, symbol: A.para, decimals: 18 }, rpcUrls: A.rpc, blockExplorerUrls: [A.ex] }] }); } if (Number(await p.request({ method: 'eth_chainId' })) !== A.id) throw BIZ(`Cüzdanında ${A.ad} ağını seç.`); }
+  return { a: '0x' + onalti(a), b: a };
+}
+const isle = async (b, f) => { b.disabled = true; $('sec').hidden = true; try { await f(); } catch (e) { const m = String(e?.message || e); not(e?.code === 4001 || (!e?.biz && /reject|denied|cancel|declined/i.test(m)) ? 'Cüzdanda onaylamadın. Hiçbir şey yapılmadı.' : e?.biz ? m : 'Olmadı: ' + m.slice(0, 160)); } b.disabled = false; };
+const bilgi1 = await cagir(T, '700ff803').then(r => r.length === 64 && sayi(r) === 1n).catch(() => false);
+if (bilgi1) {
+  cagir(T, 'db1d84b6').then(r => { if (!sayi(r)) goster('bil', 'Logoyu ve bilgileri tokenın sahibi sonradan değiştirebilir.'); }).catch(() => {});
+  let oran = 0n, kalan = 0n; const oku = async () => { [oran, kalan] = await Promise.all([cagir(T, 'da82e0bf').then(sayi), cagir(T, 'f968fe60').then(sayi)]); $('sat').hidden = !oran || !kalan; $('satF').textContent = `1 ${A.para} = ${tam(oran, hane)} ${sembol}. Satışta kalan: ${tam(kalan, hane)} ${sembol}.`; };
+  const alir = () => { const v = tamOku($('satM').value, PH), m = v * oran / 10n ** BigInt(PH); if (!m) throw BIZ('Bu tutar çok küçük.'); if (m > kalan) throw BIZ(`Satışta bu kadar token yok. En çok ${tam(kalan * 10n ** BigInt(PH) / oran, PH)} ${A.para} ödeyebilirsin.`); return { v, m }; };
+  $('satL').textContent = `Ödeyeceğin ${A.para}`; $('satM').oninput = () => { try { $('satS').textContent = $('satM').value.trim() ? `Alacağın: ${tam(alir().m, hane)} ${sembol}` : ''; } catch (e) { $('satS').textContent = e.message; } };
+  await oku().catch(() => {});
+  $('satB').onclick = () => cuzdanla($('sat'), 'Hangi cüzdanla alacaksın?', p => isle($('satB'), async () => {
+    const once = oran; await oku(); $('satM').oninput(); if (!oran || !kalan) throw BIZ('Satış kapanmış.'); if (oran !== once) throw BIZ('Fiyat değişti. Yeni tutara bakıp yeniden bas.');
+    const { v, m } = alir(), h = await hesap(p), veri = '5215cccc' + hx(m); not(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında onayla: ${tam(v, PH)} ${A.para} ödeyip ${tam(m, hane)} ${sembol} alacaksın.`); let no;
+    if (A.tron) {
+      const r = await agdan('/wallet/triggerconstantcontract', { owner_address: '41' + h.a.slice(2), contract_address: '41' + T, data: veri, call_value: Number(v) }); if (!r.result?.result || r.transaction?.ret?.[0]?.ret === 'FAILED') throw BIZ(`Ağ bu alımı kabul etmiyor. ${A.para} bakiyen yetmiyor olabilir. Hiçbir şey ödenmedi.`);
+      const b = await h.w.transactionBuilder.triggerSmartContract(adr, 'satinAl(uint256)', { callValue: Number(v), feeLimit: 100000000 }, [{ type: 'uint256', value: String(m) }], h.b), i = await h.w.trx.sign(b.transaction); no = i.txID; await h.w.trx.sendRawTransaction(i);
+    } else {
+      const t = { from: h.a, to: '0x' + T, data: '0x' + veri, value: '0x' + v.toString(16) }; try { await agdan('eth_estimateGas', [t]); } catch (e) { throw BIZ(/insufficient/i.test(e.message) ? `Cüzdanında yeterli ${A.para} yok. Hiçbir şey ödenmedi.` : 'Ağ bu alımı kabul etmiyor. Hiçbir şey ödenmedi.'); }
+      no = await p.request({ method: 'eth_sendTransaction', params: [t] });
+    }
+    if (!/^(0x)?[0-9a-f]{64}$/i.test(no || '')) throw BIZ('Cüzdan işlem numarası vermedi. Yeniden almadan önce cüzdanındaki son işlemlere bak.');
+    const bag = () => el('a', { href: A.ex + (A.tron ? '/transaction/' : '/tx/') + no, target: '_blank', rel: 'noopener noreferrer', textContent: 'İşlemi aç' }), yaz = s => { $('not').replaceChildren(s + ' ', bag()); $('not').hidden = false; }; yaz('Gönderildi, ağın onayı bekleniyor...');
+    for (let n = 0; n < 60; n++) { await bek(3000); let s = null; try { const r = await agdan(...(A.tron ? ['/wallet/gettransactioninfobyid', { value: no }] : ['eth_getTransactionReceipt', [no]])); s = A.tron ? r.id ? r.result !== 'FAILED' && (r.receipt?.result || 'SUCCESS') === 'SUCCESS' : null : r ? BigInt(r.status) === 1n : null; } catch { } if (s === null) continue; yaz(s ? `Tamam, ${tam(m, hane)} ${sembol} cüzdanında.` : 'Alım gerçekleşmedi, ödemen geri döndü. Yalnızca ağ ücreti gitti.'); oku().catch(() => {}); return; }
+    yaz('Sonuç henüz belli değil. Yeniden almadan önce işlemi açıp bak.');
+  }));
+
+  /* ağ ücreti ödemeden gönderme: kişi imzalar, ücreti ödeyecek kişi panelden yollar (ERC-3009) */
+  $('uc').hidden = false; $('ucB').textContent = `${A.para} olmadan gönder`; $('ucA').textContent = `Cüzdanında ${A.para} yoksa da ${sembol} gönderebilirsin. Alıcıyı ve miktarı yaz, cüzdanında imzala, çıkan kodu ağ ücretini ödeyecek kişiye (genelde tokenın sahibine) yolla. Kodu alan yalnızca bu transferi yapabilir. Kod 24 saat geçerlidir, bu sürede geri çağrılamaz.`; $('ucK').placeholder = A.tron ? 'T ile başlayan adres' : '0x ile başlayan adres';
+  $('ucY').onclick = async () => { try { await navigator.clipboard.writeText($('ucC').value); $('ucY').textContent = 'Kopyalandı'; } catch { $('ucC').select(); $('ucY').textContent = 'Seçildi, elle kopyala'; } setTimeout(() => { $('ucY').textContent = 'Kodu kopyala'; }, 1800); };
+  $('ucI').onclick = () => { const b = $('ucI'); let k, v; try { k = onalti($('ucK').value.trim()); if (!k || !!A.tron !== $('ucK').value.trim().startsWith('T')) throw BIZ(`Alıcı için geçerli bir ${A.ad} adresi yaz.`); if (k === T || /^0+$/.test(k)) throw BIZ('Bu adrese gönderme, token kaybolur.'); v = tamOku($('ucM').value, hane); } catch (e) { $('uc').append($('not')); not(e.message); return; }
+    cuzdanla($('uc'), 'Hangi cüzdanla imzalayacaksın?', p => isle(b, async () => {
+      $('ucS').hidden = true; const h = await hesap(p), bak = sayi(await cagir(T, '70a08231' + h.a.slice(2).padStart(64, '0'))); if (bak < v) throw BIZ(`Bakiyen yetmiyor. Sende ${tam(bak, hane)} ${sembol} var.`);
+      const e = await cagir(T, '84b0196e'), adi = i => { const o = Number(BigInt('0x' + e.slice(i * 64, i * 64 + 64))) * 2, n = Number(BigInt('0x' + e.slice(o, o + 64))); return new TextDecoder().decode(Uint8Array.from(e.slice(o + 64, o + 64 + n * 2).match(/../g) || [], x => parseInt(x, 16))); };
+      const zincir = BigInt('0x' + e.slice(192, 256)), n = '0x' + Array.from(crypto.getRandomValues(new Uint8Array(32)), x => x.toString(16).padStart(2, '0')).join(''), s = Math.floor(Date.now() / 1000) + 86400, alan = { name: adi(1), version: adi(2), chainId: A.tron ? '0x' + zincir.toString(16) : Number(zincir), verifyingContract: A.tron ? adr : '0x' + T };
+      const TT = [['from', 'address'], ['to', 'address'], ['value', 'uint256'], ['validAfter', 'uint256'], ['validBefore', 'uint256'], ['nonce', 'bytes32']].map(([name, type]) => ({ name, type })), m = { from: h.b, to: $('ucK').value.trim(), value: String(v), validAfter: '0', validBefore: String(s), nonce: n };
+      not('Cüzdanında imzala. Bu bir ödeme değil, ağ ücreti istemez.'); let i;
+      if (A.tron) { const f = h.w.trx.signTypedData || h.w.trx._signTypedData; if (!f) throw BIZ('Bu cüzdan bu imzayı desteklemiyor. TronLink\'i güncelle.'); i = await f.call(h.w.trx, alan, { TransferWithAuthorization: TT }, m); }
+      else i = await p.request({ method: 'eth_signTypedData_v4', params: [h.b, JSON.stringify({ types: { EIP712Domain: [['name', 'string'], ['version', 'string'], ['chainId', 'uint256'], ['verifyingContract', 'address']].map(([name, type]) => ({ name, type })), TransferWithAuthorization: TT }, primaryType: 'TransferWithAuthorization', domain: alan, message: m })] });
+      if (!/^(0x)?[0-9a-f]{130}$/i.test(i || '')) throw BIZ('Bu cüzdan türüyle kod oluşturulamıyor. Normal bir cüzdan hesabı kullan.');
+      $('ucC').value = 'TPU1' + btoa(JSON.stringify({ ag: q.get('ag'), t: '0x' + T, g: h.a, a: '0x' + k, m: String(v), s, n, i })); $('ucS').hidden = false; not(`Kod hazır: ${tam(v, hane)} ${sembol}. Kodu ağ ücretini ödeyecek kişiye yolla. Transfer, o kişi işleme koyunca gerçekleşir.`);
+    })); };
+}
 })();
 </script>
 </body>

@@ -238,7 +238,7 @@ async function ac(t) {                       // t: { ag, adr }
   await calis(async () => {
     if (A.sol && !window.tpSol) throw hata('Solana dosyası yüklenemedi. Sayfayı yenileyip yeniden dene.');
     yaz('Ağdan okunuyor...'); E ||= await T.ethers(); I ||= new E.Interface(['function name() view returns (string)', 'function symbol() view returns (string)', 'function isimSahibi() view returns (address)', 'function isimKilitli() view returns (bool)', 'function isimDegistir(string,string)', 'function ismiKilitle()', 'function isimDegisimAni() view returns (uint256)', 'function sonrakiAd() view returns (string)', 'function sonrakiSembol() view returns (string)']);
-    const b = liste().find(x => x.ag === t.ag && x.adr === adr && !/^(mint|basimiKapat)$/.test(x.is) && x.durum === 'bekliyor' && x.hash); if (b) { await sonucla(b, 2); if (b.durum === 'bekliyor') { bekleyen(b); return; } }
+    const b = liste().find(x => x.ag === t.ag && x.adr === adr && !/^(mint|basimiKapat)$|^kolay:/.test(x.is) && x.durum === 'bekliyor' && x.hash); if (b) { await sonucla(b, 2); if (b.durum === 'bekliyor') { bekleyen(b); return; } }
     await oku_(); yaz(''); form();
   });
 }
