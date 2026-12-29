@@ -29,7 +29,7 @@ function bildirCiz() {
     return el('div', {}, el('b', { textContent: 'Süreli ismin zamanı geldi. ' }), `${p.eski} → ${p.ad} (${p.sembol}), ${agBul(p.ag).ad}. Cüzdanında bir onay gerekiyor.`, r);
   }));
 }
-setInterval(bildirCiz, 60000); setTimeout(bildirCiz, 3000);
+setInterval(bildirCiz, 5000); setTimeout(bildirCiz, 3000);
 
 /* ---------- ağ ---------- */
 async function oku(A, to, ad) {
@@ -190,23 +190,23 @@ async function ac(t) {                       // t: { ag, adr }
   const form = () => {
     const simdi = satir('Şu anki isim:', `${h.ad} (${h.sembol})`);
     if (h.kilitli) { ic.replaceChildren(simdi, el('p', { textContent: h.neden || 'İsim kalıcı olarak kilitli, artık kimse değiştiremez.' })); return; }
-    const plan = planBul(t.ag, adr), a = el('input', { id: 'isA', maxLength: A.sol ? 32 : 50, autocomplete: 'off', value: plan?.ad ?? h.ad }), s = el('input', { id: 'isS', maxLength: A.sol ? 10 : 12, autocomplete: 'off', value: plan?.sembol ?? h.sembol }), sa = el('input', { id: 'isZ', inputMode: 'numeric', maxLength: 4, autocomplete: 'off', placeholder: 'Boş bırak: hemen değişir' });
+    const plan = planBul(t.ag, adr), a = el('input', { id: 'isA', maxLength: A.sol ? 32 : 50, autocomplete: 'off', value: plan?.ad ?? h.ad }), s = el('input', { id: 'isS', maxLength: A.sol ? 10 : 12, autocomplete: 'off', value: plan?.sembol ?? h.sembol }), sa = el('input', { id: 'isZ', inputMode: 'numeric', maxLength: 10, autocomplete: 'off', placeholder: 'Boş bırak: hemen değişir' }), st = el('p', { className: 's' });
     const devam = dg('Devam', () => calis(async () => {
       const ad = a.value.trim(), sembol = s.value.trim(); if (!ad || !sembol) throw hata('Adı ve sembolü yaz.');
       // Metaplex sınırı karakter değil bayt sayar: ad 32, sembol 10
       if (h.kayit && (utf(ad).length > 32 || utf(sembol).length > 10)) throw hata(`${utf(ad).length > 32 ? 'Ad' : 'Sembol'} çok uzun. ş, ğ, ı gibi Türkçe harfler iki karakter yer tutar, emojiler daha fazla.`);
       if (ad === h.ad && sembol === h.sembol) throw hata('Yeni isim eskisiyle aynı.');
-      const saat = sa.value.trim();
-      if (saat) {
-        if (!/^\d{1,4}$/.test(saat) || +saat < 1 || +saat > 8760) throw hata('Süreyi saat olarak yaz: 1 ile 8760 (1 yıl) arasında tam sayı.');
-        const an = Date.now() + saat * 3600000; if (!planYaz([{ ag: t.ag, adr, eski: `${h.ad} (${h.sembol})`, ad, sembol, an }, ...planlar().filter(p => !(p.ag === t.ag && p.adr === adr))])) throw hata('Tarayıcının kayıt alanı dolu ya da kapalı, plan kaydedilemedi.');
+      if (sa.value.trim()) {
+        const sn = T.sureOku(sa.value); if (!sn) throw hata('Süreyi saniye olarak yaz: 60 (1 dakika) ile 31536000 (1 yıl) arasında tam sayı.');
+        const an = Date.now() + sn * 1000; if (!planYaz([{ ag: t.ag, adr, eski: `${h.ad} (${h.sembol})`, ad, sembol, an }, ...planlar().filter(p => !(p.ag === t.ag && p.adr === adr))])) throw hata('Tarayıcının kayıt alanı dolu ya da kapalı, plan kaydedilemedi.');
         bildirCiz(); form(); yaz(`Planlandı: ${zaman(an)}. O zaman bu tarayıcıda paneli açınca haber verilir, cüzdanında bir onayla değişir.`); return;
       }
       await hazirla('isimDegistir', [ad, sembol], p => [satir('Eski:', `${h.ad} (${h.sembol})`), satir('Yeni:', `${ad} (${sembol})`), satir('Ağ ücreti:', p.ucret), el('p', { textContent: `Değişiklik zincirde kalıcı olarak görünür. ${A.tron ? 'TronScan' : A.sol ? 'Solscan' : 'Etherscan gibi tarayıcılar'}, borsa siteleri ve cüzdanlar eski ismi bir süre ya da kalıcı olarak göstermeye devam edebilir.` })], 'İsmi değiştir', `${ad} (${sembol})`);
     }), 'a');
+    sa.oninput = () => { const n = T.sureOku(sa.value); st.textContent = n ? `= ${T.sureYaz(n)}` : ''; };
     a.onkeydown = s.onkeydown = sa.onkeydown = e => { if (e.key === 'Enter') devam.click(); };
     const planNot = plan ? [el('p', {}, el('b', { textContent: 'Planlanan: ' }), `${plan.ad} (${plan.sembol}), ${zaman(plan.an)}`), el('div', { className: 'r' }, dg('Planı sil', () => { if (mesgul) return; planSil(t.ag, adr); yaz('Plan silindi.'); form(); }))] : [];
-    ic.replaceChildren(simdi, ...planNot, el('label', { htmlFor: 'isA', textContent: 'Yeni ad' }), el('div', { className: 'r', style: 'margin-top:0' }, a), el('label', { htmlFor: 'isS', textContent: 'Yeni sembol' }), el('div', { className: 'r', style: 'margin-top:0' }, s), el('label', { htmlFor: 'isZ', textContent: 'Kaç saat sonra? (isteğe bağlı)' }), el('div', { className: 'r', style: 'margin-top:0' }, sa), el('p', { className: 's', textContent: 'Saat yazarsan plan yalnızca bu tarayıcıda saklanır. Ağ bunu kendiliğinden yapamaz: süre dolunca panel açıkken hatırlatılır, sen onaylayınca değişir.' }), el('div', { className: 'r' }, devam,
+    ic.replaceChildren(simdi, ...planNot, el('label', { htmlFor: 'isA', textContent: 'Yeni ad' }), el('div', { className: 'r', style: 'margin-top:0' }, a), el('label', { htmlFor: 'isS', textContent: 'Yeni sembol' }), el('div', { className: 'r', style: 'margin-top:0' }, s), el('label', { htmlFor: 'isZ', textContent: 'Kaç saniye sonra? (isteğe bağlı)' }), el('div', { className: 'r', style: 'margin-top:0' }, sa), st, el('p', { className: 's', textContent: 'Süre yazarsan plan yalnızca bu tarayıcıda saklanır. Ağ bunu kendiliğinden yapamaz: süre dolunca panel açıkken hatırlatılır, sen onaylayınca değişir.' }), el('div', { className: 'r' }, devam,
       dg('İsmi kalıcı kilitle', () => calis(() => hazirla('ismiKilitle', [], p => [satir('Kalacak isim:', `${h.ad} (${h.sembol})`), satir('Ağ ücreti:', p.ucret), el('p', {}, el('b', { textContent: 'Geri alınamaz. Sen dahil kimse ismi bir daha değiştiremez.' + (A.sol ? ' Logo ve açıklama adresi de aynı kayıtta olduğu için onlar da kilitlenir.' : '') }))], 'Kalıcı olarak kilitle', '')))));
   };
   const hazirla = async (fn, arg, ozet, dugme, yeni) => {

@@ -23,8 +23,11 @@ const hata = (m, ek) => Object.assign(new Error(m), { bizim: true }, ek);
 let E, K, KI, KB, KS;                                 // KI: adı değişebilen token (isim-kontrat.json), yalnızca gerekince yüklenir
 // KB: sonradan basılabilen token (basim-kontrat.json)
 // KS: adı süre dolunca kendiliğinden değişen token (sureli-kontrat.json)
-const isimYukle = async () => { if (KI && KB && KS) return; try { [KI, KB, KS] = await Promise.all(['isim-kontrat.json?v=1', 'basim-kontrat.json?v=1', 'sureli-kontrat.json?v=1'].map(async u => { const y = await fetch(u); if (!y.ok) throw 0; return y.json(); })); } catch { throw hata('Gerekli dosyalar yüklenemedi. İnternetini kontrol edip yeniden dene.'); } };
+const isimYukle = async () => { if (KI && KB && KS) return; try { [KI, KB, KS] = await Promise.all(['isim-kontrat.json?v=1', 'basim-kontrat.json?v=1', 'sureli-kontrat.json?v=2'].map(async u => { const y = await fetch(u); if (!y.ok) throw 0; return y.json(); })); } catch { throw hata('Gerekli dosyalar yüklenemedi. İnternetini kontrol edip yeniden dene.'); } };
 const ozelMi = f => !!(f.deg || f.mint || f.sureli);   // sabit arzlı tokendan başka kontrat ister
+// 90061 -> '1 gün 1 saat 1 dakika 1 saniye'
+const sureYaz = n => [[86400, 'gün'], [3600, 'saat'], [60, 'dakika'], [1, 'saniye']].map(([b, a]) => { const x = Math.floor(n / b); n %= b; return x ? `${x} ${a}` : ''; }).filter(Boolean).join(' ');
+const sureOku = s => { let v = s.trim(); if (/^\d{1,3}([. ]\d{3})+$/.test(v)) v = v.replace(/[. ]/g, ''); return /^\d{1,8}$/.test(v) && +v >= 60 && +v <= 31536000 ? Number(v) : null; };
 const kontratAdi = f => f.sureli ? 'SureliIsimToken' : f.mint ? 'BasilabilirToken' : f.deg ? 'IsimliToken' : 'SabitArzToken';
 const yukle = async () => {
   try {
@@ -82,7 +85,7 @@ async function rpc(A, method, ...params) {
 const kaynakSec = f => f.sureli ? KS : f.mint ? KB : f.deg ? KI : K;
 const kurulum = f => {
   const tip = ['string', 'string', 'uint8', 'uint256', 'address', 'string'], v = [f.ad, f.sembol, f.ondalik, f.birim, f.sahip, f.bilgi || ''], J = kaynakSec(f);
-  if (f.sureli) { tip.push('string', 'string', 'uint256'); v.push(f.sureli.ad, f.sureli.sembol, f.sureli.saat); }
+  if (f.sureli) { tip.push('string', 'string', 'uint256'); v.push(f.sureli.ad, f.sureli.sembol, f.sureli.sn); }
   else if (f.mint) { tip.push('bool'); v.push(!!f.deg); } else if (f.tron && !f.deg) { tip.push('address'); v.push(f.izinli || '0x' + '0'.repeat(40)); }
   return (f.tron ? J.tron : J).kod + E.AbiCoder.defaultAbiCoder().encode(tip, v).slice(2);
 };
@@ -453,7 +456,7 @@ a{color:light-dark(#a30d45,#ff8ab4)}.b{color:inherit}.lo{display:flex;gap:12px;a
 <details><summary>Site, sosyal hesaplar ve ondalık</summary><label for="si">Web sitesi</label><input id="si" inputmode="url" autocomplete="off" placeholder="https://"><label for="xx">X (Twitter)</label><input id="xx" inputmode="url" autocomplete="off" placeholder="https://x.com/"><label for="tg">Telegram</label><input id="tg" inputmode="url" autocomplete="off" placeholder="https://t.me/"><label for="on">Ondalık (0 ile 18, genelde 18)</label><input id="on" inputmode="numeric" autocomplete="off" value="18"></details>
 <label for="dg" style="display:flex;gap:10px;align-items:flex-start;margin-top:18px"><input id="dg" type="checkbox" style="width:22px;min-height:22px;height:22px;margin:1px 0 0;flex:none;accent-color:#e0115f"><span>İsim sonradan değiştirilebilsin</span></label><p class="s" id="dgn" hidden>Adı ve sembolü yalnızca bu tokenı kuran cüzdan değiştirebilir, her değişiklik ağ ücreti ister ve zincirde görünür. İstediğin an kalıcı olarak kilitleyebilirsin. Token sayfasında alıcılara adın değişebildiği yazılır. TronScan ve cüzdanlar eski adı göstermeye devam edebilir.</p>
 <label for="mn" style="display:flex;gap:10px;align-items:flex-start;margin-top:14px"><input id="mn" type="checkbox" style="width:22px;min-height:22px;height:22px;margin:1px 0 0;flex:none;accent-color:#e0115f"><span>Sonradan basılabilsin (mint açık)</span></label><p class="s" id="mnn" hidden>${MINTNOT}</p>
-<label for="sr" style="display:flex;gap:10px;align-items:flex-start;margin-top:14px"><input id="sr" type="checkbox" style="width:22px;min-height:22px;height:22px;margin:1px 0 0;flex:none;accent-color:#e0115f"><span>Süreli isim (ad ve sembol sonra kendiliğinden değişsin)</span></label><div id="srn" hidden><label for="srs">Kaç saat sonra değişsin?</label><input id="srs" inputmode="numeric" autocomplete="off" value="24" maxlength="4"><div class="iki"><div><label for="sra">Sonraki ad</label><input id="sra" maxlength="50" autocomplete="off" placeholder="örnek: Kırmızı Token"></div><div><label for="srb">Sonraki sembol</label><input id="srb" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="KIRMIZI"></div></div><p class="s">Süre, token ağda kurulunca başlar. Dolunca ad ve sembol birlikte değişir; onay ve ücret istemez. Yeni ad ve süre kurulduktan sonra değiştirilemez, bir kez olur. Token sayfasında alıcılara yazılır. Cüzdanlar ve tarayıcı siteleri eski adı göstermeye devam edebilir. "İsim sonradan değiştirilebilsin" ve "Sonradan basılabilsin" ile birlikte seçilemez.</p></div>
+<label for="sr" style="display:flex;gap:10px;align-items:flex-start;margin-top:14px"><input id="sr" type="checkbox" style="width:22px;min-height:22px;height:22px;margin:1px 0 0;flex:none;accent-color:#e0115f"><span>Süreli isim (ad ve sembol sonra kendiliğinden değişsin)</span></label><div id="srn" hidden><label for="srs">Kaç saniye sonra değişsin?</label><input id="srs" inputmode="numeric" autocomplete="off" value="86400" maxlength="10"><p class="s" id="srt" role="status"></p><div class="iki"><div><label for="sra">Sonraki ad</label><input id="sra" maxlength="50" autocomplete="off" placeholder="örnek: Kırmızı Token"></div><div><label for="srb">Sonraki sembol</label><input id="srb" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="KIRMIZI"></div></div><p class="s">Süre, token ağda kurulunca başlar. Dolunca ad ve sembol birlikte değişir; onay ve ücret istemez. Yeni ad ve süre kurulduktan sonra değiştirilemez, bir kez olur. Token sayfasında alıcılara yazılır. Cüzdanlar ve tarayıcı siteleri eski adı göstermeye devam edebilir. "İsim sonradan değiştirilebilsin" ve "Sonradan basılabilsin" ile birlikte seçilemez.</p></div>
 <button id="uret">Kur</button><p class="s" id="uc"></p></form><div id="d" role="status" hidden></div>
 <p class="s"><span id="yet"></span> Logo cüzdanına "Cüzdanımda göster" ile gelir. Başkalarının cüzdanında ve borsa sitelerinde görünmesi o sitelere başvuruya bağlıdır.</p></div>
 <div class="k" id="lk" hidden><h3>Buradan ürettiklerin</h3><div id="l"></div></div>`;
@@ -513,6 +516,7 @@ let meta = null, mesgul = false, onayli = '', acikAg = '', ucNo = 0;
 const yaz = (m, h) => { $('d').className = h ? 'h' : ''; $('d').replaceChildren(...[].concat(m)); $('d').hidden = !m; };
 const arzOku = s => { s = s.trim(); if (/^\d{1,3}([., ]\d{3})+$/.test(s)) s = s.replace(/[., ]/g, ''); return /^\d{1,30}$/.test(s) && BigInt(s) > 0n ? BigInt(s) : null; };
 const okunus = n => { for (const [b, a] of [[10n ** 12n, 'trilyon'], [10n ** 9n, 'milyar'], [10n ** 6n, 'milyon'], [1000n, 'bin']]) if (n >= b) return Number(n * 100n / b) / 100 + ' ' + a; return String(n); };
+const SURENOT = 'Süreyi saniye olarak yaz: 60 (1 dakika) ile 31536000 (1 yıl) arasında tam sayı.';
 function oku() {
   const ad = $('ad').value.trim(), sembol = $('se').value.trim(), arz = arzOku($('ar').value), on = $('on').value.trim();
   const hatali = (i, m) => { $(i).focus(); throw hata(m); };
@@ -528,15 +532,15 @@ function oku() {
   meta = var_ ? { logo, aciklama, bag, anahtar } : null;
   let sureli = null;
   if ($('sr').checked) {
-    const sAd = $('sra').value.trim(), sSe = $('srb').value.trim(), saat = $('srs').value.trim();
-    if (!/^\d{1,4}$/.test(saat) || +saat < 1 || +saat > 8760) hatali('srs', 'Süreyi saat olarak yaz: 1 ile 8760 (1 yıl) arasında tam sayı.');
+    const sAd = $('sra').value.trim(), sSe = $('srb').value.trim(), sn = sureOku($('srs').value);
+    if (!sn) hatali('srs', SURENOT);
     if (!sAd) hatali('sra', 'Süre dolunca geçerli olacak adı yaz.');
     if (!sSe || /\s/.test(sSe)) hatali('srb', 'Sonraki sembolü boşluksuz yaz, örnek KIRMIZI.');
     if (!/^[\x21-\x7e]+$/.test(sembol)) hatali('se', 'Süreli isimde sembol yalnızca İngilizce harf ve rakam olabilir (ş, ğ, ı, ç, ö, ü olmaz).');
     if (!/^[\x21-\x7e]+$/.test(sSe)) hatali('srb', 'Sembol yalnızca İngilizce harf ve rakam olabilir (ş, ğ, ı, ç, ö, ü olmaz).');
     for (const [i, x] of [['ad', ad], ['sra', sAd]]) if (new TextEncoder().encode(x).length > 100) hatali(i, 'Ad çok uzun, kısalt.');
     if (sAd === ad && sSe === sembol) hatali('sra', 'Sonraki ad ve sembol ilkiyle aynı.');
-    sureli = { ad: sAd, sembol: sSe, saat: Number(saat), ilkAd: ad, ilkSembol: sembol };
+    sureli = { ad: sAd, sembol: sSe, sn, ilkAd: ad, ilkSembol: sembol };
   }
   return { ...(sureli ? { sureli } : {}), ...($('dg').checked ? { deg: 1 } : {}), ...($('mn').checked ? { mint: 1 } : {}), ad, sembol, arz: String(arz), ondalik: Number(on), birim: String(arz * 10n ** BigInt(on)) };
 }
@@ -544,7 +548,7 @@ async function ucretYaz() {
   const no = ++ucNo, A = AG[acikAg]; $('uc').textContent = '';
   try {
     await yukle();
-    const deg = $('dg').checked ? 1 : 0, mint = $('mn').checked ? 1 : 0, sureli = $('sr').checked ? { ad: 'Kirmizi Token', sembol: 'KIRMIZI', saat: 24 } : null; if (deg || mint || sureli) await isimYukle();
+    const deg = $('dg').checked ? 1 : 0, mint = $('mn').checked ? 1 : 0, sureli = $('sr').checked ? { ad: 'Kirmizi Token', sembol: 'KIRMIZI', sn: 86400 } : null; if (deg || mint || sureli) await isimYukle();
     const u = await ucret(A, { deg, mint, ...(sureli ? { sureli } : {}), tron: A.tron, ad: 'Mavi Token', sembol: 'MAVI', ondalik: 18, birim: String(10n ** 27n), sahip: KIM, bilgi: 'ipfs://' + 'x'.repeat(59) }), d = await kur(A);
     if (no !== ucNo) return;
     const n = Number(u.tutar) / 10 ** u.hane;
@@ -821,7 +825,7 @@ function listeCiz() {
     } catch (e) { if (e?.code !== 4001) yaz(e?.bizim ? e.message : 'Cüzdana eklenemedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.', 1); } cz.disabled = false; };
     const ts = el('div'), tsb = el('button', { type: 'button', textContent: A.tron ? 'TronScan' : 'Logo başvurusu' }); tsb.onclick = () => ts.childNodes.length ? ts.replaceChildren() : ts.append((A.tron ? tronscanKutu : basvuruKutu)(k.ag, adr, k.f));
     s.append(el('div', { className: 'm', textContent: adr }), el('div', { className: 'r' }, kop, cz, el('a', { className: 'b', href: baglanti(k), target: '_blank', rel: 'noopener', textContent: 'Tarayıcıda aç' }), disBag('Token sayfası', tokenSayfasi(k.ag, adr)), kontratDugme(k.ag, adr, k.f.sembol), ...yetkiDugme(k), ...(A.tron || !A.test ? [tsb] : []), ...(BOTAG[k.ag] ? [botDugme(BOTAG[k.ag], adr, k.f.sembol, k.no)] : [])));
-    if (k.f.sureli && !(k.f.ad === k.f.sureli.ad && k.f.sembol === k.f.sureli.sembol)) s.append(el('p', { className: 's', textContent: `Süreli isim: kurulduktan ${k.f.sureli.saat} saat sonra ${k.f.sureli.ad} (${k.f.sureli.sembol}) olur.` }));
+    if (k.f.sureli && !(k.f.ad === k.f.sureli.ad && k.f.sembol === k.f.sureli.sembol)) s.append(el('p', { className: 's', textContent: `Süreli isim: kurulduktan ${sureYaz(k.f.sureli.sn)} sonra ${k.f.sureli.ad} (${k.f.sureli.sembol}) olur.` }));
     s.append(ts);
     s.append(listeDugme(k.ag, adr, k.f.sembol, k.no));
     return s;
@@ -889,6 +893,7 @@ const degYaz = () => {
   $('yet').textContent = z ? 'Sonradan token basma, dondurma, vergi ya da yönetici yetkisi yoktur. Ad ve sembol yalnızca süre dolunca bir kez değişir, arzı ve logosu değiştirilemez.' : !v && !m ? 'Sonradan token basma, dondurma, vergi ya da yönetici yetkisi yoktur. Adı, arzı ve logosu sonradan değiştirilemez.'
     : `${m ? 'Dondurma ve vergi yoktur.' : 'Sonradan token basma, dondurma ya da vergi yoktur.'} Senin yetkin, sen kapatana kadar ${[m && 'yeni token basmak', v && 'adı ve sembolü değiştirmek'].filter(Boolean).join(' ve ')}. ${m ? 'Logosu' : 'Arzı ve logosu'} sonradan değiştirilemez.`;
 };
+$('srs').oninput = () => { const n = sureOku($('srs').value); $('srt').textContent = n ? `= ${sureYaz(n)}` : SURENOT; }; $('srs').oninput();
 // Süreli isim ayrı bir kontrattır, diğer iki seçenekle birlikte kurulmaz
 $('sr').onchange = () => { if ($('sr').checked) $('dg').checked = $('mn').checked = false; degYaz(); if (acikAg) ucretYaz(); };
 $('dg').onchange = $('mn').onchange = () => { if ($('dg').checked || $('mn').checked) $('sr').checked = false; degYaz(); if (acikAg) ucretYaz(); }; degYaz();
@@ -967,7 +972,7 @@ ana.after(kk); setInterval(kontratCiz, 400);
 // Transfer ekranı, başka bir menü açılırken diğer ekranların dinleyicilerinden önce kapanmalı
 addEventListener('click', e => { const a = e.target.closest?.('nav a'); if (a && a.id !== 'transferNav' && a.id !== 'botNav') window.tpTransfer?.kapat(); }, true);
 addEventListener('tp-liste', () => { if (E) listeCiz(); });
-window.tpKolay = { yetkiDugme, kaynakBul, satirlar, indir, TSAPI, isimKaydet, isimYukle, isimDugme, MINTNOT, listeDugme, kaldirildi, kaldirVeBildir, uretilenler, uretilenLogo, goster, tCoz, kontratDugme, tronSatir, tronSec, tronSay, adresKutu, adresAra, kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan: tron => !!(tron ? window.tpCuzdan?.tron() && tronCuzdan() === window.tpCuzdan.tron() : !evmler.size && !window.ethereum && window.tpCuzdan?.evm()), enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
+window.tpKolay = { sureYaz, sureOku, yetkiDugme, kaynakBul, satirlar, indir, TSAPI, isimKaydet, isimYukle, isimDugme, MINTNOT, listeDugme, kaldirildi, kaldirVeBildir, uretilenler, uretilenLogo, goster, tCoz, kontratDugme, tronSatir, tronSec, tronSay, adresKutu, adresAra, kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan: tron => !!(tron ? window.tpCuzdan?.tron() && tronCuzdan() === window.tpCuzdan.tron() : !evmler.size && !window.ethereum && window.tpCuzdan?.evm()), enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
 // Cüzdan uygulamasının içinde açılınca aynı ağ ve ekranla başlar
 { const q = new URLSearchParams(location.search), ag = q.get('ag'), e = q.get('ekran'); if (AG[ag]) { history.replaceState(null, '', location.pathname + (/^(solo|dbc)$/.test(e) ? '#' + e : '')); const o = [...net.options].find(x => agAnahtar(x.textContent) === ag); if (o && agAnahtar() !== ag) { net.value = o.value; net.dispatchEvent(new Event('change', { bubbles: true })); } } }
@@ -994,14 +999,14 @@ window.fetch = function (i, o) {
   return y;
 };
 // async: false: dosyalar yazıldıkları sırayla çalışır
-document.head.append(el('script', { src: 'cuzdan.js?v=5', async: false }), el('script', { src: 'entegre.js?v=3', async: false }), el('script', { src: 'egri-lansman.js?v=13', async: false }), el('script', { src: 'karsilik.js?v=3', async: false }), el('script', { src: 'tek-kisilik.js?v=40', async: false }), el('script', { src: 'transfer.js?v=1', async: false }), el('script', { src: 'yak.js?v=2', async: false }), el('script', { src: 'isim.js?v=4', async: false }), el('script', { src: 'dogrula.js?v=3', async: false }), el('script', { src: 'basim.js?v=1', async: false }), el('script', { src: 'test-iste.js?v=1', async: false }));
+document.head.append(el('script', { src: 'cuzdan.js?v=5', async: false }), el('script', { src: 'entegre.js?v=3', async: false }), el('script', { src: 'egri-lansman.js?v=13', async: false }), el('script', { src: 'karsilik.js?v=3', async: false }), el('script', { src: 'tek-kisilik.js?v=40', async: false }), el('script', { src: 'transfer.js?v=1', async: false }), el('script', { src: 'yak.js?v=2', async: false }), el('script', { src: 'isim.js?v=5', async: false }), el('script', { src: 'dogrula.js?v=4', async: false }), el('script', { src: 'basim.js?v=1', async: false }), el('script', { src: 'test-iste.js?v=1', async: false }));
 // Süresi dolan tokenların yeni adı ağdan okunur, panel kaydına yazılır
 async function sureliBak() {
-  for (const k of liste().filter(x => x.f?.sureli && x.durum === 'tamam' && x.adr && !(x.f.ad === x.f.sureli.ad && x.f.sembol === x.f.sureli.sembol) && Date.now() >= (parseInt(x.no) || 0) + x.f.sureli.saat * 3600000)) try {
+  for (const k of liste().filter(x => x.f?.sureli && x.durum === 'tamam' && x.adr && !(x.f.ad === x.f.sureli.ad && x.f.sembol === x.f.sureli.sembol) && Date.now() >= (parseInt(x.no) || 0) + x.f.sureli.sn * 1000)) try {
     const A = AG[k.ag], I = arayuz(), oku_ = async n => { const d = I.encodeFunctionData(n); return I.decodeFunctionResult(n, A.tron ? '0x' + ((await istek(A, '/wallet/triggerconstantcontract', { owner_address: '41' + '0'.repeat(40), contract_address: '41' + k.adr.slice(2), data: d.slice(2) })).constant_result?.[0] || '') : await rpc(A, 'eth_call', { to: k.adr, data: d }, 'latest'))[0]; };
     const [n, s] = [await oku_('name'), await oku_('symbol')]; if (n === k.f.sureli.ad && s === k.f.sureli.sembol) { isimKaydet(k.ag, goster(A, k.adr), n, s); listeCiz(); }
   } catch { }
 }
-setInterval(() => { if (E) sureliBak(); }, 300000);
+setInterval(() => { if (E) sureliBak(); }, 60000);
 yukle().then(async () => { listeCiz(); sureliBak(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash)) bitir(k).catch(() => {}); }).catch(() => {});
 })();
