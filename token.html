@@ -39,6 +39,7 @@ input{width:100%;min-height:48px;font:inherit;border:1px solid var(--line);borde
 <p class="s" id="mint" hidden></p>
 <p class="s" id="bil" hidden></p>
 <div class="kt" id="sat" hidden><h2>Doğrudan satın al</h2><p class="s" id="satF"></p><label for="satM" id="satL"></label><input id="satM" inputmode="decimal" autocomplete="off" placeholder="0,1"><p class="s" id="satS" role="status"></p><button class="ana" id="satB" type="button">Satın al</button></div>
+<div class="kt" id="izK" hidden><h2>Canlı izle</h2><div id="iz"></div></div>
 <div class="b"><p class="s">Token adresi</p><p id="adr"></p></div>
 <button class="ana" id="ekle" type="button">Cüzdanıma ekle</button>
 <div class="iki" id="sec" hidden></div>
@@ -48,6 +49,7 @@ input{width:100%;min-height:48px;font:inherit;border:1px solid var(--line);borde
 <div class="iki" id="bag"></div>
 </div>
 </main>
+<script src="izle.js?v=1"></script>
 <script>
 (async () => {
 const AG = {
@@ -64,6 +66,14 @@ const $ = i => document.getElementById(i), q = new URLSearchParams(location.sear
 const el = (t, o) => Object.assign(document.createElement(t), o), goster = (i, m) => { $(i).textContent = m; $(i).hidden = !m; };
 const ALF = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const onalti = a => /^0x[0-9a-f]{40}$/i.test(a) ? a.slice(2).toLowerCase() : /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(a) ? [...a].reduce((n, c) => n * 58n + BigInt(ALF.indexOf(c)), 0n).toString(16).padStart(50, '0').slice(2, 42) : '';
+const izle = o => { try { if (!window.tpIzle?.adrUygun(q.get('ag'), adr)) return; $('izK').hidden = false; tpIzle.kur($('iz'), { ag: q.get('ag'), adr, ...o }); } catch (e) { console.error(e); } };
+// Solana: tokenın sözleşmesi olmadığı için yalnızca izleme bölümü ve adres gösterilir
+if (q.get('ag') === 'sol-mainnet' && window.tpIzle?.adrUygun('sol-mainnet', adr)) {
+  $('ad').textContent = 'Solana tokeni'; goster('alt', 'Solana'); $('ic').hidden = false; $('adr').textContent = adr; $('ekle').hidden = true;
+  $('bag').append(el('a', { className: 'd', href: 'https://solscan.io/token/' + adr, target: '_blank', rel: 'noopener noreferrer', textContent: 'Solscan\'de aç' }));
+  for (const [i, v] of [['ka', adr], ['kb', location.href]]) { const b = $(i), m = b.textContent; b.onclick = async () => { try { await navigator.clipboard.writeText(v); b.textContent = 'Kopyalandı'; } catch { b.textContent = 'Kopyalanamadı'; } setTimeout(() => { b.textContent = m; }, 1800); }; }
+  izle({ ilk: p => { const s = String(p.baseToken.symbol || ''), n = String(p.baseToken.name || s); $('ad').textContent = n.slice(0, 60); document.title = `${n} (${s})`; goster('alt', `${s} · Solana`); $('harf').textContent = [...s][0] || '?'; $('harf').hidden = false; const u = p.info?.imageUrl; if (/^https:\/\/[^\s"<>]+$/.test(u || '')) { const i = new Image(); i.onload = () => { $('logo').src = u; $('logo').hidden = false; $('harf').hidden = true; }; i.src = u; } } }); return;
+}
 const T = onalti(adr), H = onalti(q.get('h') || '');
 if (!A || !T || !!A.tron !== adr.startsWith('T')) { $('ad').textContent = 'Token bulunamadı'; goster('alt', 'Bağlantı eksik ya da hatalı.'); return; }
 
@@ -84,7 +94,7 @@ let ad, sembol, hane, arz;
 try { [ad, sembol, hane, arz] = await Promise.all([cagir(T, '06fdde03').then(yazi), cagir(T, '95d89b41').then(yazi), cagir(T, '313ce567').then(r => Number(sayi(r))), cagir(T, '18160ddd').then(sayi)]); }
 catch { $('ad').textContent = 'Token okunamadı'; goster('alt', `${A.ad} ağı şu an yanıt vermedi. Sayfayı yenile.`); return; }
 $('ad').textContent = ad; document.title = `${ad} (${sembol})`; goster('alt', `${sembol} · ${A.ad}${A.test ? ' (test ağı)' : ''} · arz ${bicim(Number(arz) / 10 ** hane)}`);
-$('adr').textContent = adr; $('ic').hidden = false; $('harf').textContent = [...sembol][0] || '?'; $('harf').hidden = false;
+izle({ sembol }); $('adr').textContent = adr; $('ic').hidden = false; $('harf').textContent = [...sembol][0] || '?'; $('harf').hidden = false;
 const bagEkle = (m, u) => $('bag').append(el('a', { className: 'd', href: u, target: '_blank', rel: 'noopener noreferrer', textContent: m }));
 bagEkle(A.tron ? 'TronScan\'de aç' : 'Gezginde aç', A.ex + (A.tron ? '/token20/' : '/token/') + adr);
 

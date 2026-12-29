@@ -91,6 +91,7 @@ try {
       for (const ag of ['eth-sepolia', 'bsc-testnet', 'tron-nile', 'sol-devnet']) {
         await s.selectOption('#net', ag); await s.waitForTimeout(700); bak(`${ag} ağına geçiliyor`, await s.locator('#net').inputValue() === ag);
         { await s.locator('#topluNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: Toplu Gönderim açılıyor`, await s.locator('#topluGonderim').isVisible()); }
+        { await s.locator('#izlemeNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: İzleme açılıyor`, await s.locator('#izlemeEkrani').isVisible() && !await s.locator('#topluGonderim').isVisible()); }
         if (ag !== 'sol-devnet') { await s.locator('#kolayNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: Kolaylıklar seçeneği var`, await s.locator('#kolayUret #ko').isVisible() && await s.evaluate(() => !!window.tpKolaylik)); }
       }
     }
