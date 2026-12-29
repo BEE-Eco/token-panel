@@ -71,14 +71,14 @@ const paraBakiye = async (A, a) => A.tron ? BigInt((await istek(A, '/wallet/geta
 const HANE = A => A.tron ? 6 : 18;
 
 // Tron işlemi sayfada kurulur: sunucunun hazırladığı işlem imzalanmaz
-function tronTx(sahip, to, veri, deger, blok, limit, simdi) {
+function tronTx(sahip, to, veri, deger, blok, limit, simdi, isim) {
   const s = hex41(sahip), ref = blok.blockID.slice(16, 32), rb = BigInt(blok.block_header.raw_data.number).toString(16).padStart(16, '0').slice(12), son = simdi + 600000;
   let tur, no, ic, value;
   if (to) {
     tur = 'TriggerSmartContract'; no = 31; ic = byt(1, s) + byt(2, hex41(to)) + say(3, deger) + byt(4, veri);
     value = { owner_address: s, contract_address: hex41(to), data: veri, ...(deger ? { call_value: deger } : {}) };
   } else {
-    const ad = 'TekKisilikLansman'; tur = 'CreateSmartContract'; no = 30;
+    const ad = isim || 'TekKisilikLansman'; tur = 'CreateSmartContract'; no = 30;
     ic = byt(1, s) + byt(2, byt(1, s) + byt(4, veri) + say(6, 100) + yazi(7, ad) + say(8, 10000000));
     value = { owner_address: s, new_contract: { bytecode: veri, consume_user_resource_percent: 100, name: ad, origin_address: s, origin_energy_limit: 10000000 } };
   }
@@ -121,7 +121,7 @@ const neden = c => { try { return c?.startsWith('08c379a0') ? ' Neden: ' + cevir
 // Cüzdana gönderir. Gönderilen işlem ağda beklenmeden önce "kayit" ile saklanır.
 async function gonder(A, c, tx, u, kayit) {
   if (A.tron) {
-    const blok = await istek(A, '/wallet/getnowblock', {}), an = Math.max(Date.now(), blok.block_header.raw_data.timestamp), t = tx.kur ? await tx.kur(blok, Number(u.limit), an) : tronTx(c.adr, tx.to, tx.data.slice(2), Number(tx.value), blok, Number(u.limit), an);
+    const blok = await istek(A, '/wallet/getnowblock', {}), an = Math.max(Date.now(), blok.block_header.raw_data.timestamp), t = tx.kur ? await tx.kur(blok, Number(u.limit), an) : tronTx(c.adr, tx.to, tx.data.slice(2), Number(tx.value), blok, Number(u.limit), an, tx.ad);
     const im = await tronBul().trx.sign(structuredClone(t.tx)), s = im?.signature?.[0]?.replace(/^0x/, '');
     if (!/^[0-9a-f]{130}$/i.test(s || '') || im.txID !== t.tx.txID) throw hata('Cüzdan işlemi imzalamadı. Bu adım yapılmadı.');
     const k = { hash: t.tx.txID, son: t.son, imzali: byt(1, t.tx.raw_data_hex) + byt(2, s.toLowerCase()), ...(tx.to ? {} : { adr: t.adres }) };
@@ -868,6 +868,6 @@ addEventListener('click', e => {
 }, true);
 net.addEventListener('change', () => setTimeout(agDegis, 0));
 setInterval(agDegis, 400); agDegis();
-window.tpTek = { kontrolEt, egri, tronTx, YER, TAKAS, hazirla };
+window.tpTek = { kontrolEt, egri, tronTx, YER, TAKAS, hazirla, dene, gonder, bekle, izinVer, HANE };
 hazirla().then(async () => { for (const k of liste().filter(x => /bekliyor$/.test(x.durum) && (x.hash || x.toplu))) (k.durum === 'bekliyor' ? bitir(k) : tokenBekle(k)).catch(e => { if (!mesgul) hataYaz(e); }); }).catch(() => {});
 })();
