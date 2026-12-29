@@ -85,6 +85,12 @@ bagEkle(A.tron ? 'TronScan\'de aç' : 'Gezginde aç', A.ex + (A.tron ? '/token20
 
 // Adı değişebilen token: alıcı bunu bilsin. Diğer tokenlarda bu soru yanıtsız kalır
 cagir(T, '2b0b5818').then(r => { if (r.length === 64) goster('isim', sayi(r) ? 'Bu tokenın adı kalıcı olarak kilitlendi, artık değiştirilemez.' : 'Bu tokenın adını ve sembolünü sahibi sonradan değiştirebilir. Tokenı adıyla değil adresiyle tanı.'); }).catch(() => {});
+// Süreli isim: ad ve sembol kurulurken yazılan anda bir kez değişir. Alıcı iki adı da görür
+cagir(T, '655570a7').then(async r => {
+  if (r.length !== 64) return; const an = Number(sayi(r)) * 1000, oldu = Date.now() >= an, [a, s] = await Promise.all((oldu ? ['4817b368', '73b92437'] : ['3c17c541', '2a73d366']).map(x => cagir(T, x).then(yazi)));
+  const ne = new Date(an).toLocaleString('tr-TR', { dateStyle: 'long', timeStyle: 'short' });
+  goster('isim', oldu ? `Bu tokenın önceki adı ${a} (${s}) idi. ${ne} tarihinde kendiliğinden değişti, bir daha değişmez.` : `Dikkat: bu tokenın adı ve sembolü ${ne} tarihinde kendiliğinden ${a} (${s}) olacak. Tokenı adıyla değil adresiyle tanı.`);
+}).catch(() => {});
 // Sonradan basılabilen token: arz artabilir
 cagir(T, '2cc6bf37').then(r => { if (r.length === 64) goster('mint', sayi(r) ? 'Mint yetkisi kalıcı olarak kapatıldı, artık yeni token basılamaz.' : 'Dikkat: mint yetkisi açık. Tokenı kuran cüzdan sonradan yeni token basıp arzı artırabilir.'); }).catch(() => {});
 let logo = '';

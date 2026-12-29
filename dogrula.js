@@ -41,7 +41,7 @@ async function sourcify(A, adr, s, hash) {
 async function kurulusDegeri(A, k, s) {
   const h = k?.kurHash && await rpc(A, 'eth_getTransactionByHash', k.kurHash), d = (h?.input || '').replace(/^0x/, ''); if (s.J.kod && d.startsWith(s.J.kod)) return d.slice(s.J.kod.length);
   if (!k?.f?.sahip) return ''; const f = k.f, ond = f.ondalik ?? f.dt, sahip = s.eski && k.fab ? k.fab : f.sahip;
-  return E.AbiCoder.defaultAbiCoder().encode(['string', 'string', 'uint8', 'uint256', 'address', 'string', ...(f.mint ? ['bool'] : [])], [f.ad, f.sembol, ond, f.birim || String(BigInt(f.arz) * 10n ** BigInt(ond)), sahip, f.bilgi || '', ...(f.mint ? [!!f.deg] : [])]).slice(2);
+  return E.AbiCoder.defaultAbiCoder().encode(['string', 'string', 'uint8', 'uint256', 'address', 'string', ...(f.sureli ? ['string', 'string', 'uint256'] : f.mint ? ['bool'] : [])], [f.sureli?.ilkAd || f.ad, f.sureli?.ilkSembol || f.sembol, ond, f.birim || String(BigInt(f.arz) * 10n ** BigInt(ond)), sahip, f.bilgi || '', ...(f.sureli ? [f.sureli.ad, f.sureli.sembol, f.sureli.saat] : f.mint ? [!!f.deg] : [])]).slice(2);
 }
 // { tamam } | { guid } | { neden }
 const esCevap = r => { const m = String(r.j?.result ?? r.j?.message ?? 'HTTP ' + r.kod); return /already verified|pass - verified/i.test(m) ? { tamam: 1 } : /pending|in progress|queue/i.test(m) ? { bekle: 1 } : { neden: m.slice(0, 160) }; };

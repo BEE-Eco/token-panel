@@ -14,6 +14,23 @@ const YER = 'tp-isim', liste = () => { try { const l = JSON.parse(localStorage.g
 const kaydet = k => { try { localStorage.setItem(YER, JSON.stringify([k, ...liste().filter(x => x.no !== k.no)].slice(0, 50))); } catch { } };
 const islemBag = k => { const A = agBul(k.ag); return disBag('İşlemi aç', A.sol ? `https://explorer.solana.com/tx/${k.hash}${A.ek}` : A.ex + (A.tron ? '/transaction/' : '/tx/') + k.hash); };
 
+/* ---------- zamanlanan isimler ---------- */
+// Solana'da ve "isim sonradan değiştirilebilsin" tokenlarında ağ adı kendiliğinden değiştiremez: süre dolunca panel hatırlatır, sahibi tek onay verir
+const PYER = 'tp-isim-plan', planlar = () => { try { const l = JSON.parse(localStorage.getItem(PYER)); return Array.isArray(l) ? l : []; } catch { return []; } };
+const planYaz = l => { try { localStorage.setItem(PYER, JSON.stringify(l.slice(0, 100))); return true; } catch { return false; } };
+const planBul = (ag, adr) => planlar().find(p => p.ag === ag && p.adr === adr), planSil = (ag, adr) => { planYaz(planlar().filter(p => !(p.ag === ag && p.adr === adr))); bildirCiz(); };
+const zaman = t => new Date(t).toLocaleString('tr-TR', { dateStyle: 'long', timeStyle: 'short' });
+function bildirCiz() {
+  let k = document.getElementById('isimPlan'); const l = planlar().filter(p => p.an <= Date.now() && agBul(p.ag)); if (!l.length) { k?.remove(); return; }
+  if (!k) { k = el('div', { id: 'isimPlan' }); k.setAttribute('role', 'status'); k.style.cssText = 'position:fixed;left:16px;right:16px;bottom:16px;z-index:40;max-width:560px;margin:0 auto;max-height:50vh;overflow:auto;background:var(--card,#fff);color:var(--ink,#0b1f4b);border:2px solid #e0115f;border-radius:14px;padding:14px 16px;box-shadow:0 8px 30px #0005;overflow-wrap:anywhere'; document.body.append(k); }
+  k.replaceChildren(...l.map(p => {
+    const d = el('button', { type: 'button', textContent: 'Şimdi değiştir' }), s = el('button', { type: 'button', textContent: 'Vazgeç' }), r = el('div', {}, d, s); r.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin:8px 0';
+    d.onclick = () => ac({ ag: p.ag, adr: p.adr }); s.onclick = () => planSil(p.ag, p.adr);
+    return el('div', {}, el('b', { textContent: 'Süreli ismin zamanı geldi. ' }), `${p.eski} → ${p.ad} (${p.sembol}), ${agBul(p.ag).ad}. Cüzdanında bir onay gerekiyor.`, r);
+  }));
+}
+setInterval(bildirCiz, 60000); setTimeout(bildirCiz, 3000);
+
 /* ---------- ağ ---------- */
 async function oku(A, to, ad) {
   const data = I.encodeFunctionData(ad, []);
@@ -25,7 +42,12 @@ async function oku(A, to, ad) {
 async function durum(A, adr) {
   const [ad, sembol] = await Promise.all([oku(A, adr, 'name'), oku(A, adr, 'symbol')]);
   try { const [sahip, kilitli] = await Promise.all([oku(A, adr, 'isimSahibi'), oku(A, adr, 'isimKilitli')]); return { ad, sembol, sahip: sahip.toLowerCase(), kilitli }; }
-  catch (e) { if (!e.bos) throw e; return { ad, sembol, kilitli: true, neden: 'Bu token, isim değiştirme seçeneği olmadan kurulmuş. Adı kontratta kalıcıdır, kimse değiştiremez.' }; }
+  catch (e) {
+    if (!e.bos) throw e;
+    try { const an = Number(await oku(A, adr, 'isimDegisimAni')) * 1000, oldu = Date.now() >= an, [a, s] = await Promise.all(oldu ? [ad, sembol] : [oku(A, adr, 'sonrakiAd'), oku(A, adr, 'sonrakiSembol')]);
+      return { ad, sembol, kilitli: true, neden: oldu ? 'Bu token süreli isimle kurulmuştu, adı değişti. Artık kimse değiştiremez.' : `Bu token süreli isimle kurulmuş. ${zaman(an)} tarihinde kendiliğinden ${a} (${s}) olacak. Elle değiştirilemez.` }; } catch (x) { if (!x.bos) throw x; }
+    return { ad, sembol, kilitli: true, neden: 'Bu token, isim değiştirme seçeneği olmadan kurulmuş. Adı kontratta kalıcıdır, kimse değiştiremez.' };
+  }
 }
 const RET = 'Ağ bu işlemi kabul etmedi. Hiçbir şey değişmedi.';
 // Base, işlem ücretine ek olarak Ethereum'a yazılan veri için de ücret alır. Oynayabildiği için iki katı ayrılır
@@ -168,16 +190,23 @@ async function ac(t) {                       // t: { ag, adr }
   const form = () => {
     const simdi = satir('Şu anki isim:', `${h.ad} (${h.sembol})`);
     if (h.kilitli) { ic.replaceChildren(simdi, el('p', { textContent: h.neden || 'İsim kalıcı olarak kilitli, artık kimse değiştiremez.' })); return; }
-    const a = el('input', { id: 'isA', maxLength: A.sol ? 32 : 50, autocomplete: 'off', value: h.ad }), s = el('input', { id: 'isS', maxLength: A.sol ? 10 : 12, autocomplete: 'off', value: h.sembol });
+    const plan = planBul(t.ag, adr), a = el('input', { id: 'isA', maxLength: A.sol ? 32 : 50, autocomplete: 'off', value: plan?.ad ?? h.ad }), s = el('input', { id: 'isS', maxLength: A.sol ? 10 : 12, autocomplete: 'off', value: plan?.sembol ?? h.sembol }), sa = el('input', { id: 'isZ', inputMode: 'numeric', maxLength: 4, autocomplete: 'off', placeholder: 'Boş bırak: hemen değişir' });
     const devam = dg('Devam', () => calis(async () => {
       const ad = a.value.trim(), sembol = s.value.trim(); if (!ad || !sembol) throw hata('Adı ve sembolü yaz.');
       // Metaplex sınırı karakter değil bayt sayar: ad 32, sembol 10
       if (h.kayit && (utf(ad).length > 32 || utf(sembol).length > 10)) throw hata(`${utf(ad).length > 32 ? 'Ad' : 'Sembol'} çok uzun. ş, ğ, ı gibi Türkçe harfler iki karakter yer tutar, emojiler daha fazla.`);
       if (ad === h.ad && sembol === h.sembol) throw hata('Yeni isim eskisiyle aynı.');
+      const saat = sa.value.trim();
+      if (saat) {
+        if (!/^\d{1,4}$/.test(saat) || +saat < 1 || +saat > 8760) throw hata('Süreyi saat olarak yaz: 1 ile 8760 (1 yıl) arasında tam sayı.');
+        const an = Date.now() + saat * 3600000; if (!planYaz([{ ag: t.ag, adr, eski: `${h.ad} (${h.sembol})`, ad, sembol, an }, ...planlar().filter(p => !(p.ag === t.ag && p.adr === adr))])) throw hata('Tarayıcının kayıt alanı dolu ya da kapalı, plan kaydedilemedi.');
+        bildirCiz(); form(); yaz(`Planlandı: ${zaman(an)}. O zaman bu tarayıcıda paneli açınca haber verilir, cüzdanında bir onayla değişir.`); return;
+      }
       await hazirla('isimDegistir', [ad, sembol], p => [satir('Eski:', `${h.ad} (${h.sembol})`), satir('Yeni:', `${ad} (${sembol})`), satir('Ağ ücreti:', p.ucret), el('p', { textContent: `Değişiklik zincirde kalıcı olarak görünür. ${A.tron ? 'TronScan' : A.sol ? 'Solscan' : 'Etherscan gibi tarayıcılar'}, borsa siteleri ve cüzdanlar eski ismi bir süre ya da kalıcı olarak göstermeye devam edebilir.` })], 'İsmi değiştir', `${ad} (${sembol})`);
     }), 'a');
-    a.onkeydown = s.onkeydown = e => { if (e.key === 'Enter') devam.click(); };
-    ic.replaceChildren(simdi, el('label', { htmlFor: 'isA', textContent: 'Yeni ad' }), el('div', { className: 'r', style: 'margin-top:0' }, a), el('label', { htmlFor: 'isS', textContent: 'Yeni sembol' }), el('div', { className: 'r', style: 'margin-top:0' }, s), el('div', { className: 'r' }, devam,
+    a.onkeydown = s.onkeydown = sa.onkeydown = e => { if (e.key === 'Enter') devam.click(); };
+    const planNot = plan ? [el('p', {}, el('b', { textContent: 'Planlanan: ' }), `${plan.ad} (${plan.sembol}), ${zaman(plan.an)}`), el('div', { className: 'r' }, dg('Planı sil', () => { if (mesgul) return; planSil(t.ag, adr); yaz('Plan silindi.'); form(); }))] : [];
+    ic.replaceChildren(simdi, ...planNot, el('label', { htmlFor: 'isA', textContent: 'Yeni ad' }), el('div', { className: 'r', style: 'margin-top:0' }, a), el('label', { htmlFor: 'isS', textContent: 'Yeni sembol' }), el('div', { className: 'r', style: 'margin-top:0' }, s), el('label', { htmlFor: 'isZ', textContent: 'Kaç saat sonra? (isteğe bağlı)' }), el('div', { className: 'r', style: 'margin-top:0' }, sa), el('p', { className: 's', textContent: 'Saat yazarsan plan yalnızca bu tarayıcıda saklanır. Ağ bunu kendiliğinden yapamaz: süre dolunca panel açıkken hatırlatılır, sen onaylayınca değişir.' }), el('div', { className: 'r' }, devam,
       dg('İsmi kalıcı kilitle', () => calis(() => hazirla('ismiKilitle', [], p => [satir('Kalacak isim:', `${h.ad} (${h.sembol})`), satir('Ağ ücreti:', p.ucret), el('p', {}, el('b', { textContent: 'Geri alınamaz. Sen dahil kimse ismi bir daha değiştiremez.' + (A.sol ? ' Logo ve açıklama adresi de aynı kayıtta olduğu için onlar da kilitlenir.' : '') }))], 'Kalıcı olarak kilitle', '')))));
   };
   const hazirla = async (fn, arg, ozet, dugme, yeni) => {
@@ -197,6 +226,7 @@ async function ac(t) {                       // t: { ag, adr }
     if (k.durum === 'olmadi') { yaz('İşlem ağda gerçekleşmedi, isim değişmedi. Yalnızca ağ ücreti gitmiş olabilir.', 1); ic.replaceChildren(el('div', { className: 'r' }, islemBag(k), dg('Yeniden dene', basla))); return; }
     // Sunucu bir iki blok geriden gelebilir: beklenen sonuç görünene kadar yeniden okunur
     let oldu = false; for (let n = 0; n < 6 && !oldu; n++) { await oku_().then(() => { oldu = k.is === 'ismiKilitle' ? h.kilitli : `${h.ad} (${h.sembol})` === k.yeni; }).catch(() => {}); if (!oldu) await bek(2000); }
+    const pl = planBul(t.ag, adr); if (oldu && pl && (k.is === 'ismiKilitle' || k.yeni === `${pl.ad} (${pl.sembol})`)) planSil(t.ag, adr);
     ic.replaceChildren(el('div', { className: 'r' }, islemBag(k)));
     yaz(!oldu ? 'İşlem onaylandı ama yeni durum ağdan henüz okunamadı. Pencereyi biraz sonra yeniden aç.' : k.is === 'ismiKilitle' ? 'İsim kalıcı olarak kilitlendi.' : `İsim değişti: ${k.yeni}`);
   };
@@ -207,7 +237,7 @@ async function ac(t) {                       // t: { ag, adr }
   const basla = () => calis(async () => { yaz('Ağdan okunuyor...'); await oku_(); yaz(''); form(); });
   await calis(async () => {
     if (A.sol && !window.tpSol) throw hata('Solana dosyası yüklenemedi. Sayfayı yenileyip yeniden dene.');
-    yaz('Ağdan okunuyor...'); E ||= await T.ethers(); I ||= new E.Interface(['function name() view returns (string)', 'function symbol() view returns (string)', 'function isimSahibi() view returns (address)', 'function isimKilitli() view returns (bool)', 'function isimDegistir(string,string)', 'function ismiKilitle()']);
+    yaz('Ağdan okunuyor...'); E ||= await T.ethers(); I ||= new E.Interface(['function name() view returns (string)', 'function symbol() view returns (string)', 'function isimSahibi() view returns (address)', 'function isimKilitli() view returns (bool)', 'function isimDegistir(string,string)', 'function ismiKilitle()', 'function isimDegisimAni() view returns (uint256)', 'function sonrakiAd() view returns (string)', 'function sonrakiSembol() view returns (string)']);
     const b = liste().find(x => x.ag === t.ag && x.adr === adr && !/^(mint|basimiKapat)$/.test(x.is) && x.durum === 'bekliyor' && x.hash); if (b) { await sonucla(b, 2); if (b.durum === 'bekliyor') { bekleyen(b); return; } }
     await oku_(); yaz(''); form();
   });
