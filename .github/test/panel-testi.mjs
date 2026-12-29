@@ -90,7 +90,7 @@ try {
       bak('Adres arama çalışıyor', buldu);
       for (const ag of ['eth-sepolia', 'bsc-testnet', 'tron-nile', 'sol-devnet']) {
         await s.selectOption('#net', ag); await s.waitForTimeout(700); bak(`${ag} ağına geçiliyor`, await s.locator('#net').inputValue() === ag);
-        if (ag !== 'sol-devnet') { await s.locator('#topluNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: Toplu Gönderim açılıyor`, await s.locator('#topluGonderim').isVisible()); }
+        { await s.locator('#topluNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: Toplu Gönderim açılıyor`, await s.locator('#topluGonderim').isVisible()); }
       }
     }
     son('index.html'); }
