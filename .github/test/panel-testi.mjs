@@ -85,6 +85,18 @@ try {
         await s.locator(`nav a[href="#${h}"]`).first().click(); await s.waitForTimeout(400);
         bak(`"${h}" sayfası açılıyor`, await s.locator(`#v-${h}`).isVisible());
       }
+      // Kayıt yedeği: indirilen dosya şifreli, süren işlem ve gizli anahtar dışarıda, silinen kayıt geri geliyor
+      await s.locator('nav a[href="#tokenler"]').first().click(); await s.waitForTimeout(800);
+      bak('Kayıt yedeği kutusu görünüyor', await s.locator('#yedekKutu').isVisible());
+      { const X = '0x' + 'ab'.repeat(20);
+        await s.evaluate(X => { localStorage.setItem('tp-izle-ek', JSON.stringify([{ ag: 'eth-main', adr: X }])); localStorage.setItem('tp-yak', JSON.stringify([{ no: '1-a', ag: 'eth-main', adr: X, durum: 'bekliyor' }])); localStorage.setItem('tp:rpc:deneme', 'GIZLI'); }, X);
+        const [d] = await Promise.all([s.waitForEvent('download', { timeout: 15000 }), s.click('#yedekKutu #in')]), yol = await d.path(), ham = fs.readFileSync(yol, 'utf8');
+        bak('Yedek dosyası şifreli', JSON.parse(ham).tur === 'token-paneli-yedek' && !ham.includes(X));
+        const ic = await s.evaluate(() => { const t = JSON.stringify(window.tpYedek.topla().kayit); for (const k of ['tp-izle-ek', 'tp-yak', 'tp:rpc:deneme']) localStorage.removeItem(k); return t; });
+        bak('Süren işlem ve gizli kayıt yedeğe girmiyor', !ic.includes('tp-yak') && !ic.includes('GIZLI'));
+        await s.locator('#yedekKutu #do').setInputFiles({ name: 'yedek.json', mimeType: 'application/json', buffer: Buffer.from(ham) });
+        bak('Yedek geri yükleniyor', await s.waitForFunction(X => (localStorage.getItem('tp-izle-ek') || '').includes(X), X, { timeout: 15000 }).then(() => true, () => false));
+        await s.evaluate(() => localStorage.removeItem('tp-izle-ek')); }
       await s.click('nav a[href="#adres"]'); await s.fill('#g-pre', 'a'); await s.click('#b-grind');
       const buldu = await s.waitForFunction(() => /\ba[1-9A-HJ-NP-Za-km-z]{31,43}\b/.test(document.querySelector('#v-adres').innerText), null, { timeout: 40000 }).then(() => true, () => false);
       bak('Adres arama çalışıyor', buldu);
