@@ -26,6 +26,7 @@ Tarayıcıda çalışan token üretme ve yönetme paneli. Solana, Ethereum, Base
 | `dogrula.js` | Kaynak kodu doğrulama (Sourcify, Etherscan, TronScan) |
 | `karsilik.js` | Karşılık Göstergesi |
 | `izle.js`, `izleme.js` | Canlı fiyat ve işlemler, İzleme ekranı |
+| `logo.js` | Logoları tarayıcıda saklama ve en hızlı sunucudan getirme (`token.html` de kullanır) |
 | `yedek.js` | Kayıtları indirme ve geri yükleme |
 | `cuzdan.js` | WalletConnect ve telefonda cüzdan bağlama |
 | `entegre.js` | Panel ile Satış Botu arasındaki token listesi |

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Token</title>
 <link rel="icon" href="simge/192.png">
+<link rel="preconnect" href="https://gateway.pinata.cloud" crossorigin>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#eef1f7,#070f26);--card:light-dark(#fff,#0f1b3d);--ink:light-dark(#0b1f4b,#e8ecf7);--mut:light-dark(#5a6788,#9aa6c6);--line:light-dark(#d0d8e8,#2a3a68);--acc:#e0115f}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
@@ -49,6 +50,7 @@ input{width:100%;min-height:48px;font:inherit;border:1px solid var(--line);borde
 <div class="iki" id="bag"></div>
 </div>
 </main>
+<script src="logo.js?v=1"></script>
 <script src="izle.js?v=2"></script>
 <script>
 (async () => {
@@ -90,6 +92,12 @@ const sayi = r => BigInt('0x' + r.slice(0, 64)), yazi = r => { const n = Number(
 const bicim = (n, h = 4) => { if (!n) return '0'; const b = Math.abs(n) < 1 ? Math.min(20, h - 1 - Math.floor(Math.log10(Math.abs(n)))) : Math.abs(n) < 1000 ? h : 0; return n.toLocaleString('tr-TR', { maximumFractionDigits: b }); };
 const ipfs = u => { const h = /^ipfs:\/\/(\w{46,})$/.exec(u || '')?.[1]; return h ? GECIT + h : ''; }, web = u => /^https:\/\/[^\s"<>]+$/.test(u || '') ? u : '';
 
+// Logo sunucusu ara sıra geç yanıt verir: bilgi ve resim birkaç kez denenir
+const bek = s => new Promise(r => setTimeout(r, s)), yenile = async f => { for (let n = 0; ; n++) try { return await f(); } catch (e) { if (n > 2) throw e; await bek(1500 * (n + 1)); } };
+// Bilgi ve logo, ad ile arz beklenmeden istenir. Bağlantıdaki logo (l) yalnızca önden iner: ekrana ağdaki bilginin gösterdiği logo konur
+const L = window.tpLogo, onden = L.kimlik('ipfs://' + (q.get('l') || '')); if (onden) L.getir(onden).catch(() => {});
+const bilgiHam = yenile(() => cagir(T, 'e8a3d485')).then(yazi).then(u => { const h = L.kimlik(u); return h ? yenile(() => L.bilgi(h)) : null; }).then(b => { const h = L.kimlik(b?.image); if (h) L.getir(h).catch(() => {}); return b; }); bilgiHam.catch(() => {});
+
 let ad, sembol, hane, arz;
 try { [ad, sembol, hane, arz] = await Promise.all([cagir(T, '06fdde03').then(yazi), cagir(T, '95d89b41').then(yazi), cagir(T, '313ce567').then(r => Number(sayi(r))), cagir(T, '18160ddd').then(sayi)]); }
 catch { $('ad').textContent = 'Token okunamadı'; goster('alt', `${A.ad} ağı şu an yanıt vermedi. Sayfayı yenile.`); return; }
@@ -109,11 +117,9 @@ cagir(T, '655570a7').then(async r => {
 // Sonradan basılabilen token: arz artabilir
 cagir(T, '2cc6bf37').then(r => { if (r.length === 64) goster('mint', sayi(r) ? 'Mint yetkisi kalıcı olarak kapatıldı, artık yeni token basılamaz.' : 'Dikkat: mint yetkisi açık. Tokenı kuran cüzdan (ve yetki verdiği kişiler) sonradan yeni token basıp arzı artırabilir.'); }).catch(() => {});
 let logo = '';
-// Logo sunucusu ara sıra geç yanıt verir: bilgi ve resim birkaç kez denenir
-const bek = s => new Promise(r => setTimeout(r, s)), yenile = async f => { for (let n = 0; ; n++) try { return await f(); } catch (e) { if (n > 2) throw e; await bek(1500 * (n + 1)); } };
-const resim = u => yenile(() => new Promise((t, o) => { const i = new Image(); i.onload = t; i.onerror = o; i.src = u; })).then(() => { $('logo').src = u; $('logo').hidden = false; $('harf').hidden = true; }).catch(() => {});
-const bilgi = yenile(() => cagir(T, 'e8a3d485')).then(yazi).then(u => ipfs(u)).then(async u => {
-  if (!u) return; const b = await yenile(async () => { const y = await fetch(u, { signal: AbortSignal.timeout(20000) }); if (!y.ok) throw 0; return y.json(); }); logo = ipfs(b.image);
+const resim = u => yenile(async () => { const a = await L.getir(L.kimlik(u)); await new Promise((t, o) => { const i = new Image(); i.onload = t; i.onerror = o; i.src = a; }); return a; }).then(a => { $('logo').src = a; $('logo').hidden = false; $('harf').hidden = true; }).catch(() => {});
+const bilgi = bilgiHam.then(b => {
+  if (!b) return; logo = ipfs(b.image);
   if (logo) resim(logo);
   if (typeof b.description === 'string') goster('ac', b.description.slice(0, 500));
   for (const [m, x] of [['Site', b.external_link], ['X', b.links?.x], ['Telegram', b.links?.telegram]]) if (web(x)) bagEkle(m, x);
