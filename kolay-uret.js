@@ -365,6 +365,7 @@ async function pinle(j, dosya, ad) {
   if (y.status === 401 || y.status === 403) throw hata('Pinata anahtarı kabul edilmedi. Yeni anahtarı yapıştırıp yeniden dene. Token oluşturulmadı.', { pin: true });
   const h = y.ok && (await y.json()).IpfsHash;
   if (!/^[A-Za-z0-9]{40,80}$/.test(h || '')) throw hata('Logo yüklenemedi. Biraz sonra yeniden dene. Token oluşturulmadı.');
+  window.tpLogo?.yeni(h, dosya);
   return h;
 }
 let sonYuk = null;                           // aynı bilgiler ikinci denemede yeniden yüklenmez
@@ -479,7 +480,7 @@ async function logoHazirla(d) {
   if (!/^image\//.test(d.type)) return d;
   let i; try { i = await createImageBitmap(d); } catch { return d; }
   const kisa = Math.min(i.width, i.height), uzun = Math.max(i.width, i.height);
-  if (kisa === uzun && uzun <= 512 && d.size <= 1048576 && /^image\/(png|jpeg)$/.test(d.type)) return d;
+  if (kisa === uzun && uzun <= 512 && d.size <= 153600 && /^image\/(png|jpeg)$/.test(d.type)) return d;
   const kirp = uzun <= kisa * 1.25, n = Math.min(256, kirp ? kisa : uzun), k = n / (kirp ? kisa : uzun), c = el('canvas', { width: n, height: n }), x = c.getContext('2d', { willReadFrequently: true });
   if (!kirp) { x.drawImage(i, 0, 0, 1, 1, 0, 0, 1, 1); const [r, g, b, a] = x.getImageData(0, 0, 1, 1).data; x.clearRect(0, 0, n, n); if (a > 250) { x.fillStyle = `rgb(${r},${g},${b})`; x.fillRect(0, 0, n, n); } }
   x.imageSmoothingQuality = 'high'; x.drawImage(i, (n - i.width * k) / 2, (n - i.height * k) / 2, i.width * k, i.height * k);
@@ -567,6 +568,8 @@ const botKaydet = (bot, adr, ad, no) => { try { const l = JSON.parse(localStorag
 const botDugme = (bot, adr, ad, no) => { botKaydet(bot, adr, ad, no); return el('a', { className: 'b', href: new URL(`satis.html#bot=${bot}&token=${adr}`, document.baseURI).href, target: '_blank', rel: 'noopener', textContent: 'Satış botuna gönder' }); };
 // Logonun açılacağı adres. ipfs.io bazı tarayıcılarda açılmıyor; dosya Pinata'da durduğu için oradan verilir (eski kayıtlar da çevrilir)
 const GECIT = 'https://gateway.pinata.cloud/ipfs/', logoAdresi = u => String(u || '').replace('https://ipfs.io/ipfs/', GECIT);
+// Listelerdeki logo: logo.js varsa kayıttan ya da en hızlı sunucudan gelir
+const logoResim = u => { const i = el('img', { alt: '' }), a = logoAdresi(u); if (window.tpLogo) return window.tpLogo.bagla(i, a); i.loading = 'lazy'; i.src = a; return i; };
 const TRONNOT = 'TronScan yeni tokenı yaklaşık 15 dakikada kaydeder. Sayfayı açık bırak: kaydolunca haber verilir ve TronLink\'e ekleme penceresi açılır.';
 /* ---------- TronScan: kayıt takibi, logo formu, kod doğrulama ---------- */
 const TSAPI = { 'tron-main': 'https://apilist.tronscanapi.com/api', 'tron-nile': 'https://nileapi.tronscan.org/api' };
@@ -584,7 +587,8 @@ async function tronscanIzle(ag, adr, t, bildir, bos = () => true) {
   }
 }
 // Token sayfası: şifresiz açılır, token bilgisini zincirden okur, tek dokunuşla cüzdana logosuyla ekletir
-const tokenSayfasi = (ag, adr, havuz) => new URL(`token.html?ag=${ag}&t=${adr}${havuz ? '&h=' + havuz : ''}`, document.baseURI).href;
+// l: logonun IPFS kimliği. Sayfa logoyu baştan indirmeye başlar ama ancak tokenın ağdaki bilgisi aynı logoyu gösterirse ekrana koyar
+const tokenSayfasi = (ag, adr, havuz) => { let l = ''; try { l = window.tpLogo?.kimlik(logoAdresi(uretilenLogo(ag, adr))) || ''; } catch { } return new URL(`token.html?ag=${ag}&t=${adr}${havuz ? '&h=' + havuz : ''}${l ? '&l=' + l : ''}`, document.baseURI).href; };
 const kopDugme = (m, v) => { const b = el('button', { type: 'button', textContent: m }); b.onclick = async () => { try { await navigator.clipboard.writeText(v); b.textContent = 'Kopyalandı'; } catch { b.textContent = 'Kopyalanamadı'; } setTimeout(() => { b.textContent = m; }, 1500); }; return b; };
 const disBag = (m, h) => el('a', { className: 'b', href: h, target: '_blank', rel: 'noopener', textContent: m });
 const logoDugme = (t, px) => { const l = el('button', { type: 'button', textContent: `${px}×${px} logoyu indir` }); l.onclick = async () => { l.disabled = true; try { const y = await fetch(logoAdresi(t.logo), { signal: AbortSignal.timeout(20000) }); if (!y.ok) throw 0; indir(`${t.sembol}-${px}.png`, await logoBoy(await y.blob(), px)); l.textContent = 'İndirildi'; } catch { l.textContent = 'İndirilemedi, yeniden dene'; } l.disabled = false; }; return l; };
@@ -833,7 +837,7 @@ function listeCiz() {
   satirTemizle(); const l = liste(); $('lk').hidden = !l.length;
   $('l').replaceChildren(...l.map(k => {
     const A = AG[k.ag]; if (!A) return '';
-    const s = el('div', { className: 't' }, ...(k.f.logo ? [el('img', { src: logoAdresi(k.f.logo), alt: '', loading: 'lazy' })] : []), el('b', { textContent: `${k.f.ad} (${k.f.sembol})` }), el('div', { className: 's', textContent: `${A.ad}, arz ${BigInt(k.f.arz).toLocaleString('tr-TR')}` }));
+    const s = el('div', { className: 't' }, ...(k.f.logo ? [logoResim(k.f.logo)] : []), el('b', { textContent: `${k.f.ad} (${k.f.sembol})` }), el('div', { className: 's', textContent: `${A.ad}, arz ${BigInt(k.f.arz).toLocaleString('tr-TR')}` }));
     if (k.durum !== 'tamam') { s.append(el('div', { textContent: k.durum === 'olmadi' ? 'Oluşmadı.' : 'Sonucu bekleniyor...' })); if (k.durum === 'olmadi') s.append(listeDugme(k.ag, '', k.f.sembol, k.no)); return s; }
     const adr = goster(A, k.adr), kop = el('button', { type: 'button', textContent: 'Adresi kopyala' });
     kop.onclick = async () => { try { await navigator.clipboard.writeText(adr); kop.textContent = 'Kopyalandı'; } catch { kop.textContent = 'Kopyalanamadı, elle seç'; } setTimeout(() => { kop.textContent = 'Adresi kopyala'; }, 2000); };
@@ -992,7 +996,7 @@ ana.after(kk); setInterval(kontratCiz, 400);
 // Transfer ekranı, başka bir menü açılırken diğer ekranların dinleyicilerinden önce kapanmalı
 addEventListener('click', e => { const a = e.target.closest?.('nav a'); if (a && a.id !== 'transferNav' && a.id !== 'botNav') window.tpTransfer?.kapat(); if (a && a.id !== 'topluNav' && a.id !== 'botNav') window.tpToplu?.kapat(); if (a && a.id !== 'izlemeNav' && a.id !== 'botNav') window.tpIzleme?.kapat(); }, true);
 addEventListener('tp-liste', () => { if (E) listeCiz(); });
-window.tpKolay = { sureYaz, sureOku, sureliOku, SURENOT, yetkiDugme, kaynakBul, satirlar, indir, TSAPI, isimKaydet, isimYukle, isimDugme, MINTNOT, listeDugme, kaldirildi, kaldirVeBildir, uretilenler, uretilenLogo, goster, tCoz, kontratDugme, tronSatir, tronSec, tronSay, adresKutu, adresAra, kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan: tron => !!(tron ? window.tpCuzdan?.tron() && tronCuzdan() === window.tpCuzdan.tron() : !evmler.size && !window.ethereum && window.tpCuzdan?.evm()), enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
+window.tpKolay = { sureYaz, sureOku, sureliOku, SURENOT, yetkiDugme, kaynakBul, satirlar, indir, TSAPI, isimKaydet, isimYukle, isimDugme, MINTNOT, listeDugme, kaldirildi, kaldirVeBildir, uretilenler, uretilenLogo, goster, tCoz, kontratDugme, tronSatir, tronSec, tronSay, adresKutu, adresAra, kopDugme, tokenSayfasi, basvuruKutu, disBag, uzakCuzdan: tron => !!(tron ? window.tpCuzdan?.tron() && tronCuzdan() === window.tpCuzdan.tron() : !evmler.size && !window.ethereum && window.tpCuzdan?.evm()), enerji, tronscanIzle, tronscanKutu, logoSakla, GECIT, logoAdresi, logoResim, logoKural, logoBagla, evmUcret, dogrula, evmAdi, evmSec, evmSayi: () => evmler.size, TRONNOT, cuzdanaEkle, T_jwt, kurulum, tronIslem, botDugme, AG, agAnahtar, bek, hata, istek, rpc, bagla, tronBul, tronAdi, tGoster, sayiYaz, kur, byt, say, yazi, pinVar, pinOku, pinYaz, pinle,
   stil: kok.querySelector('style').textContent.replace('#uret{', '#yok{'), ethers: async () => { await yukle(); return E; } };
 // Cüzdan uygulamasının içinde açılınca aynı ağ ve ekranla başlar
 { const q = new URLSearchParams(location.search), ag = q.get('ag'), e = q.get('ekran'); if (AG[ag]) { history.replaceState(null, '', location.pathname + (/^(solo|dbc)$/.test(e) ? '#' + e : '')); const o = [...net.options].find(x => agAnahtar(x.textContent) === ag); if (o && agAnahtar() !== ag) { net.value = o.value; net.dispatchEvent(new Event('change', { bubbles: true })); } } }
@@ -1019,7 +1023,7 @@ window.fetch = function (i, o) {
   return y;
 };
 // async: false: dosyalar yazıldıkları sırayla çalışır
-document.head.append(el('script', { src: 'cuzdan.js?v=5', async: false }), el('script', { src: 'entegre.js?v=3', async: false }), el('script', { src: 'egri-lansman.js?v=13', async: false }), el('script', { src: 'karsilik.js?v=3', async: false }), el('script', { src: 'tek-kisilik.js?v=42', async: false }), el('script', { src: 'transfer.js?v=1', async: false }), el('script', { src: 'yak.js?v=2', async: false }), el('script', { src: 'isim.js?v=6', async: false }), el('script', { src: 'dogrula.js?v=5', async: false }), el('script', { src: 'basim.js?v=1', async: false }), el('script', { src: 'toplu.js?v=3', async: false }), el('script', { src: 'kolaylik.js?v=1', async: false }), el('script', { src: 'izle.js?v=2', async: false }), el('script', { src: 'izleme.js?v=1', async: false }), el('script', { src: 'test-iste.js?v=1', async: false }), el('script', { src: 'yedek.js?v=1', async: false }));
+document.head.append(el('script', { src: 'logo.js?v=1', async: false }), el('script', { src: 'cuzdan.js?v=5', async: false }), el('script', { src: 'entegre.js?v=3', async: false }), el('script', { src: 'egri-lansman.js?v=13', async: false }), el('script', { src: 'karsilik.js?v=3', async: false }), el('script', { src: 'tek-kisilik.js?v=43', async: false }), el('script', { src: 'transfer.js?v=1', async: false }), el('script', { src: 'yak.js?v=2', async: false }), el('script', { src: 'isim.js?v=6', async: false }), el('script', { src: 'dogrula.js?v=5', async: false }), el('script', { src: 'basim.js?v=1', async: false }), el('script', { src: 'toplu.js?v=3', async: false }), el('script', { src: 'kolaylik.js?v=1', async: false }), el('script', { src: 'izle.js?v=2', async: false }), el('script', { src: 'izleme.js?v=1', async: false }), el('script', { src: 'test-iste.js?v=1', async: false }), el('script', { src: 'yedek.js?v=1', async: false }));
 // Süresi dolan tokenların yeni adı ağdan okunur, panel kaydına yazılır
 async function sureliBak() {
   for (const k of liste().filter(x => x.f?.sureli && x.durum === 'tamam' && x.adr && !(x.f.ad === x.f.sureli.ad && x.f.sembol === x.f.sureli.sembol) && Date.now() >= (parseInt(x.no) || 0) + x.f.sureli.sn * 1000)) try {

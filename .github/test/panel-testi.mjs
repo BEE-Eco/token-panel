@@ -62,7 +62,13 @@ try {
       const t = new W.Transaction({ feePayer: k.publicKey, recentBlockhash: k.publicKey.toBase58() }).add(T.createBurnCheckedInstruction(k.publicKey, k.publicKey, k.publicKey, 5n, 6, [], T.TOKEN_2022_PROGRAM_ID)); t.sign(k);
       return t.verifySignatures() && !!M.pack && Object.keys(G).length > 0 && !!dl.default && !!new cp.CpAmm(c) && !!new S.DynamicBondingCurveClient(c, 'confirmed');
     }).catch(e => String(e.message).slice(0, 160));
-    bak('Solana ve Meteora kütüphaneleri çalışıyor', r === true, String(r)); son('token.html'); }
+    bak('Solana ve Meteora kütüphaneleri çalışıyor', r === true, String(r));
+    // Kaydedilen logo internet olmadan, küçültülmüş olarak geri gelmeli
+    const l = await s.evaluate(async () => {
+      const h = 'bafy' + 'a'.repeat(55), b = await (await fetch('/simge/512.png')).blob(); await window.tpLogo.yeni(h, b);
+      const i = new Image(); i.src = await window.tpLogo.getir(h); await i.decode(); return i.naturalWidth;
+    }).catch(e => String(e.message).slice(0, 160));
+    bak('Logo kayıttan geliyor', l === 160, String(l)); son('token.html'); }
 
   /* 4. Müşterinin ödeme sayfası (bozuk linkle: kütüphane değil, link hatası görünmeli) */
   { const { s, son } = await sayfa('al.html'); await s.waitForTimeout(3000);
@@ -85,6 +91,7 @@ try {
         await s.locator(`nav a[href="#${h}"]`).first().click(); await s.waitForTimeout(400);
         bak(`"${h}" sayfası açılıyor`, await s.locator(`#v-${h}`).isVisible());
       }
+      bak('Logo hızlandırma yüklü', await s.evaluate(() => !!window.tpLogo && !!window.tpKolay?.logoResim));
       // Kayıt yedeği: indirilen dosya şifreli, süren işlem ve gizli anahtar dışarıda, silinen kayıt geri geliyor
       await s.locator('nav a[href="#tokenler"]').first().click(); await s.waitForTimeout(800);
       bak('Kayıt yedeği kutusu görünüyor', await s.locator('#yedekKutu').isVisible());
