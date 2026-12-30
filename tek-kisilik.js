@@ -453,7 +453,7 @@ function notYaz() {
 function agYaz() {
   const A = AG[acikAg], Y = YER[acikAg], esk = $('ka').value;
   adk.goster(!!A.tron); $('sp').hidden = acikAg !== 'tron-main'; $('spK').replaceChildren(); $('b').textContent = `Tek Kişilik Lansman · ${A.ad}`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : '';
-  $('ne').textContent = `Token ve eğri ${Y.dex} üzerinde kurulur. Başlangıç fiyatı sıfıra çok yakındır. Eğrinin tamamını bütçen kadar ödeyerek alırsın, arzın neredeyse tamamı cüzdanına gelir, fiyat hedef fiyata çıkar. Kendi testin içindir: fiyatın arkasında sadece senin koyduğun para durur, birkaç token satılırsa fiyat düşer.`;
+  $('ne').textContent = `Token ve eğri ${Y.dex} üzerinde kurulur. Başlangıç fiyatı sıfıra çok yakındır. Eğrinin tamamını bütçen kadar ödeyerek alırsın, arzın neredeyse tamamı cüzdanına gelir, fiyat hedef fiyata çıkar. `;
   notYaz(); bagliAdr = sahipAdr = ''; cuzdanYaz();
   $('ka').replaceChildren(...Object.keys(Y.para).map(x => new Option(x + ' (dolar)', x)), new Option(A.para, 'yerel'), new Option('Başka token (adres gir)', 'elle'));
   const f = formOku()[acikAg] || {}, secili = f.ka || esk; if ([...$('ka').options].some(o => o.value === secili)) $('ka').value = secili;
