@@ -121,6 +121,7 @@ const kutu = document.createElement('section'); kutu.id = 'egriLansman'; kutu.hi
 const kok = kutu.attachShadow({ mode: 'open' });
 kok.innerHTML = `<style>${T.stil}#bas2{width:100%;min-height:54px;justify-content:center;margin-top:18px;background:#e0115f;border-color:#e0115f;color:#fff;font-size:18px}progress{width:100%;height:10px;accent-color:#e0115f}</style>
 <div class="k"><p style="margin:0 0 6px"><span id="gercek"></span></p><h2 id="b"></h2><p class="s" id="ne"></p>
+<div id="lgy" hidden style="margin-top:14px;padding:18px;border:2px dashed #e0115f;border-radius:14px;font-size:18px"><b>Bu ekranda logo eklenmez.</b><p>Logolu token için aşağıdan seç:</p><div class="r"><button type="button" id="lgK" style="min-height:58px;font-size:19px;background:#e0115f;border-color:#e0115f;color:#fff">Kolay Üret'te logolu üret</button><button type="button" id="lgS" style="min-height:58px;font-size:19px">SunPump'ta logolu çıkar</button></div></div>
 <form id="f" novalidate><div class="iki"><div><label for="ad">Token adı</label><input id="ad" maxlength="50" autocomplete="off" placeholder="örnek: Mavi Token"></div><div><label for="se">Sembol</label><input id="se" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="MAVI"></div></div>
 <div id="evm"><label for="lo">Logo</label><input id="lo" type="file" accept="image/*"><label for="ac">Açıklama</label><input id="ac" maxlength="500" autocomplete="off" placeholder="Boş kalabilir">
 <div id="pk" hidden><label for="pi">Pinata anahtarı (JWT, yalnızca ilk sefer)</label><input id="pi" type="text" name="pinata-jwt" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" style="-webkit-text-security:disc"><p class="s">Logo ve bilgiler için gerekir. Bu tarayıcıda şifreli saklanır.</p></div></div>
@@ -140,7 +141,7 @@ const desteklenen = a => !!(DOPPLER[a] || SUNPUMP[a]);
 function aciklamaYaz() {
   const A = AG[acikAg], tron = !!SUNPUMP[acikAg], var_ = desteklenen(acikAg);
   $('b').textContent = `${A.ad} ağında eğrili lansman`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : '';
-  $('f').hidden = !var_; $('evm').hidden = $('evm2').hidden = tron;
+  $('f').hidden = !var_; $('evm').hidden = $('evm2').hidden = tron; $('lgy').hidden = !tron; $('lgS').hidden = !!A.test;
   $('ilb').textContent = `İlk alımın (${A.para}, isteğe bağlı)`;
   if (!var_) { $('ne').textContent = 'Bu deneme ağında eğrili lansman yok. Denemek için Base Sepolia ya da Tron Nile ağını seç.'; $('not').textContent = ''; return; }
   if (tron) {
@@ -340,6 +341,9 @@ async function baslat() {
 }
 $('f').onsubmit = e => { e.preventDefault(); baslat(); };
 const logoVar = logoBagla($('lo'));
+// Tron'da bu ekran logo eklemez: logolu üretimin yapıldığı ekranı menüden açar
+$('lgK').onclick = () => document.getElementById('kolayNav')?.click();
+$('lgS').onclick = () => document.querySelector('nav a[href="#solo"]')?.click();
 $('bas2').before(tronSatir()); $('yen').onclick = () => listeCiz(); addEventListener('tp-liste', () => { listeCiz(); });
 $('bas').oninput = $('he').oninput = hedefYaz;
 $('lo').onchange = () => { if ($('lo').files[0] && !pinVar()) $('pk').hidden = false; };
