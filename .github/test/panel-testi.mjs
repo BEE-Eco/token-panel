@@ -96,6 +96,10 @@ try {
         }
         const p = await s.evaluate(() => { scrollTo(0, 0); const r = document.querySelector('nav').getBoundingClientRect(), z = document.getElementById('menuZemin'), g = z.getBoundingClientRect().width; let ustte = 0; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
           while (w.nextNode()) { const e = w.currentNode.parentElement; if (!w.currentNode.data.trim() || e.closest('nav,header,script,style')) continue; const a = document.createRange(); a.selectNodeContents(w.currentNode); const k = a.getBoundingClientRect(); if (k.width && k.left < g && k.top > r.top) ustte++; } return { sag: Math.round(r.right), g: Math.round(g), ustte }; });
+        for (const en of [1000, 1280, 1700]) { await s.setViewportSize({ width: en, height: 900 }); await s.waitForTimeout(1300);
+          const o = await s.evaluate(() => { const y = x => Math.round(x), n = document.querySelector('nav').getBoundingClientRect(), k = document.querySelector('nav a').getBoundingClientRect(), m = document.querySelector('main').getBoundingClientRect(), h = document.documentElement, once = y(m.left); h.removeAttribute('data-menu-sol'); const asil = y(document.querySelector('main').getBoundingClientRect().left), sag = y(document.querySelector('nav').getBoundingClientRect().right); h.setAttribute('data-menu-sol', ''); return { sol: y(k.left), sag: y(n.right), asilSag: sag, main: once, asil, tasma: h.scrollWidth > innerWidth }; });
+          bak(`Menü sola yaslı, içerik yerinde (${en})`, o.sol <= 24 && o.sag === o.asilSag && o.main === o.asil && !o.tasma, JSON.stringify(o)); }
+        await s.setViewportSize({ width: 1280, height: 900 }); await s.waitForTimeout(1300);
         const alt = await renk(5, 880), ic = await renk(p.sag - 2, 860);
         bak('Menü tarafı lacivert', alt === '11,31,75' && ic === '11,31,75', JSON.stringify({ alt, ic, ...p })); bak('Lacivert alanda okunmayan yazı yok', !p.ustte, String(p.ustte)); }
       await s.click('#conn2'); await s.waitForTimeout(1500);
