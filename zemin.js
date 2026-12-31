@@ -31,7 +31,7 @@ function gez(k) {
   for (const y of k.styleSheets) { if (y.ownerNode === st) continue; try { for (const r of y.cssRules) kural(r); } catch { } } }
 function uygula() {
   kok.removeAttribute('data-buz'); const isik = zeminOku();
-  if (isik) { gez(document); for (const x of document.body.children) if (x.shadowRoot) gez(x.shadowRoot); for (const x of document.querySelectorAll('section')) if (x.shadowRoot) gez(x.shadowRoot); }
+  if (isik) { gez(document); for (const x of document.querySelectorAll('*')) if (x.shadowRoot) gez(x.shadowRoot); }
   kok.toggleAttribute('data-buz', isik);
 }
 let sira = 0; const iste = () => { if (!sira) sira = setTimeout(() => { sira = 0; uygula(); }, 30); };
