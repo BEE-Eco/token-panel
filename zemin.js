@@ -29,9 +29,11 @@ function kural(r, sec = r.selectorText) {
 function gez(k) {
   for (const e of k.querySelectorAll('[style]')) kural(e, e.tagName.toLowerCase());
   for (const y of k.styleSheets) { if (y.ownerNode === st) continue; try { for (const r of y.cssRules) kural(r); } catch { } } }
+// Bazı kutular her çizimde stilini de yeniden yazar: ekrana basılmadan hemen çevrilir
+const golge = new MutationObserver(l => { if (kok.hasAttribute('data-buz')) for (const k of new Set(l.map(x => x.target))) gez(k); }), gorulen = new WeakSet();
 function uygula() {
   kok.removeAttribute('data-buz'); const isik = zeminOku();
-  if (isik) { gez(document); for (const x of document.querySelectorAll('*')) if (x.shadowRoot) gez(x.shadowRoot); }
+  if (isik) { gez(document); for (const x of document.querySelectorAll('*')) if (x.shadowRoot) { gez(x.shadowRoot); if (!gorulen.has(x)) { gorulen.add(x); golge.observe(x.shadowRoot, { childList: true }); } } }
   kok.toggleAttribute('data-buz', isik);
 }
 let sira = 0; const iste = () => { if (!sira) sira = setTimeout(() => { sira = 0; uygula(); }, 30); };
