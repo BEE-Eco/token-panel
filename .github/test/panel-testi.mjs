@@ -91,7 +91,7 @@ try {
       { const renk = async (x, y) => { const b = (await s.screenshot({ clip: { x, y, width: 1, height: 1 } })).toString('base64'); return s.evaluate(async b => { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob()), c = document.createElement('canvas').getContext('2d'); c.drawImage(i, 0, 0); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).join(); }, b); };
         for (const q of ['nav a[href="#tokenler"]', '#kolayNav', '#izlemeNav', 'nav a[href="#dbc"]', 'nav a[href="#solo"]', '#transferNav', '#topluNav', 'nav a[href="#karsilik"]', 'nav a[href="#uret"]']) {
           if (!await s.locator(q).count()) continue; await s.locator(q).first().click(); await s.waitForTimeout(400);
-          const o = await s.evaluate(q => { const v = [...document.querySelectorAll('nav a[data-secili]')]; return { n: v.length, dogru: v[0] === document.querySelector(q) }; }, q);
+          const o = await s.evaluate(q => { const v = [...document.querySelectorAll('nav a[data-turkuaz]')]; return { n: v.length, dogru: v[0] === document.querySelector(q) }; }, q);
           bak(`Seçili satır turkuaz: ${q}`, o.n === 1 && o.dogru, JSON.stringify(o));
         }
         const p = await s.evaluate(() => { scrollTo(0, 0); const r = document.querySelector('nav').getBoundingClientRect(), z = document.getElementById('menuZemin'), g = z.getBoundingClientRect().width; let ustte = 0; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
