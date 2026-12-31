@@ -926,6 +926,8 @@ $('dg').onchange = $('mn').onchange = $('ko').onchange = () => { if ($('dg').che
 $('lo').onchange = () => { const d = $('lo').files[0]; $('on2').hidden = !d; $('loB').textContent = d ? 'Logoyu değiştir' : 'Logo seç'; if (d) $('on2').src = URL.createObjectURL(d); if (d && !pinVar()) $('pk').hidden = false; };
 
 /* ---------- menü ---------- */
+// Yazılar kalınca; satır aralığı yalnızca fareyle kullanılan ekranda daralır, telefonda dokunma payı aynı kalır
+document.head.append(el('style', { textContent: 'nav a{font-weight:600!important}@media(hover:hover) and (pointer:fine) and (min-width:801px){nav{row-gap:0!important}nav a{min-height:0!important;padding-top:5px!important;padding-bottom:5px!important;margin-top:0!important;margin-bottom:0!important;line-height:1.5!important}}' }));
 document.head.append(el('style', { textContent: 'nav[data-kolay] a:not(#kolayNav){background:transparent!important;color:inherit!important}' }));
 const goz = a => {
   kutu.hidden = !a; ana.style.display = a ? 'none' : '';
