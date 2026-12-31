@@ -18,7 +18,7 @@ Tarayıcıda çalışan token üretme ve yönetme paneli. Solana, Ethereum, Base
 
 | Dosya | Ne yapar |
 |---|---|
-| `kolay-uret.js` | Tek formla token üretme, cüzdan bağlantısı, token listesi |
+| `kolay-uret.js` | Tek formla token üretme, cüzdan bağlantısı, token listesi, Tron'da referans tokenın özelliklerini çekme |
 | `tek-kisilik.js` | Tek Kişilik Lansman (Uniswap, PancakeSwap, SunSwap V3) |
 | `egri-lansman.js` | Eğrili Lansman: Ethereum, Base ve BNB'de Doppler, Tron'da SunPump |
 | `transfer.js`, `toplu.js` | Token transferi ve toplu gönderim |

@@ -455,7 +455,8 @@ a{color:light-dark(#a30d45,#ff8ab4)}.b{color:inherit}.lo{display:flex;gap:12px;a
 .lg{margin-top:16px;padding:12px 14px;border:1px solid light-dark(#d0d8e8,#33457a);border-radius:12px}.lgb{display:block;margin-bottom:8px}.lg .s{font-size:15px;color:inherit}.lg .r img{display:none}
 .lg #lo{position:absolute;width:1px;height:1px;min-height:0;padding:0;border:0;opacity:0}.lg #loB{display:inline-flex;align-items:center;min-height:46px;margin:0;padding:8px 20px;border-radius:10px;background:#e0115f;color:#fff;font-size:17px;cursor:pointer}.lg #lo:focus-visible+#loB{outline:3px solid light-dark(#0b1f4b,#fff);outline-offset:3px}</style>
 <div class="k"><p style="margin:0 0 6px"><span id="gercek"></span></p><h2 id="b"></h2><p class="s">Bilgileri yaz, logonu seç, Kur'a bas, cüzdanında onayla. Arzın tamamı cüzdanına gelir.</p>
-<form id="f" novalidate><div class="iki"><div><label for="ad">Token adı</label><input id="ad" maxlength="50" autocomplete="off" placeholder="örnek: Mavi Token"></div><div><label for="se">Sembol</label><input id="se" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="MAVI"></div></div>
+<form id="f" novalidate><div class="lg" id="rfk" hidden><label for="rf" style="margin-top:0">Referans token (isteğe bağlı)</label><div class="r" style="margin-top:0"><input id="rf" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="T ile başlayan token adresi" style="flex:1 1 260px;width:auto"><button type="button" id="rfB">Özelliklerini çek</button></div><p class="s" id="rfd" role="status">Arzı, ondalığı ve sonradan basılabilme ayarı aşağıya dolar. Ad, sembol ve logoyu sen girersin.</p></div>
+<div class="iki"><div><label for="ad">Token adı</label><input id="ad" maxlength="50" autocomplete="off" placeholder="örnek: Mavi Token"></div><div><label for="se">Sembol</label><input id="se" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="MAVI"></div></div>
 <label for="ar">Toplam arz</label><input id="ar" inputmode="numeric" autocomplete="off" value="1.000.000.000"><p class="s" id="arb"></p>
 <label for="ac">Açıklama</label><input id="ac" maxlength="500" autocomplete="off" placeholder="Boş kalabilir">
 <div class="lg"><b class="lgb">Logo</b><div class="lo"><img id="on2" alt="Seçtiğin logo" hidden><input id="lo" type="file" accept="image/*" aria-label="Logo seç"><label for="lo" id="loB">Logo seç</label></div>
@@ -925,6 +926,42 @@ $('bd').onchange = degYaz;
 $('dg').onchange = $('mn').onchange = $('ko').onchange = () => { if ($('dg').checked || $('mn').checked || $('ko').checked) $('sr').checked = false; degYaz(); if (acikAg) ucretYaz(); }; degYaz();
 $('lo').onchange = () => { const d = $('lo').files[0]; $('on2').hidden = !d; $('loB').textContent = d ? 'Logoyu değiştir' : 'Logo seç'; if (d) $('on2').src = URL.createObjectURL(d); if (d && !pinVar()) $('pk').hidden = false; };
 
+/* ---------- referans token (Tron): özellikleri ağdan okur, formu doldurur; hiçbir şey imzalatmaz ---------- */
+const REFNOT = $('rfd').textContent; let refNo = 0;
+function refSil() { refNo++; $('rf').value = ''; $('rfd').textContent = REFNOT; $('rfB').disabled = false; }
+async function refOku(ag, adr) {
+  await yukle(); const A = AG[ag], T0 = '41' + adr.slice(2), k = E.AbiCoder.defaultAbiCoder();
+  const cagir = async s => { const x = await istek(A, '/wallet/triggerconstantcontract', { owner_address: '41' + '0'.repeat(40), contract_address: T0, data: s }); return x?.result?.result && x.constant_result?.[0] ? '0x' + x.constant_result[0] : ''; };
+  const sozcuk = h => { try { return k.decode(['string'], h)[0]; } catch { try { return E.decodeBytes32String(h); } catch { return ''; } } };
+  const c = await istek(A, '/wallet/getcontract', { value: T0 }); if (!c?.bytecode && !c?.contract_address) throw hata('Bu adreste token yok. Adresi ve üstte seçili ağı kontrol et.');
+  const [ad, se, on, arz] = await Promise.all(['06fdde03', '95d89b41', '313ce567', '18160ddd'].map(cagir));
+  if (!/^0x[0-9a-f]{64}$/i.test(on) || !/^0x[0-9a-f]{64}$/i.test(arz)) throw hata('Bu adres bir TRC20 token değil.');
+  const kod = String(c.bytecode || '').toLowerCase(), adlar = (c.abi?.entrys || []).map(x => String(x.name || '')), var_ = (re, ...s) => adlar.some(x => re.test(x)) || s.some(x => kod.includes('63' + x));
+  return { ad: sozcuk(ad), sembol: sozcuk(se), on: Number(BigInt(on)), ham: BigInt(arz), mint: var_(/^(mint|issue)$/i, '40c10f19', 'a0712d68', 'cc872b66'), dondur: var_(/^(pause|freeze|addBlackList|blacklist)/i, '8456cb59', '0ecb93c0'), vergi: adlar.some(x => /(tax|basisPointsRate|setFee|setParams)/i.test(x)), vekil: adlar.some(x => /^(implementation|upgradeTo)/i.test(x)) };
+}
+async function refCek() {
+  const ag = acikAg, d = $('rfd'), no = ++refNo; let adr; if (mesgul || !AG[ag]?.tron) return;
+  d.textContent = 'Token ağdan okunuyor...'; try { await yukle(); } catch { d.textContent = 'Gerekli dosyalar yüklenemedi. İnternetini kontrol edip yeniden dene.'; return; } if (no !== refNo) return;
+  try { adr = tCoz($('rf').value.trim()); } catch { adr = ''; } if (!adr) { d.textContent = 'Token adresini kontrol et. T ile başlar, 34 karakterdir.'; $('rf').focus(); return; }
+  $('rfB').disabled = true; d.textContent = 'Token ağdan okunuyor...';
+  try {
+    const t = await refOku(ag, adr); if (no !== refNo || mesgul) return;
+    const uygun = t.on <= 18, tam = uygun ? t.ham / 10n ** BigInt(t.on) : 0n, arzOldu = tam > 0n && String(tam).length <= 30;
+    if (arzOldu) { $('ar').value = String(tam).replace(/\B(?=(\d{3})+$)/g, '.'); $('ar').oninput(); }
+    if (uygun) $('on').value = String(t.on);
+    $('mn').checked = t.mint; $('mn').onchange();
+    const kendi = liste().find(x => x.ag === ag && x.adr && x.f && x.adr.toLowerCase() === adr.toLowerCase());
+    if (kendi) { $('ad').value = kendi.f.ad; $('se').value = kendi.f.sembol; for (const [i, a] of [['ac', 'ac'], ['si', 'site'], ['xx', 'x'], ['tg', 'tg']]) if (kendi.f[a]) $(i).value = kendi.f[a]; }
+    const p = m => el('div', { textContent: m }), eksik = [t.dondur && 'dondurma', t.vergi && 'vergi ya da kesinti'].filter(Boolean);
+    d.replaceChildren(el('b', { textContent: `Okunan token: ${(t.ad || 'adsız').slice(0, 60)} (${(t.sembol || '?').slice(0, 20)})` }),
+      p(arzOldu ? `Toplam arz: ${$('ar').value}` : 'Toplam arz aktarılamadı, elle yaz.'), p(uygun ? `Ondalık: ${t.on}` : `Ondalığı ${t.on}. Panel en çok 18 kurabilir, elle ayarla.`), p(`Sonradan basılabilir: ${t.mint ? 'evet, kutusu işaretlendi' : 'görünmüyor'}`),
+      ...(eksik.length ? [p(`Bu tokende ${eksik.join(' ve ')} özelliği de var. Panelin kontratlarında bu yoktur, aktarılmadı.`)] : []), ...(t.vekil ? [p('Bu token başka bir kontrat üzerinden çalışıyor, bazı özellikleri görünmeyebilir.')] : []),
+      p(kendi ? 'Kendi tokenın olduğu için ad, sembol ve bilgiler de dolduruldu.' : 'Ad, sembol ve logoyu kendi tokenın için sen gir.'));
+  } catch (e) { if (no === refNo) d.textContent = e?.bizim ? e.message : 'Token şu an okunamadı. Biraz sonra yeniden dene.'; }
+  if (no === refNo) $('rfB').disabled = false;
+}
+$('rfB').onclick = refCek; $('rf').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); refCek(); } };
+
 /* ---------- menü ---------- */
 // Yazılar kalınca; satır aralığı yalnızca fareyle kullanılan ekranda daralır, telefonda dokunma payı aynı kalır
 document.head.append(el('style', { textContent: 'nav a{font-weight:600!important}@media(hover:hover) and (pointer:fine) and (min-width:801px){nav{row-gap:0!important}nav a{min-height:0!important;padding-top:5px!important;padding-bottom:5px!important;margin-top:0!important;margin-bottom:0!important;line-height:1.5!important}}' }));
@@ -957,7 +994,7 @@ const menu = () => {
 };
 const agDegis = () => {
   const ag = agAnahtar(); menu(); if (!ag) { acikAg = ''; if (!kutu.hidden) goz(false); return; }
-  if (ag !== acikAg) { acikAg = ag; onayli = ''; const A = AG[ag]; $('b').textContent = `${A.ad} ağında token üret`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : ''; adk.goster(!!A.tron); if (!mesgul) yaz(''); ucretYaz(); }
+  if (ag !== acikAg) { acikAg = ag; onayli = ''; const A = AG[ag]; $('b').textContent = `${A.ad} ağında token üret`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : ''; adk.goster(!!A.tron); $('rfk').hidden = !A.tron; refSil(); if (!mesgul) yaz(''); ucretYaz(); }
 };
 net.addEventListener('change', () => setTimeout(agDegis, 0));
 document.addEventListener('click', e => { const a = e.target.closest?.('nav a'); if (a && a.id !== 'kolayNav' && a.id !== 'botNav' && !kutu.hidden) goz(false); }, true);
