@@ -88,6 +88,16 @@ try {
       for (const m of ['Token Üret', 'Tokenlerim', 'Havuz', 'Eğrili Lansman', 'Tek Kişilik', 'Adres Üret', 'Karşılık', 'Satış Linki', 'Satışlarım', 'Sohbet', 'Dosyalar', 'Satış Botu']) bak(`Menüde "${m}" var`, menu.includes(m));
       { const o = await s.evaluate(() => { const y = [...document.querySelectorAll('nav a')].filter(a => a.offsetParent).map(a => Math.round(a.getBoundingClientRect().top)), f = y.slice(1).map((v, i) => v - y[i]).filter(v => v > 0).sort((a, b) => a - b); return { ara: f[f.length >> 1], enAz: f[0], kalin: Math.min(...[...document.querySelectorAll('nav a')].map(a => +getComputedStyle(a).fontWeight)) }; });
         bak('Menü sık ve yazıları kalın', o.enAz >= 28 && o.ara <= 38 && o.kalin >= 600, JSON.stringify(o)); }
+      { const renk = async (x, y) => { const b = (await s.screenshot({ clip: { x, y, width: 1, height: 1 } })).toString('base64'); return s.evaluate(async b => { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob()), c = document.createElement('canvas').getContext('2d'); c.drawImage(i, 0, 0); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).join(); }, b); };
+        for (const q of ['nav a[href="#tokenler"]', '#kolayNav', '#izlemeNav', 'nav a[href="#dbc"]', 'nav a[href="#solo"]', '#transferNav', '#topluNav', 'nav a[href="#karsilik"]', 'nav a[href="#uret"]']) {
+          if (!await s.locator(q).count()) continue; await s.locator(q).first().click(); await s.waitForTimeout(400);
+          const o = await s.evaluate(q => { const v = [...document.querySelectorAll('nav a[data-secili]')]; return { n: v.length, dogru: v[0] === document.querySelector(q) }; }, q);
+          bak(`Seçili satır turkuaz: ${q}`, o.n === 1 && o.dogru, JSON.stringify(o));
+        }
+        const p = await s.evaluate(() => { scrollTo(0, 0); const r = document.querySelector('nav').getBoundingClientRect(), z = document.getElementById('menuZemin'), g = z.getBoundingClientRect().width; let ustte = 0; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          while (w.nextNode()) { const e = w.currentNode.parentElement; if (!w.currentNode.data.trim() || e.closest('nav,header,script,style')) continue; const a = document.createRange(); a.selectNodeContents(w.currentNode); const k = a.getBoundingClientRect(); if (k.width && k.left < g && k.top > r.top) ustte++; } return { sag: Math.round(r.right), g: Math.round(g), ustte }; });
+        const alt = await renk(5, 880), ic = await renk(p.sag - 2, 860);
+        bak('Menü tarafı lacivert', alt === '11,31,75' && ic === '11,31,75', JSON.stringify({ alt, ic, ...p })); bak('Lacivert alanda okunmayan yazı yok', !p.ustte, String(p.ustte)); }
       await s.click('#conn2'); await s.waitForTimeout(1500);
       for (const h of ['uret', 'tokenler', 'havuz', 'dbc', 'solo', 'adres', 'karsilik', 'satis', 'satislar', 'sohbet', 'dosyalar']) {
         await s.locator(`nav a[href="#${h}"]`).first().click(); await s.waitForTimeout(400);
