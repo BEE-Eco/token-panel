@@ -86,6 +86,8 @@ try {
       bak('Kütüphaneler yüklendi', !(await s.locator('#gatemsg').textContent()).trim());
       const menu = (await s.locator('nav a').allInnerTexts()).join(' | ');
       for (const m of ['Token Üret', 'Tokenlerim', 'Havuz', 'Eğrili Lansman', 'Tek Kişilik', 'Adres Üret', 'Karşılık', 'Satış Linki', 'Satışlarım', 'Sohbet', 'Dosyalar', 'Satış Botu']) bak(`Menüde "${m}" var`, menu.includes(m));
+      { const o = await s.evaluate(() => { const y = [...document.querySelectorAll('nav a')].filter(a => a.offsetParent).map(a => Math.round(a.getBoundingClientRect().top)), f = y.slice(1).map((v, i) => v - y[i]).filter(v => v > 0).sort((a, b) => a - b); return { ara: f[f.length >> 1], enAz: f[0], kalin: Math.min(...[...document.querySelectorAll('nav a')].map(a => +getComputedStyle(a).fontWeight)) }; });
+        bak('Menü sık ve yazıları kalın', o.enAz >= 28 && o.ara <= 38 && o.kalin >= 600, JSON.stringify(o)); }
       await s.click('#conn2'); await s.waitForTimeout(1500);
       for (const h of ['uret', 'tokenler', 'havuz', 'dbc', 'solo', 'adres', 'karsilik', 'satis', 'satislar', 'sohbet', 'dosyalar']) {
         await s.locator(`nav a[href="#${h}"]`).first().click(); await s.waitForTimeout(400);
