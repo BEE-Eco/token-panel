@@ -131,6 +131,10 @@ try {
         await s.selectOption('#net', ag); await s.waitForTimeout(700); bak(`${ag} ağına geçiliyor`, await s.locator('#net').inputValue() === ag);
         { await s.locator('#topluNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: Toplu Gönderim açılıyor`, await s.locator('#topluGonderim').isVisible()); }
         { await s.locator('#izlemeNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: İzleme açılıyor`, await s.locator('#izlemeEkrani').isVisible() && !await s.locator('#topluGonderim').isVisible()); }
+        if (ag !== 'sol-devnet') for (const [h, k] of [['solo', 'tekKisilik']]) {
+          await s.locator(`nav a[href="#${h}"]`).first().click(); await s.waitForTimeout(500);
+          const g = await s.evaluate(k => { const e = document.getElementById(k)?.shadowRoot?.getElementById('lo'); return !!e && e.offsetWidth > 100 && getComputedStyle(e).opacity === '1'; }, k); bak(`${ag}: ${k} logo seçme düğmesi görünüyor`, g);
+        }
         if (ag !== 'sol-devnet') { await s.locator('#kolayNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); { const o = await s.evaluate(zeminDenet); bak(`${ag}: Kolay Üret buz mavisi`, !o.beyaz && !o.kotu, JSON.stringify(o)); } bak(`${ag}: Kolaylıklar seçeneği var`, await s.locator('#kolayUret #ko').isVisible() && await s.evaluate(() => !!window.tpKolaylik)); }
       }
     }
