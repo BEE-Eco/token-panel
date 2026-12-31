@@ -108,7 +108,7 @@ try {
       for (const h of ['uret', 'tokenler', 'havuz', 'dbc', 'solo', 'adres', 'karsilik', 'satis', 'satislar', 'sohbet', 'dosyalar']) {
         await s.locator(`nav a[href="#${h}"]`).first().click(); await s.waitForTimeout(400);
         bak(`"${h}" sayfası açılıyor`, await s.locator(`#v-${h}`).isVisible());
-        if (h === 'tokenler') { const o = await s.evaluate(() => { const g = document.getElementById('menuZemin').getBoundingClientRect().right; return ['kontratKutu', 'yedekKutu'].filter(i => { const k = document.getElementById(i)?.getBoundingClientRect(); return k?.width && k.left < g; }).join(); }); bak('Tokenlerim kutuları menünün üstüne binmiyor', !o, o); }
+        if (h === 'tokenler') { const o = await s.evaluate(() => { const g = document.getElementById('menuZemin').getBoundingClientRect().right; return ['kontratKutu', 'yedekKutu'].filter(i => { const k = document.getElementById(i)?.getBoundingClientRect(); return k?.width && (k.left < g || k.width < 500 || k.right > innerWidth); }).join(); }); bak('Tokenlerim kutuları menünün üstüne binmiyor', !o, o); }
         { const o = await s.evaluate(zeminDenet); bak(`"${h}" buz mavisi, yazılar okunuyor`, !o.beyaz && !o.kotu, JSON.stringify(o)); }
       }
       bak('Logo hızlandırma yüklü', await s.evaluate(() => !!window.tpLogo && !!window.tpKolay?.logoResim));
