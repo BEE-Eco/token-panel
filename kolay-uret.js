@@ -937,10 +937,10 @@ const menuBoya = () => {
   once?.removeAttribute('data-turkuaz'); n.setAttribute('data-olc', '');   // ölçerken üzerine gelme rengi karışmasın
   const dolu = x => { const m = getComputedStyle(x).backgroundColor.match(/[\d.]+/g) || []; return m.length === 3 || Number(m[3]) > .5; };
   const sec = b.find(dolu); n.removeAttribute('data-olc'); sec?.setAttribute('data-turkuaz', '');
-  const h = document.documentElement; h.removeAttribute('data-menu-sol');   // önce asıl yerinden ölçülür, sonra sol kenara yaslanır, sağ kenarı yerinde kalır
+  const h = document.documentElement; h.removeAttribute('data-menu-sol');   // önce asıl yerinden ölçülür, sonra genişliği değişmeden sol kenara yaslanır
   const r = n.getBoundingClientRect(), dikey = r.height > 300 && r.width < innerWidth / 2, m = ana.getBoundingClientRect();
-  if (dikey && r.left > 8) { h.style.setProperty('--menu-kay', 8 - r.left + 'px'); h.style.setProperty('--menu-en', r.right - 8 + 'px'); h.setAttribute('data-menu-sol', ''); }
-  zemin.hidden = !dikey; if (dikey) zemin.style.width = Math.round(m.width ? Math.min(r.right + 12, Math.max(r.right, m.left - 8)) : r.right + 12) + 'px';
+  const kay = dikey && r.left > 8; if (kay) { h.style.setProperty('--menu-kay', 8 - r.left + 'px'); h.style.setProperty('--menu-en', r.width + 'px'); h.setAttribute('data-menu-sol', ''); }
+  zemin.hidden = !dikey; if (dikey) zemin.style.width = kay ? Math.round(r.width + 16) + 'px' : Math.round(m.width ? Math.min(r.right + 12, Math.max(r.right, m.left - 8)) : r.right + 12) + 'px';
 };
 new MutationObserver(menuBoya).observe(document.querySelector('nav') || document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class', 'aria-current', 'data-kolay', 'data-egri', 'data-tek', 'data-karsilik', 'data-secili', 'data-izleme', 'data-toplu', 'data-transfer'] });
 document.addEventListener('click', () => setTimeout(menuBoya, 0), true); addEventListener('resize', menuBoya); addEventListener('hashchange', () => setTimeout(menuBoya, 0)); setInterval(menuBoya, 1000); menuBoya();
