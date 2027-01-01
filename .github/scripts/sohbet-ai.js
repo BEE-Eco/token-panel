@@ -511,7 +511,9 @@ async function main() {
   if (!wanted.length && unreadable.length) {
     throw new Error(`Gereken dosya açılamıyor: ${unreadable.map(f => `${f} (${byPath.get(f).reason})`).join(", ")}`);
   }
-  const readNote = `\n\nBaktığım dosyalar: ${wanted.join(", ") || "yok"}` +
+  // Panelin genel tanıtımı her istekte modele verilir: "bu panel ne işe yarıyor" gibi sorular dosya seçilmeden de yanıtlansın.
+  const tanitim = !wanted.includes("README.md") && fs.existsSync(path.join(ROOT, "README.md")) ? fs.readFileSync(path.join(ROOT, "README.md"), "utf-8") : "";
+  const readNote = `\n\nBaktığım dosyalar: ${[...(tanitim ? ["README.md"] : []), ...wanted].join(", ") || "yok"}` +
     (unreadable.length ? `\nAçamadığım dosyalar: ${unreadable.join(", ")}` : "");
 
   // İzin kontrolü: kısıtlı ve bu çalıştırmada kullanılamayan dosya var mı?
@@ -549,7 +551,8 @@ async function main() {
   const repoFiles = sh("git -c core.quotepath=off ls-files").trim().split("\n");
   const guideOf = f => (fileGuide[f] || fileGuide[f.slice(0, f.lastIndexOf("/") + 1)] || [])[1];
   const repoList = `Depoda toplam ${repoFiles.length} dosya var (${repoFiles.filter(f => !f.includes("/")).length} tanesi ana klasörde):\n` +
-    repoFiles.map(f => guideOf(f) ? `${f} — ${guideOf(f)}` : f).join("\n");
+    repoFiles.map(f => guideOf(f) ? `${f} — ${guideOf(f)}` : f).join("\n") +
+    (tanitim ? `\n\nPanelin genel tanıtımı (README.md):\n${tanitim}` : "");
 
   if (MODE === "explain") {
     // Sadece açıkla modu: hiçbir dosyaya yazmaz, dal/commit/PR açmaz.
@@ -557,10 +560,10 @@ async function main() {
     const sysExplain = [
       "Sen bir kripto token-panel statik sitesinin kod asistanısın.",
       "Sana verilen dosyaların içeriğini ve kullanıcının sorusunu/isteğini oku.",
-      "HİÇBİR DOSYAYI DEĞİŞTİRME, hiçbir kod üretme. Sadece soruyu Türkçe olarak,",
+      "HİÇBİR DOSYAYI DEĞİŞTİRME, hiçbir kod üretme. Sadece soruyu Türkçe olarak, anlaşılır ve öz biçimde yanıtla; gerekirse ilgili dosya/fonksiyon adlarından bahset.",
+      "Panelin ne işe yaradığı, hangi ağları desteklediği ya da hangi ekranları olduğu gibi genel soruları panelin genel tanıtımından ve dosya listesinden doğrudan yanıtla; bunun için başka dosyanın açılmış olması gerekmez. Yanıtı kullanıcının panelde yapabileceği işlerle anlat, teknik terim kullanma.",
       "Dosya sayısı, adları ve ne işe yaradıkları sorulursa sana verilen dosya listesini kullan; sayıyı kendin sayma, yazan toplamı söyle.",
-      "Kodun nasıl çalıştığı sorulursa yalnızca açılan dosyalarda gördüğünü yaz; ilgili dosya açılmadıysa bunu söyle, tahmin yürütme. Davranış ağa göre değişiyorsa her ağı ayrı anlat.",
-      "anlaşılır ve öz biçimde yanıtla; gerekirse ilgili dosya/fonksiyon adlarından bahset.",
+      "Kodun ayrıntısı sorulursa yalnızca açılan dosyalarda gördüğünü yaz; ilgili dosya açılmadıysa bunu söyle, tahmin yürütme. Davranış ağa göre değişiyorsa her ağı ayrı anlat.",
       'Sadece şu JSON formatında cevap ver: {"summary": "yanıtın (Türkçe, Markdown olabilir)"}',
     ].join(" ");
     const userExplain = `${repoList}\n\nAçılan dosyaların içerikleri:\n\n${contents || "(hiçbir dosya açılmadı)"}\n\nKullanıcının sorusu/isteği:\n${USER_MESSAGE}`;
