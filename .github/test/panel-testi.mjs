@@ -135,7 +135,7 @@ try {
           await s.locator(`nav a[href="#${h}"]`).first().click(); await s.waitForTimeout(500);
           const g = await s.evaluate(k => { const e = document.getElementById(k)?.shadowRoot?.getElementById('lo'); return !!e && e.offsetWidth > 100 && getComputedStyle(e).opacity === '1'; }, k); bak(`${ag}: ${k} logo seçme düğmesi görünüyor`, g);
         }
-        if (ag !== 'sol-devnet') { await s.locator('#kolayNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); { const o = await s.evaluate(zeminDenet); bak(`${ag}: Kolay Üret buz mavisi`, !o.beyaz && !o.kotu, JSON.stringify(o)); } bak(`${ag}: Kolaylıklar seçeneği var`, await s.locator('#kolayUret #ko').isVisible() && await s.evaluate(() => !!window.tpKolaylik)); }
+        if (ag !== 'sol-devnet') { await s.locator('#kolayNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); { const o = await s.evaluate(zeminDenet); bak(`${ag}: Kolay Üret buz mavisi`, !o.beyaz && !o.kotu, JSON.stringify(o)); } bak(`${ag}: referans token kutusu yalnızca Tron'da`, await s.locator('#kolayUret #rf').isVisible() === (ag === 'tron-nile')); bak(`${ag}: Kolaylıklar seçeneği var`, await s.locator('#kolayUret #ko').isVisible() && await s.evaluate(() => !!window.tpKolaylik)); }
       }
     }
     son('index.html'); }
