@@ -1,8 +1,8 @@
 // Flap kontratı panelin hazırladığı lansmanı kabul ediyor mu? Yalnızca sorar (eth_call), işlem göndermez, para harcamaz.
 // Sonuç bilgi içindir: Flap'teki bir kesinti panelin testini düşürmez.
-import fs from 'fs'; import vm from 'vm';
-const g = { crypto: globalThis.crypto, TextEncoder, TextDecoder, setTimeout, clearTimeout, console }; g.globalThis = g.window = g.self = g; vm.createContext(g); vm.runInContext(fs.readFileSync(new URL('../../ethers-6.13.4.min.js', import.meta.url), 'utf8'), g);
-const E = g.ethers, Z = '0x' + '0'.repeat(40), KIM = '0x1111111111111111111111111111111111111111', COIN = E.AbiCoder.defaultAbiCoder();
+import fs from 'fs'; import os from 'os'; import path from 'path'; import { pathToFileURL } from 'url';
+const mod = path.join(os.tmpdir(), 'ethers-panel.mjs'); fs.copyFileSync(new URL('../../ethers-6.13.4.min.js', import.meta.url), mod); const E = await import(pathToFileURL(mod));
+const Z = '0x' + '0'.repeat(40), KIM = '0x1111111111111111111111111111111111111111';
 const V6 = 'function newTokenV6((string,string,string,uint8,bytes32,uint8,address,uint256,address,bytes,bytes32,bytes,uint8,uint8,uint16,uint16,uint64,uint64,uint16,uint16,uint16,uint16,uint256,address,address,uint8)) payable returns (address)';
 const V7 = 'function newTokenV7((string,string,string,uint8,bytes32,uint8,address,uint256,bytes,bytes32,bytes,uint8,uint16,uint16,uint64,uint64,address,uint8,(uint8,uint16,address,address,uint256)[4])) payable returns (address)';
 const AG = { 'BNB Chain': { rpc: 'https://bsc-dataseed.bnbchain.org', p: '0xe2cE6ab80874Fa9Fa2aAE65D277Dd6B8e65C9De0', v6: '0x024f18294970B5c76c0691b87f138A0317156422', v7: '0x88881b6f03090462a969eC7f48385744Eeb63333' }, 'BNB Testnet': { rpc: 'https://bsc-testnet-rpc.publicnode.com', p: '0x5bEacaF7ABCbB3aB280e80D007FD31fcE26510e9', v6: '0xE6Ff967a887084c16D0fD71548CF709542cc1557' } };
