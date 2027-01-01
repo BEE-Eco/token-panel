@@ -8,7 +8,7 @@ const { hata, indir, kaldirildi } = T, TUR = 'token-paneli-yedek', SURUM = 1, EN
 const el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
 
 /* ---------- hangi kayıtlar ---------- */
-const LISTE = ['kolay-uret', 'tek-kisilik', 'egri-lansman', 'tp-bot', 'tp-izle-ek', 'tp-izle-gizli', 'tp-transfer', 'tp-toplu', 'tp-yak', 'tp-isim', 'tp-isim-plan'];
+const LISTE = ['kolay-uret', 'tek-kisilik', 'egri-lansman', 'flap-lansman', 'tp-bot', 'tp-izle-ek', 'tp-izle-gizli', 'tp-transfer', 'tp-toplu', 'tp-yak', 'tp-isim', 'tp-isim-plan'];
 const NESNE = ['tp-karsilik', 'tp-dogrula', 'tek-kisilik-fab', 'tp-toplu-kontrat'];
 const PANEL = /^tp:(?:(?:evm|tron):)?((?:sol|eth|base|bsc|tron)-[a-z]+):[\w:.-]{1,120}$|^tp:dbc:(sol-[a-z]+)$/, IZLE = /^tp-izle-(?:alis|cuzdan)-/;
 const tur = k => LISTE.includes(k) || PANEL.test(k) ? 'liste' : NESNE.includes(k) ? 'nesne' : IZLE.test(k) ? 'tek' : '';
@@ -64,7 +64,7 @@ function birlestir(kayit) {
       for (const x of v) {
         const id = kimlik(x); if (var_.has(id)) { vardi++; continue; }
         const ag = pag || BOTAG[x?.bot] || x?.ag, adr = typeof x === 'string' ? x : x?.adr || x?.mint || x?.a;
-        if (suren(k, x) || !temiz(x) || pag && !tokenMi(x) || ['kolay-uret', 'tek-kisilik', 'egri-lansman', 'tp-bot'].includes(k) && !nesneMi(x) || (pag || k === 'tp-bot' || nesneMi(x) && x.f) && kaldirildi(ag, adr)) { atlanan++; continue; }
+        if (suren(k, x) || !temiz(x) || pag && !tokenMi(x) || ['kolay-uret', 'tek-kisilik', 'egri-lansman', 'flap-lansman', 'tp-bot'].includes(k) && !nesneMi(x) || (pag || k === 'tp-bot' || nesneMi(x) && x.f) && kaldirildi(ag, adr)) { atlanan++; continue; }
         var_.add(id); ek.push(x); eklenen++;
       }
       if (!ek.length) continue; const s = [...l, ...ek], no = x => parseInt(x?.no); if (s.every(x => no(x) > 0)) s.sort((a, b) => no(b) - no(a)); yeni.push([k, ham, JSON.stringify(s)]);

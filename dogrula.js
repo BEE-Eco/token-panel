@@ -86,7 +86,7 @@ async function tara(hepsi) {
   try {
     E = await T.ethers(); const key = await anahOku();
     if (hepsi) { const o = oku(); for (const a in o) { delete o[a].z; delete o[a].n; } localStorage.setItem(YER, JSON.stringify(o)); }
-    for (const ag in AG) for (const [adr] of uretilenler(ag)) {
+    for (const ag in AG) for (const [adr] of uretilenler(ag)) { if (flapMi(ag, adr)) continue;
       const d = al(ag, adr); if (bitti(ag, d, key) || !zamani(d)) continue;
       yaz(ag, adr, { z: Date.now(), n: (d.n || 0) + 1, sur: 1 });
       try { if (AG[ag].tron) await tronBir(ag, adr); else await evmBir(ag, adr, key); } catch (e) { if (e?.anahtar) { durumYaz(e.message, 1); yaz(ag, adr, { sur: 0 }); break; } }
@@ -109,7 +109,9 @@ function satirYaz(e, ag, adr) {
   const m = [l.length ? `✓ ${l.join(' ve ')} üzerinde doğrulandı.` : '', d.yok && !d.sf ? 'Bu tokenın kontratı panelin kaynağı değil, buradan doğrulanamaz.' : '', acik ? 'Kaynak kodu doğrulanıyor...' : '', !acik && !d.yok && !d.sf ? 'Kaynak kodu henüz doğrulanmadı, kendiliğinden yeniden denenecek.' : '',
     !d.yok && !d.es && !acik ? d.guid ? `${g} sonucu bekleniyor.` : d.neden ? `${g} kabul etmedi: ${d.neden}` : !anahVar() ? `${g} için Tokenlerim sayfasında Etherscan anahtarını bir kez gir.` : '' : ''].filter(Boolean).join(' '); if (e.textContent !== m) e.textContent = m;
 }
-function ciz() { for (const x of satirlar) if (x.e.isConnected) { x.gor = 1; satirYaz(x.e, x.ag, x.adr); } else if (x.gor) satirlar.delete(x); }
+// Flap'te oluşan tokenın kodu Flap'indir, panel doğrulamaz
+const flapMi = (ag, adr) => { try { return JSON.parse(localStorage.getItem('flap-lansman') || '[]').some(x => x?.ag === ag && String(x.adr).toLowerCase() === String(adr).toLowerCase()); } catch { return false; } };
+function ciz() { for (const x of satirlar) if (flapMi(x.ag, x.adr)) satirlar.delete(x); else if (x.e.isConnected) { x.gor = 1; satirYaz(x.e, x.ag, x.adr); } else if (x.gor) satirlar.delete(x); }
 let durumEl; const durumYaz = (m, h) => { if (durumEl) { durumEl.textContent = m; durumEl.style.color = h ? '#c81e1e' : ''; } };
 function kutu(ag) {
   const A = AG[ag], k = el('div', { className: 't' }, el('b', { textContent: 'Otomatik doğrulama' })); durumEl = el('p', { className: 's' }); durumEl.setAttribute('role', 'status');

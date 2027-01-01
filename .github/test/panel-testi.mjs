@@ -91,7 +91,7 @@ try {
       { const o = await s.evaluate(() => { const y = [...document.querySelectorAll('nav a')].filter(a => a.offsetParent).map(a => Math.round(a.getBoundingClientRect().top)), f = y.slice(1).map((v, i) => v - y[i]).filter(v => v > 0).sort((a, b) => a - b); return { ara: f[f.length >> 1], enAz: f[0], kalin: Math.min(...[...document.querySelectorAll('nav a')].map(a => +getComputedStyle(a).fontWeight)) }; });
         bak('Menü sık ve yazıları kalın', o.enAz >= 28 && o.ara <= 38 && o.kalin >= 600, JSON.stringify(o)); }
       { const renk = async (x, y) => { const b = (await s.screenshot({ clip: { x, y, width: 1, height: 1 } })).toString('base64'); return s.evaluate(async b => { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob()), c = document.createElement('canvas').getContext('2d'); c.drawImage(i, 0, 0); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).join(); }, b); };
-        for (const q of ['nav a[href="#tokenler"]', '#kolayNav', '#izlemeNav', 'nav a[href="#dbc"]', 'nav a[href="#solo"]', '#transferNav', '#topluNav', 'nav a[href="#karsilik"]', 'nav a[href="#uret"]']) {
+        for (const q of ['nav a[href="#tokenler"]', '#kolayNav', '#izlemeNav', '#flapNav', 'nav a[href="#dbc"]', 'nav a[href="#solo"]', '#transferNav', '#topluNav', 'nav a[href="#karsilik"]', 'nav a[href="#uret"]']) {
           if (!await s.locator(q).count()) continue; await s.locator(q).first().click(); await s.waitForTimeout(400);
           const o = await s.evaluate(q => { const v = [...document.querySelectorAll('nav a[data-turkuaz]')]; return { n: v.length, dogru: v[0] === document.querySelector(q) }; }, q);
           bak(`Seçili satır turkuaz: ${q}`, o.n === 1 && o.dogru, JSON.stringify(o));
@@ -130,6 +130,15 @@ try {
       for (const ag of ['eth-sepolia', 'bsc-testnet', 'tron-nile', 'sol-devnet']) {
         await s.selectOption('#net', ag); await s.waitForTimeout(700); bak(`${ag} ağına geçiliyor`, await s.locator('#net').inputValue() === ag);
         { await s.locator('#topluNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: Toplu Gönderim açılıyor`, await s.locator('#topluGonderim').isVisible()); }
+        { await s.locator('#flapNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(700); const o = await s.evaluate(() => { const k = document.getElementById('flapLansman'), r = k.shadowRoot; return { acik: !k.hidden, form: !!r.getElementById('hz').offsetWidth, gec: !!r.getElementById('ygG').offsetWidth, tek: document.getElementById('topluGonderim').hidden }; });
+          bak(`${ag}: Flap Lansman açılıyor`, o.acik && o.tek && (ag === 'bsc-testnet' ? o.form && !o.gec : o.gec && !o.form), JSON.stringify(o)); const z = await s.evaluate(zeminDenet); bak(`${ag}: Flap Lansman buz mavisi`, !z.beyaz && !z.kotu, JSON.stringify(z));
+          // Flap panelin hazırladığı lansmanı kabul ediyor mu: yalnızca sorulur, işlem gönderilmez. Flap'teki kesinti testi düşürmesin diye bilgi olarak yazılır
+          if (ag === 'bsc-testnet') {
+            const acik = /^https:\/\/(bsc-dataseed\.bnbchain\.org|bsc(-testnet)?-rpc\.publicnode\.com|bsc-testnet\.drpc\.org|funcs\.flap\.sh)\//, gec = r => /eth_send/.test(r.request().postData() || '') ? r.abort() : r.continue(); await s.route(acik, gec);
+            for (const [a, e] of [['bsc-testnet', {}], ['bsc-main', {}], ['bsc-main', { pay: 'div', alis: 300, satis: 500 }], ['bsc-main', { pay: 'def', gun: 30 }], ['bsc-main', { pay: 'lp', alis: 1000, satis: 1000 }], ['bsc-main', { para: '0x55d398326f99059fF775485246999027B3197955' }], ['bsc-main', { para: '0x55d398326f99059fF775485246999027B3197955', pay: 'div' }], ['bsc-main', { para: '0x55d398326f99059fF775485246999027B3197955', pay: 'def' }], ['bsc-main', { para: '0x55d398326f99059fF775485246999027B3197955', pay: 'lp' }], ['bsc-testnet', { para: '0x190C989D5665a0e404B444b53CAE9AbCfb600157' }]]) console.log(await s.evaluate(([a, e]) => window.tpFlap.dene(a, e).then(g => '✅ kabul, gaz ' + g, x => '⚠️ ' + x.message), [a, e]), 'Flap', a, JSON.stringify(e));
+            console.log(await s.evaluate(() => { const g = new FormData(); g.append('operations', '{"query":"{__typename}"}'); g.append('map', '{}'); return fetch('https://funcs.flap.sh/api/upload', { method: 'POST', body: g }).then(async y => `✅ Flap logo sunucusu sayfadan okunuyor: ${y.status} ${(await y.text()).slice(0, 120)}`, x => '⚠️ Flap logo sunucusuna sayfadan ulaşılamıyor: ' + x.message); }));
+            await s.unroute(acik, gec);
+          } }
         { await s.locator('#izlemeNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: İzleme açılıyor`, await s.locator('#izlemeEkrani').isVisible() && !await s.locator('#topluGonderim').isVisible()); }
         if (ag !== 'sol-devnet') for (const [h, k] of [['solo', 'tekKisilik']]) {
           await s.locator(`nav a[href="#${h}"]`).first().click(); await s.waitForTimeout(500);
