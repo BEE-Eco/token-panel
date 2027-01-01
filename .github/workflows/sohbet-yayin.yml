@@ -1,0 +1,47 @@
+name: Sohbet yayin
+run-name: Sohbet yayin ${{ inputs.istek }}
+
+# Paneldeki Sohbet ekranında "Yayına al" onaylanınca çalışır. Testi geçmemiş değişikliği yayına almaz.
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request numarası"
+        required: true
+        type: string
+      sha:
+        description: "Panelde gösterilen ve onaylanan sürüm"
+        required: true
+        type: string
+      istek:
+        description: "Panelin izlediği numara"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+  pages: write
+
+concurrency:
+  group: sohbet-ai
+  cancel-in-progress: false
+
+jobs:
+  yayin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Yayına al
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ inputs.pr }}
+          SHA: ${{ inputs.sha }}
+          REPO: ${{ github.repository }}
+        run: node .github/scripts/sohbet-yayin.js
