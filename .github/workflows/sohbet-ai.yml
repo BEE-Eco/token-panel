@@ -1,4 +1,6 @@
 name: Sohbet AI
+# Kimlik, sohbet silinince bu kaydın bulunması içindir (sohbet-sil.js)
+run-name: Sohbet AI ${{ inputs.request_id }}
 
 on:
   workflow_dispatch:

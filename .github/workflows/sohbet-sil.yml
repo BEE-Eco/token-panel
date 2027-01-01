@@ -1,0 +1,42 @@
+name: Sohbet sil
+run-name: Sohbet sil ${{ inputs.istek }}
+
+# Paneldeki Sohbet ekranında "Sil" denince çalışır. Yalnızca verilen sohbetin kayıtlarını siler.
+on:
+  workflow_dispatch:
+    inputs:
+      idler:
+        description: "Silinecek sohbetin istek kimlikleri (virgülle)"
+        required: true
+        type: string
+      istek:
+        description: "Panelin izlediği silme numarası"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+# Sohbet AI ile aynı sıra: durum dalına aynı anda iki iş yazmasın
+concurrency:
+  group: sohbet-ai
+  cancel-in-progress: false
+
+jobs:
+  sil:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Sohbetin kayıtlarını sil
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IDLER: ${{ inputs.idler }}
+          REPO: ${{ github.repository }}
+        run: node .github/scripts/sohbet-sil.js
