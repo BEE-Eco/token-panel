@@ -18,7 +18,7 @@ kok.innerHTML = `<style>${T.stil}select{width:100%;min-height:48px;font:inherit;
 #yz{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}#yz button{flex:1 1 72px;min-height:52px;justify-content:center;font-size:18px;font-weight:700}#yz button[aria-pressed=true]{background:#0b1f4b;border-color:#0b1f4b;color:#fff}
 .onay{display:flex;gap:12px;align-items:flex-start;margin-top:14px}.onay input{width:26px;min-height:26px;flex:none}</style>
 <div class="k"><p style="margin:0 0 6px"><span id="gercek"></span></p><h2 id="b">Açık Havuz</h2><p class="s">Havuz herkese açıktır. Bedava token alan kişi onu havuza satamaz, yalnızca senin verdiğin kadarını satabilir.</p>
-<div class="r"><button type="button" id="gos" aria-expanded="false">Açık havuz hazırla</button></div><div id="gov" hidden>
+<div class="r"><button type="button" id="ahGos" aria-expanded="false">Açık havuz hazırla</button></div><div id="gov" hidden>
 <div id="yok" hidden><p>Bu özellik şimdilik yalnızca BNB deneme ağında çalışır. Gerçek parayla açılması için önce bir uzmanın kontratı denetlemesi gerekir.</p></div>
 <div id="ic"><div class="r"><span id="cuY" style="align-self:center"></span><button type="button" id="cuB">Cüzdanı bağla</button><button type="button" id="cuD" hidden>Cüzdanı değiştir</button></div>
 <label for="to">Token</label><select id="to"></select><div id="el" hidden><label for="ea">Token adresi</label><input id="ea" autocomplete="off" spellcheck="false" placeholder="0x..."><div class="r"><button type="button" id="ac">Token'ı aç</button></div></div>
@@ -129,7 +129,7 @@ for (const [f, g] of [['f1', tokenKontrol], ['f2', havuzKontrol], ['f3', hediyeK
 $('to').onchange = () => calis(sec); $('ac').onclick = () => calis(async () => { kapat(); const a = adresOku('ea', 'Token adresi'); yaz('Ağdan okunuyor...'); await ac(a); ekle(acikAg, a, secili.sembol); yaz(''); });
 const bagliAc = async () => { const s = secili?.adr; await baglan(); if (s) await ac(s); yaz(''); };
 $('cuB').onclick = () => calis(async () => { yaz('Cüzdanında bağlantıyı onayla...'); await bagliAc(); }); $('cuD').onclick = () => calis(async () => { await evmSec(); bagli = ''; ozetKapat(); await bagliAc(); });
-$('gos').onclick = () => { const a = $('gov').hidden; $('gov').hidden = !a; $('gos').setAttribute('aria-expanded', a); $('gos').textContent = a ? 'Kapat' : 'Açık havuz hazırla'; agYaz(); if (a && YON[acikAg]) calis(async () => { await bekleyen(); if ($('to').value === 'yeni') tokenler(); }); };
+$('ahGos').onclick = () => { const a = $('gov').hidden; $('gov').hidden = !a; $('ahGos').setAttribute('aria-expanded', a); $('ahGos').textContent = a ? 'Kapat' : 'Açık havuz hazırla'; agYaz(); if (a && YON[acikAg]) calis(async () => { await bekleyen(); if ($('to').value === 'yeni') tokenler(); }); };
 function agYaz() {
   const A = YON[acikAg] && AG[acikAg]; kutu.hidden = !/^bsc/.test(acikAg); bagli = ''; kapat(); yaz(''); $('yok').hidden = !!A; $('ic').hidden = !A; $('gercek').hidden = !A; $('nk').hidden = !A || $('gov').hidden; $('b').textContent = A ? `Açık Havuz · ${A.ad}` : 'Açık Havuz'; if (!A) return;
   tokenler(); $('f1').hidden = false; $('el').hidden = true; $('bnE').textContent = `Havuza konacak ${A.para}`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : ''; cuzYaz();
