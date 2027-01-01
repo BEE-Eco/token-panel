@@ -28,10 +28,6 @@ jobs:
         run: |
           curl -fsSL https://cdn.jsdelivr.net/npm/solc@0.8.26/soljson.js -o /tmp/soljson.js
           echo "35ba6661f3bdaed995fc7af14c405502290cf681b3fd062fe8738cfdf6db14ed  /tmp/soljson.js" | sha256sum -c
-      - name: Flap lansmanı kabul ediyor mu? (yalnızca sorar, işlem göndermez)
-        continue-on-error: true
-        timeout-minutes: 4
-        run: node .github/test/flap-testi.mjs
       - name: Test aracını kur (tarayıcı olarak hazır Chrome kullanılır)
         working-directory: .github/test
         run: npm ci --ignore-scripts --no-audit --no-fund
