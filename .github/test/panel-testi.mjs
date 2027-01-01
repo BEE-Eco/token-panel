@@ -129,6 +129,11 @@ try {
       bak('Adres arama çalışıyor', buldu);
       for (const ag of ['eth-sepolia', 'bsc-testnet', 'tron-nile', 'sol-devnet']) {
         await s.selectOption('#net', ag); await s.waitForTimeout(700); bak(`${ag} ağına geçiliyor`, await s.locator('#net').inputValue() === ag);
+        if (ag === 'tron-nile') {
+          await s.locator('nav a[href="#havuz"]').first().click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(700);
+          const h = await s.evaluate(() => { const k = document.getElementById('tronHavuz'), r = k.shadowRoot, t = [...document.querySelectorAll('nav a[data-turkuaz]')]; return { acik: !k.hidden, form: !!r.getElementById('ko').offsetWidth, satir: t.length === 1 && t[0].getAttribute('href') === '#havuz', gercek: !!window.tpTronHavuz.YER['tron-main'].acik }; });
+          bak(`${ag}: Havuz Planlayıcı açılıyor`, h.acik && h.form && h.satir, JSON.stringify(h)); bak('Tron havuzu gerçek ağda kapalı', !h.gercek); const z = await s.evaluate(zeminDenet); bak(`${ag}: Havuz Planlayıcı buz mavisi`, !z.beyaz && !z.kotu, JSON.stringify(z));
+        }
         { await s.locator('#topluNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: Toplu Gönderim açılıyor`, await s.locator('#topluGonderim').isVisible()); }
         { await s.locator('#flapNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(700); const o = await s.evaluate(() => { const k = document.getElementById('flapLansman'), r = k.shadowRoot; return { acik: !k.hidden, form: !!r.getElementById('hz').offsetWidth, gec: !!r.getElementById('ygG').offsetWidth, tek: document.getElementById('topluGonderim').hidden }; });
           bak(`${ag}: Flap Lansman açılıyor`, o.acik && o.tek && (ag === 'bsc-testnet' ? o.form && !o.gec : o.gec && !o.form), JSON.stringify(o)); const z = await s.evaluate(zeminDenet); bak(`${ag}: Flap Lansman buz mavisi`, !z.beyaz && !z.kotu, JSON.stringify(z));
