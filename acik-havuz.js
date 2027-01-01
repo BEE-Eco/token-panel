@@ -1,12 +1,12 @@
 /* Açık Havuz: herkesin alıp satabildiği token ve PancakeSwap V2 havuzu. Cüzdandan hediye gelen token havuza satılamaz, kuran hediyenin küçük bir kısmına satış payı verebilir.
    Flap Lansman ekranında Kapalı Satış'ın üstünde durur. kapi.js'ten sonra yüklenir, özel anahtar istemez.
    Kontrat AcikHavuzToken'dır (acik-havuz-kontrat.json). Payların toplamı, havuza ilk konan tokenın kurulumda seçilen yüzdesini (0-20) aşamaz, yüzde sonradan değişmez. Havuzdan alan her zaman satabilir.
-   YON içinde yalnızca deneme ağı var: gerçek ağ, kontrat bağımsız bir uzmana denetletildikten sonra eklenmelidir. */
+   Gerçek ağ, panel sahibinin isteğiyle açıldı: kontrat bağımsız bir uzmana denetletilmedi, ekran bunu yazar ve onay ister. */
 (() => {
 const T = window.tpKolay, TK = window.tpTek, TR = window.tpTransfer, net = document.getElementById('net'), yuva = document.getElementById('flapLansman')?.shadowRoot;
 if (!T?.bagla || !TK?.gonder || !TR || !net || !yuva || window.tpAcikHavuz) return;
 const { AG, agAnahtar, hata, rpc, bagla, evmSec, evmSayi, sayiYaz, kopDugme } = T, { dene, gonder, bekle, izinVer } = TK, { miktarOku, guzel } = TR;
-const YON = { 'bsc-testnet': '0xD99D1c33F9fC3444f8101754aBC46c52416550D1' };   // PancakeSwap V2 Router
+const YON = { 'bsc-main': '0x10ED43C718714eb63d5aA57B78B54704E256024E', 'bsc-testnet': '0xD99D1c33F9fC3444f8101754aBC46c52416550D1' };   // PancakeSwap V2 Router
 const YER = 'acik-havuz', OLU = '0x000000000000000000000000000000000000dEaD', ENCOK = 20, YUZDE = [0, 1, 5, 10, 20];
 let E, K, acikAg = null, mesgul = false, bagli = '', plan = null, secili = null;
 const el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
@@ -19,8 +19,8 @@ kok.innerHTML = `<style>${T.stil}select{width:100%;min-height:48px;font:inherit;
 .onay{display:flex;gap:12px;align-items:flex-start;margin-top:14px}.onay input{width:26px;min-height:26px;flex:none}</style>
 <div class="k"><p style="margin:0 0 6px"><span id="gercek"></span></p><h2 id="b">Açık Havuz</h2><p class="s">Havuz herkese açıktır. Bedava token alan kişi onu havuza satamaz, yalnızca senin verdiğin kadarını satabilir.</p>
 <div class="r"><button type="button" id="ahGos" aria-expanded="false">Açık havuz hazırla</button></div><div id="gov" hidden>
-<div id="yok" hidden><p>Bu özellik şimdilik yalnızca BNB deneme ağında çalışır. Gerçek parayla açılması için önce bir uzmanın kontratı denetlemesi gerekir.</p></div>
-<div id="ic"><div class="r"><span id="cuY" style="align-self:center"></span><button type="button" id="cuB">Cüzdanı bağla</button><button type="button" id="cuD" hidden>Cüzdanı değiştir</button></div>
+<div id="yok" hidden><p>Bu özellik bu ağda çalışmaz.</p></div>
+<div id="ic"><div id="ga" class="oz" hidden><p><b>Gerçek para kullanılır.</b></p><p>Bu kontratı bağımsız bir uzman denetlemedi. Bir hata çıkarsa havuzdaki para kaybolabilir ve kurulan kontrat düzeltilemez. Önce deneme ağında dene, sonra kaybetmeyi göze aldığın küçük bir tutarla başla.</p></div><div class="r"><span id="cuY" style="align-self:center"></span><button type="button" id="cuB">Cüzdanı bağla</button><button type="button" id="cuD" hidden>Cüzdanı değiştir</button></div>
 <label for="to">Token</label><select id="to"></select><div id="el" hidden><label for="ea">Token adresi</label><input id="ea" autocomplete="off" spellcheck="false" placeholder="0x..."><div class="r"><button type="button" id="ac">Token'ı aç</button></div></div>
 <form id="f1" novalidate><h3>1. Token'ı oluştur</h3><div class="esit"><div><label for="ad">Token adı</label><input id="ad" maxlength="32" autocomplete="off" placeholder="örnek: Mavi Token"></div><div><label for="se">Sembol</label><input id="se" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="MAVI"></div></div>
 <label for="ar">Toplam arz</label><input id="ar" inputmode="numeric" autocomplete="off" value="1.000.000.000">
@@ -76,8 +76,8 @@ async function ac(adr) {
 const sec = async () => { const v = $('to').value; kapat(); $('f1').hidden = v !== 'yeni'; $('el').hidden = v !== 'elle'; yaz(''); if (/^0x/.test(v)) { yaz('Ağdan okunuyor...'); await ac(v); yaz(''); } };
 // İşlemden önce özet sorulur
 function sor(satirlar, ad, f) {
-  plan = f; const g = el('button', { type: 'button', className: 'ana', textContent: ad }), v = el('button', { type: 'button', textContent: 'Vazgeç' }); g.onclick = () => calis(async () => { const p = plan; if (!p) return; await p(); }); v.onclick = () => { ozetKapat(); yaz(''); };
-  $('oz').replaceChildren(...satirlar.map(([a, b]) => el('p', {}, el('b', { textContent: a + ' ' }), b)), g, el('div', { className: 'r' }, v)); $('oz').hidden = false; $('oz').scrollIntoView({ block: 'nearest' });
+  plan = f; const g = el('button', { type: 'button', className: 'ana', textContent: ad }), v = el('button', { type: 'button', textContent: 'Vazgeç' }); const gercek = !AG[acikAg].test, ok = el('input', { type: 'checkbox' }); g.onclick = () => calis(async () => { const p = plan; if (!p) return; if (gercek && !ok.checked) throw hata('Önce üstteki kutuyu işaretle.'); await p(); }); v.onclick = () => { ozetKapat(); yaz(''); };
+  $('oz').replaceChildren(...satirlar.map(([a, b]) => el('p', {}, el('b', { textContent: a + ' ' }), b)), ...(gercek ? [el('label', { className: 'onay' }, ok, el('span', { textContent: 'Gerçek para harcanacağını ve kontratın denetlenmediğini biliyorum.' }))] : []), g, el('div', { className: 'r' }, v)); $('oz').hidden = false; $('oz').scrollIntoView({ block: 'nearest' });
 }
 const sahip = async () => { if (agAnahtar() !== acikAg) throw hata('Ağ değişti. Yeniden kontrol et.'); const c = await baglan(); if (secili && !ayni(secili.kurucu, c.adr)) throw hata('Bunu yalnızca tokenı kuran cüzdan yapabilir.'); return c; };
 
@@ -132,7 +132,7 @@ $('cuB').onclick = () => calis(async () => { yaz('Cüzdanında bağlantıyı ona
 $('ahGos').onclick = () => { const a = $('gov').hidden; $('gov').hidden = !a; $('ahGos').setAttribute('aria-expanded', a); $('ahGos').textContent = a ? 'Kapat' : 'Açık havuz hazırla'; agYaz(); if (a && YON[acikAg]) calis(async () => { await bekleyen(); if ($('to').value === 'yeni') tokenler(); }); };
 function agYaz() {
   const A = YON[acikAg] && AG[acikAg]; kutu.hidden = !/^bsc/.test(acikAg); bagli = ''; kapat(); yaz(''); $('yok').hidden = !!A; $('ic').hidden = !A; $('gercek').hidden = !A; $('nk').hidden = !A || $('gov').hidden; $('b').textContent = A ? `Açık Havuz · ${A.ad}` : 'Açık Havuz'; if (!A) return;
-  tokenler(); $('f1').hidden = false; $('el').hidden = true; $('bnE').textContent = `Havuza konacak ${A.para}`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : ''; cuzYaz();
+  tokenler(); $('f1').hidden = false; $('el').hidden = true; $('bnE').textContent = `Havuza konacak ${A.para}`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : ''; $('ga').hidden = !!A.test; cuzYaz();
 }
 // Flap ekranı açıkken ağı izler
 const esitle = async () => { if (mesgul || !yuva.host.offsetParent && yuva.host.hidden) return; E ||= await T.ethers().catch(() => null); const ag = agAnahtar(); if (E && !mesgul && ag !== acikAg) { acikAg = ag; agYaz(); } };
