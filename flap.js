@@ -48,7 +48,7 @@ const kisa = a => a.slice(0, 6) + '…' + a.slice(-4), sayfa = (ag, adr) => ag =
 const TIP = '(string name,string symbol,string meta,uint8 dexThresh,bytes32 salt,uint8 migratorType,address quoteToken,uint256 quoteAmt,address beneficiary,bytes permitData,bytes32 extensionID,bytes extensionData,uint8 dexId,uint8 lpFeeProfile,uint16 buyTaxRate,uint16 sellTaxRate,uint64 taxDuration,uint64 antiFarmerDuration,uint16 mktBps,uint16 deflationBps,uint16 dividendBps,uint16 lpBps,uint256 minimumShareBalance,address dividendToken,address commissionReceiver,uint8 tokenVersion)';
 const ara = () => new E.Interface([`function newTokenV6(${TIP} params) payable returns (address)`]);
 const veri = (f, meta, tuz) => { const p = k => f.pay === k ? 10000 : 0;
-  return ara().encodeFunctionData('newTokenV6', [[f.ad, f.sembol, meta, 1, tuz, 1, SIFIR, f.alim, f.sahip, '0x', BOS32, '0x', 0, 0, f.alis, f.satis, f.gun * GUN, GUN, p('mkt'), p('def'), p('div'), p('lp'), f.pay === 'div' ? 10000n * 10n ** 18n : 0n, SIFIR, SIFIR, 6]]); };
+  return ara().encodeFunctionData('newTokenV6', [[f.ad, f.sembol, meta, 1, tuz, 1, f.para || SIFIR, f.alim, f.sahip, '0x', BOS32, '0x', 0, 0, f.alis, f.satis, f.gun * GUN, GUN, p('mkt'), p('def'), p('div'), p('lp'), f.pay === 'div' ? 10000n * 10n ** 18n : 0n, f.pay === 'div' && f.para || SIFIR, SIFIR, 6]]); };
 // Flap, vergili token adresinin 7777 ile bitmesini ister: uygun sayı burada aranır, ortalama 65 bin deneme
 async function tuzBul(ag, yaz_ = () => {}) {
   const { portal, uyg } = FLAP[ag], on = '0xff' + portal.slice(2).toLowerCase(), son = E.keccak256('0x3d602d80600a3d3981f3363d3d373d3d3d363d73' + uyg.slice(2).toLowerCase() + '5af43d82803e903d91602b57fd5bf3').slice(2);
