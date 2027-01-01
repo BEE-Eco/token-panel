@@ -153,11 +153,13 @@ try {
             if (y.yok) console.log('⚠️ ' + nere + ': Kapalı Satış ağdaki kontratlarla sınanamadı: ' + y.yok);
             else { const v = y.s.map(BigInt); bak(nere + ': Kapalı Satış gerçek PancakeSwap kontratlarıyla çalışıyor', y.kurucu && v[0] === 1n && v[1] === 1n && !v[2] && !v[3] && v[4] > 0n && v[5] > 0n && v[6] > 24n * 10n ** 14n && v[7] > 99n * 10n ** 22n && !v[8] && v[9] > 0n && !v[10] && v[11] === 1n && v[20] > 0n && v[21] > 0n && !v[22] && v[12] > 0n && v[13] > 0n && !v[14] && !v[15] && v[18] > 0n && !v[19] && v[16] > 0n && v[17] === 1n, JSON.stringify(y)); }
             // Açık Havuz da gerçek PancakeSwap V2 ile sınanır: hediye payı, alınanı satma, likiditeyi çekme (kaynağı acik-canli.json içinde)
-            const h = await s.evaluate(async ([canli, nere, kimden]) => { try { const T = window.tpKolay, E = await T.ethers(), K = await (await fetch('acik-havuz-kontrat.json')).json(), C = E.AbiCoder.defaultAbiCoder(), yon = window.tpAcikHavuz.YON[nere];
-              const tok = E.concat(['0x' + K.kod.replace(/^0x/, ''), C.encode(['string', 'string', 'uint256', 'address', 'uint256'], ['Deneme', 'DNM', 1000000, yon, 20])]), c = await T.rpc(T.AG[nere], 'eth_call', { from: kimden, data: E.concat([canli, C.encode(['bytes', 'address'], [tok, yon])]), value: '0x2386f26fc10000', gas: '0x1c9c380' }, 'latest');
-              return { s: C.decode(['uint256[10]'], c)[0].map(String) }; } catch (e) { return { yok: String(e.message).slice(0, 200) }; } }, [JSON.parse(oku('.github/test/acik-canli.json')).kod, nere, kimden]);
-            if (h.yok) console.log('⚠️ ' + nere + ': Açık Havuz ağdaki kontratlarla sınanamadı: ' + h.yok);
-            else { const v = h.s.map(BigInt), b = 10n ** 18n; bak(nere + ': Açık Havuz gerçek PancakeSwap kontratlarıyla çalışıyor', v[0] === 100000n * b && !v[1] && v[2] === 1n && !v[3] && v[4] > 0n && !v[5] && v[6] === 1n && v[7] === 950n * b && !v[8] && v[9] > 49n * 10n ** 14n, JSON.stringify(h)); } }
+            for (const usd of nere === 'bsc-main' ? [0, 1] : [0]) {   // deneme ağında USD havuzu boş olabilir, orada yalnızca BNB
+            const h = await s.evaluate(async ([canli, nere, kimden, usd]) => { try { const T = window.tpKolay, E = await T.ethers(), K = await (await fetch('acik-havuz-kontrat.json')).json(), C = E.AbiCoder.defaultAbiCoder(), { YON, USD } = window.tpAcikHavuz, yon = YON[nere], [weth] = C.decode(['address'], await T.rpc(T.AG[nere], 'eth_call', { to: yon, data: '0xad5c4648' }, 'latest')), para = usd ? USD[nere].adr : weth;
+              const tok = E.concat(['0x' + K.kod.replace(/^0x/, ''), C.encode(['string', 'string', 'uint256', 'address', 'uint256', 'address'], ['Deneme', 'DNM', 1000000, yon, 20, para])]), c = await T.rpc(T.AG[nere], 'eth_call', { from: kimden, data: E.concat([canli, C.encode(['bytes', 'address', 'address'], [tok, yon, para])]), value: '0x2386f26fc10000', gas: '0x1c9c380' }, 'latest');
+              return { s: C.decode(['uint256[12]'], c)[0].map(String) }; } catch (e) { return { yok: String(e.message).slice(0, 200) }; } }, [JSON.parse(oku('.github/test/acik-canli.json')).kod, nere, kimden, usd]);
+            const ad = `${nere}: Açık Havuz (${usd ? 'USDT' : 'BNB'})`;
+            if (h.yok) console.log(`⚠️ ${ad} ağdaki kontratlarla sınanamadı: ${h.yok}`);
+            else bak(`${ad} gerçek PancakeSwap kontratlarıyla çalışıyor`, h.s.every(x => x === '1'), JSON.stringify(h)); } }
             await s.unroute(acik, gec);
           } }
         { await s.locator('#izlemeNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: İzleme açılıyor`, await s.locator('#izlemeEkrani').isVisible() && !await s.locator('#topluGonderim').isVisible()); }
