@@ -23,6 +23,7 @@ Tarayıcıda çalışan token üretme ve yönetme paneli. Solana, Ethereum, Base
 | `egri-lansman.js` | Eğrili Lansman: Ethereum, Base ve BNB'de Doppler, Tron'da SunPump |
 | `flap.js` | Flap Lansman: BNB Chain'de flap.sh üzerinden token oluşturma |
 | `kapi.js` | Flap Lansman ekranının en altındaki Kapalı Satış: token oluşturma ve alım satımı kapalı bekleyen, sonra kalıcı açılan havuz. Kapalıyken yalnızca muaf cüzdanlar alıp satar: kuran baştan muaftır, diğerleri isteğe bağlıdır. Al / Sat düğmeleri PancakeSwap Universal Router'ı kullanır. Yalnızca BNB deneme ağında; gerçek ağ için önce kontratın denetlenmesi gerekir |
+| `acik-havuz.js` | Flap Lansman ekranında, Kapalı Satış'ın üstündeki Açık Havuz: herkesin alıp satabildiği token ve PancakeSwap V2 havuzu. Hediye token havuza satılamaz, kuran küçük bir satış payı verebilir. Payların toplam yüzdesi (0-20) token kurulmadan önce seçilir. Yalnızca BNB deneme ağında; gerçek ağ için önce kontratın denetlenmesi gerekir |
 | `transfer.js`, `toplu.js` | Token transferi ve toplu gönderim |
 | `yak.js`, `basim.js`, `isim.js`, `kolaylik.js` | Yakma, sonradan basma, isim değiştirme, kolaylıklı tokenların yönetimi |
 | `dogrula.js` | Kaynak kodu doğrulama (Sourcify, Etherscan, TronScan) |
@@ -52,6 +53,7 @@ Kaynak kod ve derlenmiş hali aynı JSON dosyasındadır. Kaynak `girdi.sources`
 | `tek-kisilik-kontrat.json` | Tek Kişilik Lansman |
 | `toplu-kontrat.json` | Toplu gönderim |
 | `satis-kapisi-kontrat.json` | Kapalı Satış'ın kilidi (PancakeSwap Infinity hook'u) |
+| `acik-havuz-kontrat.json` | Açık Havuz tokenı |
 | `havuz-kontrol.sol` | Ağa kurulmaz, havuzu deneme çağrısıyla sınar |
 
 ## Kayıtlar ve yedek

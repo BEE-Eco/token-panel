@@ -8,7 +8,7 @@ const { hata, indir, kaldirildi } = T, TUR = 'token-paneli-yedek', SURUM = 1, EN
 const el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
 
 /* ---------- hangi kayıtlar ---------- */
-const LISTE = ['kolay-uret', 'tek-kisilik', 'egri-lansman', 'flap-lansman', 'tp-bot', 'tp-izle-ek', 'tp-izle-gizli', 'tp-transfer', 'tp-toplu', 'tp-yak', 'tp-isim', 'tp-isim-plan'];
+const LISTE = ['kolay-uret', 'tek-kisilik', 'egri-lansman', 'flap-lansman', 'acik-havuz', 'tp-bot', 'tp-izle-ek', 'tp-izle-gizli', 'tp-transfer', 'tp-toplu', 'tp-yak', 'tp-isim', 'tp-isim-plan'];
 const NESNE = ['tp-karsilik', 'tp-dogrula', 'tek-kisilik-fab', 'tp-toplu-kontrat'];
 const PANEL = /^tp:(?:(?:evm|tron):)?((?:sol|eth|base|bsc|tron)-[a-z]+):[\w:.-]{1,120}$|^tp:dbc:(sol-[a-z]+)$/, IZLE = /^tp-izle-(?:alis|cuzdan)-/;
 const tur = k => LISTE.includes(k) || PANEL.test(k) ? 'liste' : NESNE.includes(k) ? 'nesne' : IZLE.test(k) ? 'tek' : '';
