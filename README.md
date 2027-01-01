@@ -55,6 +55,7 @@ Kaynak kod ve derlenmiş hali aynı JSON dosyasındadır. Kaynak `girdi.sources`
 | `toplu-kontrat.json` | Toplu gönderim |
 | `satis-kapisi-kontrat.json` | Kapalı Satış'ın kilidi (PancakeSwap Infinity hook'u) |
 | `acik-havuz-kontrat.json` | Açık Havuz tokenı |
+| `hediye-kapisi-kontrat.json` | Tron Havuz Planlayıcı'nın hediye kuralı (SunSwap V4 hook'u). Kuran muaftır. Denetlenmedi |
 | `havuz-kontrol.sol` | Ağa kurulmaz, havuzu deneme çağrısıyla sınar |
 
 ## Kayıtlar ve yedek
