@@ -6,12 +6,13 @@ const T = window.tpKolay, net = document.getElementById('net'), ana = document.q
 if (!T || !net || !ana || window.tpFlap) return;
 const { AG, agAnahtar, bek, hata, rpc, bagla, evmUcret, evmSec, evmSayi, logoBagla, kopDugme, disBag, sayiYaz, cuzdanaEkle, listeDugme, logoResim, logoAdresi } = T;
 const FLAP = {
-  'bsc-main':    { portal: '0xe2cE6ab80874Fa9Fa2aAE65D277Dd6B8e65C9De0', uyg: '0x024f18294970B5c76c0691b87f138A0317156422' },
-  'bsc-testnet': { portal: '0x5bEacaF7ABCbB3aB280e80D007FD31fcE26510e9', uyg: '0xE6Ff967a887084c16D0fD71548CF709542cc1557' }
+  'bsc-main':    { portal: '0xe2cE6ab80874Fa9Fa2aAE65D277Dd6B8e65C9De0', uyg: '0x024f18294970B5c76c0691b87f138A0317156422', usd: '0x55d398326f99059fF775485246999027B3197955', usdAd: 'USDT' },
+  'bsc-testnet': { portal: '0x5bEacaF7ABCbB3aB280e80D007FD31fcE26510e9', uyg: '0xE6Ff967a887084c16D0fD71548CF709542cc1557', usd: '0x190C989D5665a0e404B444b53CAE9AbCfb600157', usdAd: 'deneme USD' }
 };
 const SIFIR = '0x' + '0'.repeat(40), BOS32 = '0x' + '0'.repeat(64), ARZ = 1000000000n, GUN = 86400, YUKLE = 'https://funcs.flap.sh/api/upload', GECIT = 'https://flap.mypinata.cloud/ipfs/';
 const ORNEK = 'bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku';   // kontrol sırasında, logo yüklenmeden önce kullanılan boş bilgi adresi
-const PAY = { mkt: 'Cüzdanıma BNB olarak gelsin', div: 'Token sahiplerine BNB olarak dağıtılsın', def: 'Token alınıp yakılsın', lp: 'Havuza eklensin' };
+// dağıtım parası (dividendToken) her zaman satış parasıyla aynı yazılır: USDT'de boş bırakılırsa Flap reddediyor
+const PAY = { mkt: 'Cüzdanıma gelsin', div: 'Token sahiplerine dağıtılsın', def: 'Token alınıp yakılsın', lp: 'Havuza eklensin' };
 const HATA = { '0xac5f6092': 'Flap bu tür token oluşturmayı şu an kapatmış. Token oluşturulmadı.', '0x77146b42': 'Flap kurallarını değiştirmiş, bu ekranın güncellenmesi gerekiyor. Token oluşturulmadı.' };
 let E, acikAg = '', mesgul = false, bagli = '', plan = null;
 const el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
@@ -31,10 +32,11 @@ kok.innerHTML = `<style>${T.stil}select{width:100%;min-height:48px;font:inherit;
 <div class="esit"><div><label for="xx">X (Twitter)</label><input id="xx" autocomplete="off" placeholder="@hesap"></div><div><label for="tg">Telegram</label><input id="tg" autocomplete="off" placeholder="@grup"></div></div>
 <div class="esit"><div><label for="va">Alış vergisi</label>${sec('va', ORAN)}</div><div><label for="vs">Satış vergisi</label>${sec('vs', ORAN)}</div></div>
 <p class="s">Flap şu an yalnızca vergili token açıyor, en azı %1. Alıcılar bu vergiyi her alış ve satışta öder ve oranı Flap sayfasında görür. Flap ayrıca %1 işlem ücreti alır.</p>
+<label for="ka">Hangi parayla alınıp satılsın?</label><select id="ka"></select><p class="s" id="kaN"></p>
 <label for="pa">Toplanan vergi ne olsun?</label>${sec('pa', Object.entries(PAY))}
 <label for="su">Vergi ne kadar sürsün?</label>${sec('su', [[365, '1 yıl'], [30, '30 gün']])}
-<label for="al">İlk alım (BNB, isteğe bağlı)</label><input id="al" inputmode="decimal" autocomplete="off" placeholder="Boş bırakırsan kendin almazsın">
-<p class="s">Token oluşurken bu kadar BNB ile ilk alımı sen yaparsın. Kimse araya giremez.</p>
+<label for="al" id="alE"></label><input id="al" inputmode="decimal" autocomplete="off" placeholder="Boş bırakırsan kendin almazsın">
+<p class="s" id="alN"></p>
 <button class="ana" id="hz">Kontrol et</button></form><div id="oz" hidden></div></div><div id="d" role="status" hidden></div></div>
 <div class="k" id="lk" hidden><h3>Flap lansmanlarım</h3><div id="l"></div></div>`;
 const $ = i => kok.getElementById(i); ana.after(kutu);
@@ -48,7 +50,7 @@ const kisa = a => a.slice(0, 6) + '…' + a.slice(-4), sayfa = (ag, adr) => ag =
 const TIP = '(string name,string symbol,string meta,uint8 dexThresh,bytes32 salt,uint8 migratorType,address quoteToken,uint256 quoteAmt,address beneficiary,bytes permitData,bytes32 extensionID,bytes extensionData,uint8 dexId,uint8 lpFeeProfile,uint16 buyTaxRate,uint16 sellTaxRate,uint64 taxDuration,uint64 antiFarmerDuration,uint16 mktBps,uint16 deflationBps,uint16 dividendBps,uint16 lpBps,uint256 minimumShareBalance,address dividendToken,address commissionReceiver,uint8 tokenVersion)';
 const ara = () => new E.Interface([`function newTokenV6(${TIP} params) payable returns (address)`]);
 const veri = (f, meta, tuz) => { const p = k => f.pay === k ? 10000 : 0;
-  return ara().encodeFunctionData('newTokenV6', [[f.ad, f.sembol, meta, 1, tuz, 1, f.para || SIFIR, f.alim, f.sahip, '0x', BOS32, '0x', 0, 0, f.alis, f.satis, f.gun * GUN, GUN, p('mkt'), p('def'), p('div'), p('lp'), f.pay === 'div' ? 10000n * 10n ** 18n : 0n, f.pay === 'div' && f.para || SIFIR, SIFIR, 6]]); };
+  return ara().encodeFunctionData('newTokenV6', [[f.ad, f.sembol, meta, 1, tuz, 1, f.para || SIFIR, f.alim, f.sahip, '0x', BOS32, '0x', 0, 0, f.alis, f.satis, f.gun * GUN, GUN, p('mkt'), p('def'), p('div'), p('lp'), f.pay === 'div' ? 10000n * 10n ** 18n : 0n, f.para || SIFIR, SIFIR, 6]]); };
 // Flap, vergili token adresinin 7777 ile bitmesini ister: uygun sayı burada aranır, ortalama 65 bin deneme
 async function tuzBul(ag, yaz_ = () => {}) {
   const { portal, uyg } = FLAP[ag], on = '0xff' + portal.slice(2).toLowerCase(), son = E.keccak256('0x3d602d80600a3d3981f3363d3d373d3d3d363d73' + uyg.slice(2).toLowerCase() + '5af43d82803e903d91602b57fd5bf3').slice(2);
@@ -77,10 +79,19 @@ function formOku() {
   if (!ad) throw hata('Token adını yaz.', { alan: 'ad' }); if (!sembol || /\s/.test(sembol)) throw hata('Sembolü boşluksuz yaz.', { alan: 'se' });
   const logo = $('lo').files[0]; if (!logo) throw hata('Logo seç. Flap\'te logo sonradan eklenemez.', { alan: 'lo' });
   const s = $('al').value.trim(); let alim = 0n; if (s && !/^0([.,]0*)?$/.test(s)) try { alim = window.tpTransfer.miktarOku(s, 18); } catch { throw hata('İlk alımı 0,05 gibi yaz ya da boş bırak.', { alan: 'al' }); }
-  return { ad, sembol, logo, alim, aciklama: $('ac').value.trim(), site: bag('si', 'Web sitesi'), x: bag('xx', 'X', 'https://x.com/'), tg: bag('tg', 'Telegram', 'https://t.me/'), alis: Number($('va').value), satis: Number($('vs').value), pay: $('pa').value, gun: Number($('su').value) };
+  return { ad, sembol, logo, alim, aciklama: $('ac').value.trim(), site: bag('si', 'Web sitesi'), x: bag('xx', 'X', 'https://x.com/'), tg: bag('tg', 'Telegram', 'https://t.me/'), alis: Number($('va').value), satis: Number($('vs').value), para: $('ka').value === 'usd' ? FLAP[acikAg].usd : '', pay: $('pa').value, gun: Number($('su').value) };
 }
 const cuzYaz = () => { $('cuY').textContent = bagli ? 'Bağlı: ' + kisa(E.getAddress(bagli)) : 'Cüzdan bağlı değil.'; $('cuB').hidden = !!bagli; $('cuD').hidden = evmSayi() < 2; };
 async function baglan() { yaz('Cüzdanında bağlantıyı onayla...'); const c = await bagla(AG[acikAg]); bagli = c.adr; cuzYaz(); yaz(''); return c; }
+const usdA = () => new E.Interface(['function balanceOf(address) view returns (uint256)', 'function allowance(address,address) view returns (uint256)', 'function approve(address,uint256) returns (bool)']);
+const usdOku = async (ag, ad, ...p) => { const i = usdA(), y = await rpc(AG[ag], 'eth_call', { to: FLAP[ag].usd, data: i.encodeFunctionData(ad, p) }, 'latest'); return i.decodeFunctionResult(ad, y)[0]; };
+const izinOku = (ag, kim) => usdOku(ag, 'allowance', kim, FLAP[ag].portal);
+const paraAdi = (ag, f) => f.para ? FLAP[ag].usdAd : AG[ag].para, tutar = v => T.sayiYaz(v, 18);
+function paraYaz() {
+  const u = $('ka').value === 'usd', ad = u ? FLAP[acikAg].usdAd : AG[acikAg].para; $('alE').textContent = `İlk alım (${ad}, isteğe bağlı)`;
+  $('kaN').textContent = u ? `Fiyat ${ad} ile ölçülür, yine alım satımla değişir. Sabit kalmaz. Ağ ücreti ${AG[acikAg].para} ile ödenir.` : 'Fiyat BNB ile ölçülür, alım satımla değişir.';
+  $('alN').textContent = `Token oluşurken bu kadar ${ad} ile ilk alımı sen yaparsın. Kimse araya giremez.${u ? ' Yazarsan cüzdanında iki onay çıkar: önce harcama izni, sonra token.' : ''}`;
+}
 function ozetKapat() { plan = null; $('oz').hidden = true; $('oz').replaceChildren(); $('hz').hidden = false; }
 
 async function kontrol() {
@@ -90,14 +101,16 @@ async function kontrol() {
   const c = await baglan(); f.sahip = E.getAddress(c.adr); yaz('Token adresi hazırlanıyor, birkaç saniye sürer...');
   const t = await tuzBul(ag, n => { if (n) yaz(`Token adresi hazırlanıyor... ${n.toLocaleString('tr-TR')} deneme`); });
   yaz('Flap kontratına soruluyor...'); const bak = BigInt(await rpc(A, 'eth_getBalance', c.adr, 'latest')), az = ek => hata(`Cüzdanında ${sayiYaz(bak, 18)} ${A.para} var, ${ek} ${A.para} gerekiyor. Token oluşturulmadı.`);
-  if (bak <= f.alim) throw az(`ilk alım ve ağ ücreti için ${sayiYaz(f.alim, 18)}'den fazla`);
-  const limit = await dene(ag, { from: c.adr, to: FLAP[ag].portal, data: veri(f, ORNEK, t.tuz), value: '0x' + f.alim.toString(16) }, t.adr), u = await evmUcret(A), ust = limit * u.tavan;
-  if (bak < f.alim + ust) throw az('en az ' + sayiYaz(f.alim + ust, 18)); if (agAnahtar() !== ag) throw hata('Ağ değişti. Yeniden kontrol et.');
+  const yerel = f.para ? 0n : f.alim; if (bak <= yerel) throw az(`ilk alım ve ağ ücreti için ${sayiYaz(yerel, 18)}'den fazla`);
+  let izin = false; if (f.para && f.alim) { const [v, i] = await Promise.all([usdOku(ag, 'balanceOf', c.adr), izinOku(ag, c.adr)]); if (v < f.alim) throw hata(`Cüzdanında ${tutar(v)} ${FLAP[ag].usdAd} var, ilk alım için ${tutar(f.alim)} gerekiyor. Token oluşturulmadı.`); izin = i < f.alim; }
+  // Harcama izni verilmeden ilk alım denenemez: o zaman ilk alımsız hali sorulur, son kontrol izinden sonra yapılır
+  const limit = await dene(ag, { from: c.adr, to: FLAP[ag].portal, data: veri(izin ? { ...f, alim: 0n } : f, ORNEK, t.tuz), value: '0x' + yerel.toString(16) }, t.adr) + (izin ? 900000n : 0n), u = await evmUcret(A), ust = limit * u.tavan;
+  if (bak < yerel + ust) throw az('en az ' + sayiYaz(yerel + ust, 18)); if (agAnahtar() !== ag) throw hata('Ağ değişti. Yeniden kontrol et.');
   plan = { ag, f, t, kimden: c.adr }; yaz('');
   const p = (a, b) => el('p', {}, el('b', { textContent: a + ' ' }), b), gn = el('button', { type: 'button', className: 'ana', textContent: 'Flap\'te oluştur' }), vz = el('button', { type: 'button', textContent: 'Vazgeç' });
   gn.onclick = () => calis(olustur); vz.onclick = () => { ozetKapat(); yaz(''); };
   $('oz').replaceChildren(el('img', { src: URL.createObjectURL(f.logo), alt: 'Seçtiğin logo' }), p(A.test ? 'Deneme ağı:' : 'GERÇEK AĞ:', A.ad), p('Token adı:', f.ad), p('Sembol:', f.sembol), p('Toplam arz:', ARZ.toLocaleString('tr-TR')),
-    p('Vergi:', `Alış %${f.alis / 100}, satış %${f.satis / 100}, ${f.gun === 365 ? '1 yıl' : f.gun + ' gün'}`), p('Vergi ne olacak:', PAY[f.pay] + (f.pay === 'div' ? ' (en az 10.000 token tutanlara)' : '')), p('İlk alım:', f.alim ? `${sayiYaz(f.alim, 18)} ${A.para}` : 'yok'), p('Ağ ücreti en çok:', `${sayiYaz(ust, 18)} ${A.para}`), p('Cüzdan:', f.sahip),
+    p('Vergi:', `Alış %${f.alis / 100}, satış %${f.satis / 100}, ${f.gun === 365 ? '1 yıl' : f.gun + ' gün'}`), p('Vergi ne olacak:', PAY[f.pay] + (/mkt|div/.test(f.pay) ? `, ${paraAdi(ag, f)} olarak` : '') + (f.pay === 'div' ? ' (en az 10.000 token tutanlara)' : '')), p('Alım satım parası:', paraAdi(ag, f)), p('İlk alım:', f.alim ? `${tutar(f.alim)} ${paraAdi(ag, f)}` : 'yok'), ...(izin ? [p('Cüzdanda:', 'iki onay çıkar. Önce yalnızca bu tutar için harcama izni, sonra token.')] : []), p('Ağ ücreti en çok:', `${sayiYaz(ust, 18)} ${A.para}`), p('Cüzdan:', f.sahip),
     el('p', {}, el('b', { textContent: 'Oluştuktan sonra ad, sembol, logo ve vergi değiştirilemez.' })), gn, el('div', { className: 'r' }, vz));
   $('oz').hidden = false; $('hz').hidden = true; $('oz').scrollIntoView({ block: 'nearest' });
 }
@@ -121,10 +134,17 @@ async function olustur() {
   const p = plan, A = AG[p?.ag]; if (!p || p.ag !== acikAg || agAnahtar() !== p.ag) { ozetKapat(); throw hata('Ağ değişti. Yeniden kontrol et.'); }
   const { f, t, ag } = p, c = await bagla(A); if (c.adr !== p.kimden) { bagli = c.adr; cuzYaz(); ozetKapat(); throw hata('Cüzdandaki hesap değişti. Yeniden kontrol et. Token oluşturulmadı.'); }
   yaz('Logo Flap\'e yükleniyor...'); const cid = await logoYukle(f);
-  yaz('Son kontrol yapılıyor...'); const tx = { from: c.adr, to: FLAP[ag].portal, data: veri(f, cid, t.tuz), value: '0x' + f.alim.toString(16) }, limit = await dene(ag, tx, t.adr), u = await evmUcret(A);
+  if (f.para && f.alim && await izinOku(ag, c.adr) < f.alim) {
+    yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında 1. onay: Flap'e yalnızca ${tutar(f.alim)} ${FLAP[ag].usdAd} harcama izni. Daha yüksek bir tutar yazıyorsa reddet.`);
+    const ix = { from: c.adr, to: f.para, data: usdA().encodeFunctionData('approve', [FLAP[ag].portal, f.alim]), value: '0x0' }, g = BigInt(await rpc(A, 'eth_estimateGas', ix)) * 12n / 10n;
+    const h = await c.p.request({ method: 'eth_sendTransaction', params: [{ ...ix, gas: '0x' + g.toString(16), ...(await evmUcret(A)).alan }] }); yaz('İzin ağa gönderildi, onayı bekleniyor...');
+    let r = null, i = 0n; for (let n = 0; n < 60 && i < f.alim; n++) { await bek(n ? 2000 : 500); try { i = await izinOku(ag, c.adr); r ||= await rpc(A, 'eth_getTransactionReceipt', h); } catch (e) { if (!e.ag && !e.rpc) throw e; } if (r && BigInt(r.status) !== 1n) break; if (r && i < f.alim && n > 20) break; }
+    if (i < f.alim) throw hata('Harcama izni tamamlanmadı ya da daha düşük verildi. Token oluşturulmadı, paran cüzdanında. Yeniden dene.');
+  }
+  yaz('Son kontrol yapılıyor...'); const tx = { from: c.adr, to: FLAP[ag].portal, data: veri(f, cid, t.tuz), value: '0x' + (f.para ? 0n : f.alim).toString(16) }, limit = await dene(ag, tx, t.adr), u = await evmUcret(A);
   const k = { no: Date.now() + '-' + Math.random().toString(36).slice(2, 7), ag, adr: t.adr, durum: 'bekliyor', zaman: Date.now(), hash: '', f: { ad: f.ad, sembol: f.sembol, sahip: f.sahip, arz: String(ARZ), logo: '', bilgi: cid } };
   if (!kaydet(k)) throw hata('Tarayıcının kayıt alanı dolu ya da kapalı. Token kaydı tutulamayacağı için durduruldu, token oluşturulmadı.');
-  yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında onayla: ${f.ad} (${f.sembol})${f.alim ? `, ilk alım ${sayiYaz(f.alim, 18)} ${A.para}` : ''}.`);
+  yaz(`${A.test ? '' : 'GERÇEK AĞ. '}Cüzdanında token'ı onayla: ${f.ad} (${f.sembol})${f.alim ? `, ilk alım ${tutar(f.alim)} ${paraAdi(ag, f)}` : ''}.`);
   try { k.hash = await c.p.request({ method: 'eth_sendTransaction', params: [{ ...tx, gas: '0x' + limit.toString(16), ...u.alan }] }); } catch (e) { if (e?.code === 4001 || e?.code === -32002 || /user (rejected|denied)/i.test(e?.message || '')) sil(k); else ozetKapat(); throw e; }
   kaydet(k); ozetKapat(); ciz(); yaz('Gönderildi, ağın onayı bekleniyor. Sayfayı kapatma...'); await sonucla(k); ciz();
   if (k.durum === 'olmadi') throw hata('Token ağda oluşmadı. İlk alım paran cüzdanında, yalnızca ağ ücreti gitmiş olabilir.');
@@ -153,7 +173,7 @@ function ciz() {
 }
 const calis = async f => { if (mesgul) return; kilitle(true); try { E ||= await T.ethers(); await f(); } catch (e) { hataYaz(e); } kilitle(false); };
 $('f').onsubmit = e => { e.preventDefault(); calis(kontrol); }; $('f').addEventListener('input', () => { if (plan) { ozetKapat(); yaz(''); } }); $('f').addEventListener('change', () => { if (plan) { ozetKapat(); yaz(''); } });
-$('cuB').onclick = () => calis(baglan); $('cuD').onclick = () => calis(async () => { await evmSec(); bagli = ''; ozetKapat(); await baglan(); });
+$('ka').onchange = paraYaz; $('cuB').onclick = () => calis(baglan); $('cuD').onclick = () => calis(async () => { await evmSec(); bagli = ''; ozetKapat(); await baglan(); });
 const agSec = ag => { const o = [...net.options].find(x => agAnahtar(x.textContent) === ag); if (o) { net.value = o.value; net.dispatchEvent(new Event('change', { bubbles: true })); } };
 $('ygG').onclick = () => agSec('bsc-main'); $('ygT').onclick = () => agSec('bsc-testnet');
 
@@ -162,6 +182,7 @@ document.head.append(el('style', { textContent: 'nav[data-flap] a:not(#flapNav){
 function agYaz() {
   const A = FLAP[acikAg] && AG[acikAg]; bagli = ''; ozetKapat(); yaz(''); $('yok').hidden = !!A; $('ic').hidden = !A; $('gercek').hidden = !A; $('lk').hidden = true;
   $('b').textContent = A ? `Flap Lansman · ${A.ad}` : 'Flap Lansman'; if (!A) return;
+  $('ka').replaceChildren(new Option(A.para, 'yerel'), new Option(FLAP[acikAg].usdAd + ' (dolarla ölçülür)', 'usd')); paraYaz();
   $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : ''; cuzYaz(); ciz();
   for (const k of liste().filter(x => x.ag === acikAg && x.durum === 'bekliyor')) sonucla(k, 1).then(ciz).catch(() => {});
 }
