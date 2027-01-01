@@ -145,11 +145,11 @@ try {
           if (ag === 'bsc-testnet') {
             const acik = /^https:\/\/(bsc-testnet-rpc\.publicnode\.com|bsc-testnet\.drpc\.org)\//, gec = r => /eth_send/.test(r.request().postData() || '') ? r.abort() : r.continue(); await s.route(acik, gec);
             const y = await s.evaluate(async canli => { try { const T = window.tpKolay, E = await T.ethers(), K = await (await fetch('satis-kapisi-kontrat.json')).json(), A = T.AG['bsc-testnet'], k = window.tpKapi.KAPI['bsc-testnet'], C = E.AbiCoder.defaultAbiCoder();
-              const data = E.concat([canli, C.encode(['bytes', 'address', 'address', 'address'], ['0x' + K.kod, k.havuz, k.pozisyon, k.fiyat])]), c = await T.rpc(A, 'eth_call', { from: '0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd', data, value: '0x2386f26fc10000', gas: '0x1c9c380' }, 'latest');
-              return { s: C.decode(['uint256[12]'], c)[0].map(String), kurucu: (await T.rpc(A, 'eth_getCode', '0x4e59b44847b379578588920cA78FbF26c0B4956C', 'latest')).length > 2 }; } catch (e) { return { yok: String(e.message).slice(0, 200) }; } }, JSON.parse(oku('.github/test/kapi-canli.json')).kod);
+              const data = E.concat([canli, C.encode(['bytes', 'address', 'address', 'address', 'address', 'address'], ['0x' + K.kod, k.havuz, k.pozisyon, k.fiyat, k.takas, k.izin])]), c = await T.rpc(A, 'eth_call', { from: '0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd', data, value: '0x2386f26fc10000', gas: '0x1c9c380' }, 'latest');
+              return { s: C.decode(['uint256[14]'], c)[0].map(String), kurucu: (await T.rpc(A, 'eth_getCode', '0x4e59b44847b379578588920cA78FbF26c0B4956C', 'latest')).length > 2 }; } catch (e) { return { yok: String(e.message).slice(0, 200) }; } }, JSON.parse(oku('.github/test/kapi-canli.json')).kod);
             await s.unroute(acik, gec);
             if (y.yok) console.log('⚠️ Kapalı Satış ağdaki kontratlarla sınanamadı: ' + y.yok);
-            else { const v = y.s.map(BigInt); bak('Kapalı Satış gerçek PancakeSwap kontratlarıyla çalışıyor', y.kurucu && v[0] === 1n && v[1] === 1n && !v[2] && !v[3] && v[4] > 0n && v[5] > 0n && v[6] > 24n * 10n ** 14n && v[7] > 99n * 10n ** 22n && !v[8] && v[9] > 0n && v[10] > 0n && !v[11], JSON.stringify(y)); }
+            else { const v = y.s.map(BigInt); bak('Kapalı Satış gerçek PancakeSwap kontratlarıyla çalışıyor', y.kurucu && v[0] === 1n && v[1] === 1n && !v[2] && !v[3] && v[4] > 0n && v[5] > 0n && v[6] > 24n * 10n ** 14n && v[7] > 99n * 10n ** 22n && !v[8] && v[9] > 0n && v[10] > 0n && !v[11] && v[12] > 0n && v[13] > 0n, JSON.stringify(y)); }
           } }
         { await s.locator('#izlemeNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: İzleme açılıyor`, await s.locator('#izlemeEkrani').isVisible() && !await s.locator('#topluGonderim').isVisible()); }
         if (ag !== 'sol-devnet') for (const [h, k] of [['solo', 'tekKisilik']]) {
