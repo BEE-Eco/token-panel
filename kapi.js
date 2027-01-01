@@ -6,10 +6,10 @@
 const T = window.tpKolay, TK = window.tpTek, TR = window.tpTransfer, net = document.getElementById('net'), yuva = document.getElementById('flapLansman')?.shadowRoot;
 if (!T?.sabitUret || !TK?.gonder || !TR || !net || !yuva || window.tpKapi) return;
 const { AG, agAnahtar, hata, rpc, bagla, evmSec, evmSayi, sayiYaz, uretilenler, kopDugme, disBag, logoBagla, pinVar, T_jwt } = T, { dene, gonder, bekle, izinVer } = TK, { miktarOku, duz, guzel } = TR;
-const KAPI = { 'bsc-testnet': { havuz: '0x36A12c70c9Cf64f24E89ee132BF93Df2DCD199d4', pozisyon: '0x77DedB52EC6260daC4011313DBEE09616d30d122', fiyat: '0x5d544D0ad627a72d7Fb53c22D8888663FC5d5B0d', eski: ['0xC7019dEacc5120d9b0c4944FaC078dA23829B8aE'] } };   // eski: muaf listesi olmayan ilk kilit, havuzları listede kalsın diye
+const KAPI = { 'bsc-testnet': { havuz: '0x36A12c70c9Cf64f24E89ee132BF93Df2DCD199d4', pozisyon: '0x77DedB52EC6260daC4011313DBEE09616d30d122', fiyat: '0x5d544D0ad627a72d7Fb53c22D8888663FC5d5B0d', takas: '0x87FD5305E6a40F378da124864B2D479c2028BD86', izin: '0x31c2F6fcFf4F8759b3Bd5Bf0e1084A055615c768', eski: ['0xC7019dEacc5120d9b0c4944FaC078dA23829B8aE'] } };   // takas: PancakeSwap Universal Router, izin: PancakeSwap Permit2 (github.com/pancakeswap/infinity-universal-router). eski: muaf listesi olmayan ilk kilit, havuzları listede kalsın diye
 const KURUCU = '0x4e59b44847b379578588920cA78FbF26c0B4956C', SIFIR = '0x' + '0'.repeat(40), ENUZUN = 179, ENMUAF = 99, BIRIM = 1n << 96n;
 const KEY = '(address,address,address,address,uint24,bytes32)';
-let E, K, acikAg = null, mesgul = false, bagli = '', plan = null, satirlar = [];
+let E, K, acikAg = null, mesgul = false, bagli = '', plan = null, satirlar = [], bulunan = [];
 const el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
 const kutu = el('section', { id: 'kapaliSatis', hidden: true }); kutu.setAttribute('aria-label', 'Kapalı Satış');
 const kok = kutu.attachShadow({ mode: 'open' });
@@ -32,7 +32,7 @@ kok.innerHTML = `<style>${T.stil}select,textarea{width:100%;min-height:48px;font
 <label for="mu">Muaf cüzdanlar (isteğe bağlı)</label><textarea id="mu" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Her satıra bir adres, 0x..."></textarea><p class="s">Satış kapalıyken de alıp satabilirler. Havuzu kuran cüzdan baştan muaftır, yazman gerekmez. Sonradan ekleyebilirsin, çıkaramazsın.</p>
 <label for="ta">En geç ne zaman açılsın?</label><input id="ta" type="date">
 <button class="ana" id="hz">Kontrol et</button></form><div id="oz" class="oz" hidden></div></div><div id="d" role="status" hidden></div></div></div>
-<div class="k" id="lk" hidden><h3>Kapalı satış havuzlarım</h3><div id="l"></div><div class="r"><button type="button" id="ye">Yenile</button></div></div>
+<div class="k" id="lk" hidden><h3>Kapalı satış havuzlarım</h3><div id="l"></div><div class="r"><button type="button" id="ye">Yenile</button></div><label for="ha">Başkasının kurduğu havuzu bul</label><input id="ha" autocomplete="off" spellcheck="false" placeholder="Token adresi, 0x..."><div class="r"><button type="button" id="hb">Havuzu bul</button></div><p class="s">Seni muaf yaptılarsa havuz bu listede kendiliğinden çıkmaz, token adresiyle buradan bulursun.</p></div>
 <div class="k" id="nk" hidden><h3>Bilmen gerekenler</h3><ul><li>Muaf listesi ağda herkese açıktır. Muaflar açılıştan önce daha ucuza alabilir, bunu alıcılarına baştan söyle.</li><li>Havuzun kendisini muaf yazman gerekmez. Kilit yalnızca alım satımı durdurur, havuza para koymayı ve çekmeyi durdurmaz.</li><li>PancakeSwap bu kilidi kendi sitesinde tanımadan havuzu sitesinde göstermeyebilir. Bunun için PancakeSwap'a başvurulur.</li><li>Kilit yalnızca bu havuz içindir. Elinde token olan biri başka yerde ayrı bir havuz açabilir. Açılışa kadar tokenı kimseye dağıtma.</li><li>Her transferde kesinti yapan tokenlarla çalışmaz.</li></ul></div>`;
 const $ = i => kok.getElementById(i); yuva.append(kutu); const logoVar = logoBagla($('lo'));
 const yaz = (m, h) => { $('d').className = h ? 'h' : ''; $('d').replaceChildren(...[].concat(m)); $('d').hidden = !m; };
@@ -45,7 +45,7 @@ const yukle = async () => { E ||= await T.ethers(); await TK.hazirla(); if (!K) 
 const kod = ag => E.concat(['0x' + K.kod, E.AbiCoder.defaultAbiCoder().encode(['address', 'address'], [KAPI[ag].havuz, KAPI[ag].pozisyon])]);
 const kapiAdr = ag => E.getCreate2Address(KURUCU, '0x' + '0'.repeat(64), E.keccak256(kod(ag)));
 const ERC = ['function symbol() view returns (string)', 'function decimals() view returns (uint8)', 'function balanceOf(address) view returns (uint256)'];
-const DIS = [`function quoteExactInputSingle((${KEY} poolKey,bool zeroForOne,uint128 exactAmount,bytes hookData)) returns (uint256,uint256)`, 'function getSlot0(bytes32) view returns (uint160,int24,uint24,uint24)', 'function getPositionLiquidity(uint256) view returns (uint128)', 'function ownerOf(uint256) view returns (address)', 'function modifyLiquidities(bytes,uint256) payable'];
+const DIS = [`function quoteExactInputSingle((${KEY} poolKey,bool zeroForOne,uint128 exactAmount,bytes hookData)) returns (uint256,uint256)`, 'function getSlot0(bytes32) view returns (uint160,int24,uint24,uint24)', 'function getPositionLiquidity(uint256) view returns (uint128)', 'function ownerOf(uint256) view returns (address)', 'function modifyLiquidities(bytes,uint256) payable', 'function execute(bytes,bytes[],uint256) payable'];
 const kapiA = () => new E.Interface(K.abi), disA = () => new E.Interface(DIS);
 const oku = (ag, to, i, ad, ...p) => okuKim('', ag, to, i, ad, ...p);
 async function okuKim(kim, ag, to, i, ad, ...p) { const c = await rpc(AG[ag], 'eth_call', { ...(kim ? { from: kim } : {}), to, data: i.encodeFunctionData(ad, p) }, 'latest'); if (!c || c === '0x') throw hata('Bu adreste beklenen kontrat bulunamadı.'); return i.decodeFunctionResult(ad, c); }
@@ -58,7 +58,7 @@ async function islem(A, c, tx, mesaj, olmadi) {
 
 /* ---------- kurma ---------- */
 const cuzYaz = () => { $('cuY').textContent = bagli ? 'Bağlı: ' + kisa(E.getAddress(bagli)) : 'Cüzdan bağlı değil.'; $('cuB').hidden = !!bagli; $('cuD').hidden = evmSayi() < 2; };
-async function baglan() { const c = await bagla(AG[acikAg]); if (c.adr !== bagli) { bagli = c.adr; satirlar = []; } cuzYaz(); return c; }
+async function baglan() { const c = await bagla(AG[acikAg]); if (c.adr !== bagli) { bagli = c.adr; satirlar = []; bulunan = []; } cuzYaz(); return c; }
 function adresCoz(s) { const a = E.getAddress(s.toLowerCase().startsWith('0x') && s === s.toUpperCase().replace('X', 'x') ? s.toLowerCase() : s); if (a === SIFIR) throw 0; return a; }
 function adresOku(i, ad) { try { return adresCoz($(i).value.trim()); } catch { throw hata(`${ad} geçerli değil. Kopyalayıp yeniden yapıştır.`, { alan: i }); } }
 const miktar = (i, h) => { try { return miktarOku($(i).value, h); } catch (e) { throw hata(e.message, { alan: i }); } };
@@ -119,7 +119,7 @@ async function listele() {
 async function kilitOku(ag, adr, kim) {
   if (!await kuruluMu(ag, adr)) return []; const yeni = adr === kapiAdr(ag);   // ilk kilitte muaf listesi yoktu
   const i = kapiA(), d = disA(), { havuz, pozisyon } = KAPI[ag], [a, b] = await Promise.all(['acaninHavuzlari', 'kuraninHavuzlari'].map(x => oku(ag, adr, i, x, kim).then(y => [...y[0]])));
-  return Promise.all([...new Set([...a, ...b])].reverse().slice(0, 30).map(async id => {
+  return Promise.all([...new Set([...[...a, ...b].reverse().slice(0, 30), ...bulunan.filter(z => z.adr === adr).map(z => z.id)])].map(async id => {
     const k = await oku(ag, adr, i, 'kayit', id), erc = new E.Interface(ERC), bos = e => { if (e.ag) throw e; return null; };
     const [acik, h, sembol, hane, s, lk, sahip, muaflar] = await Promise.all([oku(ag, adr, i, 'acikMi', id).then(x => x[0]), oku(ag, adr, i, 'havuzu', k.token, k.ucret).then(x => [...x[0]]), oku(ag, k.token, erc, 'symbol').then(x => x[0]).catch(() => 'Token'), oku(ag, k.token, erc, 'decimals').then(x => Number(x[0])), oku(ag, havuz, d, 'getSlot0', id).then(x => x[0]), oku(ag, pozisyon, d, 'getPositionLiquidity', k.nft).then(x => x[0]).catch(bos), oku(ag, pozisyon, d, 'ownerOf', k.nft).then(x => x[0]).catch(bos), yeni ? oku(ag, adr, i, 'muaflar', id).then(x => [...x[0]]) : []]);
     const liq = lk ?? 0n; return { id, kapi: adr, yeni, muaflar, kuran: k.kuran, token: k.token, acan: k.acan, son: k.sonTarih, nft: k.nft, acik, h, sembol, hane, sahip, liq, bnb: liq * BIRIM / s, tk: liq * s / BIRIM };
@@ -135,6 +135,7 @@ function ciz() {
     const y = el('div', { className: 't' }, el('b', { textContent: `${x.sembol} / ${A.para}` }), el('div', { textContent: x.acik ? 'AÇIK: herkes alıp satabilir' : x.yeni ? 'KAPALI: yalnızca muaf cüzdanlar alıp satabilir' : 'KAPALI: kimse alıp satamaz' }), el('div', { className: 's', textContent: x.liq ? `Havuzda yaklaşık ${sayiYaz(x.bnb, 18)} ${A.para} ve ${guzel(yuvar(x.tk, x.hane), x.hane)} ${x.sembol}` : 'Havuzdaki para çekilmiş.' }), ...(x.acik ? [] : [el('div', { className: 's', textContent: `En geç ${gun(x.son)} tarihinde açılır. Açacak cüzdan: ${ben(x.acan) ? 'bu cüzdan' : kisa(x.acan)}` }), ...(x.yeni ? [muafKutu(x)] : [])])), r = el('div', { className: 'r' }), dg = (ad, f) => { const b = el('button', { type: 'button', textContent: ad }); b.onclick = f; r.append(b); };
     if (!x.acik && ben(x.acan)) dg('Satışı aç', () => sor(y, `${x.sembol} satışı herkese açılacak. Bir daha kapatılamaz.`, 'Evet, satışı aç', () => satisAc(x)));
     if (!x.acik && x.yeni && ben(x.kuran) && x.muaflar.length <= ENMUAF) dg('Muaf cüzdan ekle', () => muafForm(y, x));
+    if (x.liq && (x.acik || x.muaflar.some(ben))) { dg('Al', () => alSatForm(y, x, true)); dg('Sat', () => alSatForm(y, x, false)); }
     dg('Alım satımı sına', () => calis(() => sina(x))); if (x.liq && ben(x.sahip)) dg('Havuzdaki parayı çek', () => sor(y, `Havuzdaki paranın tamamı cüzdanına döner.${x.acik ? ' Alıcılar artık bu havuzda satış yapamaz.' : ''}`, 'Evet, parayı çek', () => cek(x)));
     r.append(kopDugme('Token adresini kopyala', x.token), disBag('BscScan\'de aç', A.ex + '/token/' + x.token)); y.append(r); return y;
   }));
@@ -148,6 +149,42 @@ async function muafEkle(x, metin) {
   const ag = acikAg, c = await baglan(); if (!ben(x.kuran)) throw hata('Listeye yalnızca havuzu kuran cüzdan ekleyebilir.'); yaz('Adresler kontrol ediliyor...'); const l = await muafOku(ag, metin, x.muaflar);
   if (!l.length) throw hata('Yeni bir cüzdan adresi yaz. Listede olanlar yeniden eklenmez.'); if (x.muaflar.length + l.length > ENMUAF + 1) throw hata(`Listede ${ENMUAF + 1 - x.muaflar.length} cüzdanlık yer kaldı.`);
   await islem(AG[ag], c, { to: x.kapi, data: kapiA().encodeFunctionData('muafEkle', [x.id, l]), value: 0n }, `${x.sembol} havuzuna ${l.length} muaf cüzdan eklenmesi`, 'Cüzdan eklenemedi, yalnızca ağ ücreti gitti. Satış bu arada açılmış olabilir.'); await listele(); yaz(`${l.length} cüzdan muaf listesine eklendi.`);
+}
+/* ---------- al ve sat: PancakeSwap'ın kendi takas kontratıyla ---------- */
+function alSatForm(y, x, al) {
+  const A = AG[acikAg], t = el('input', { id: 'asM', inputMode: 'decimal', autocomplete: 'off', placeholder: al ? 'örnek: 0,01' : 'örnek: 1000' }), b = el('p', {}), f = el('button', { type: 'button', className: 'ana', textContent: 'Fiyatı gör' }), v = el('button', { type: 'button', textContent: 'Vazgeç' }), o = el('div', {}), r = el('div', { className: 'r' }), k = el('div', { className: 'oz' }, el('label', { htmlFor: 'asM', textContent: al ? `Kaç ${A.para} ile alacaksın?` : `Kaç ${x.sembol} satacaksın?` }), t, b, f, o, r);
+  const sifirla = () => { o.replaceChildren(); f.hidden = false; }; t.oninput = sifirla; v.onclick = () => k.remove(); r.append(v);
+  if (!al) { const h = el('button', { type: 'button', textContent: 'Hepsi' }); h.onclick = () => calis(async () => { t.value = duz(await bakiye(x), x.hane); sifirla(); }); r.prepend(h); }
+  f.onclick = () => calis(async () => {
+    const p = await fiyatSor(x, al, t.value), ad = al ? x.sembol : A.para, yz = z => al ? guzel(yuvar(z, x.hane), x.hane) : sayiYaz(z, 18), s = (a, c) => el('p', {}, el('b', { textContent: a + ' ' }), c), e = el('button', { type: 'button', className: 'ana', textContent: al ? 'Satın al' : 'Sat' });
+    e.onclick = () => calis(() => takas(x, p)); o.replaceChildren(s('Ödeyeceğin:', al ? `${sayiYaz(p.m, 18)} ${A.para}` : `${guzel(p.m, x.hane)} ${x.sembol}`), s('Yaklaşık alacağın:', `${yz(p.cik)} ${ad}`), s('En az:', `${yz(p.az)} ${ad}. Daha azı çıkarsa işlem yapılmaz.`), s('Fiyat kaybı (ücret dahil):', '%' + p.kayip.toLocaleString('tr-TR', { maximumFractionDigits: 2 })), ...(p.kayip > 5 ? [el('p', { className: 'h', textContent: 'Dikkat: Bu tutar havuz için büyük, fiyatı belirgin biçimde oynatıyor. Daha az yazarsan kaybın azalır.' })] : []), ...(al ? [] : [el('p', { textContent: 'Cüzdanda en çok üç onay çıkar: yalnızca bu tutar için iki izin, sonra satış.' })]), e); f.hidden = true; yaz('');
+  });
+  for (const z of kok.querySelectorAll('#l .oz')) z.remove(); y.append(k); t.focus();
+}
+const bakiye = async x => (await oku(acikAg, x.token, new E.Interface(ERC), 'balanceOf', bagli))[0];
+async function fiyatSor(x, al, metin) {
+  const ag = acikAg, d = disA(), kim = bagli; let m; try { m = miktarOku(metin, al ? 18 : x.hane); } catch (e) { throw hata(e.message); } if (!m || m >= 1n << 127n) throw hata('Geçerli bir tutar yaz.'); yaz('Fiyat soruluyor...');
+  const bak = al ? BigInt(await rpc(AG[ag], 'eth_getBalance', kim, 'latest')) : await bakiye(x); if (bak < m) throw hata(`Cüzdanında ${al ? sayiYaz(bak, 18) + ' ' + AG[ag].para : guzel(bak, x.hane) + ' ' + x.sembol} var, yazdığın tutar daha fazla.`);
+  let cik; try { cik = (await okuKim(kim, ag, KAPI[ag].fiyat, d, 'quoteExactInputSingle', [x.h, al, m, '0x']))[0]; } catch (e) { if (e.ag) throw e; throw hata('Bu havuzda bu tutarla işlem yapılamıyor. Satış kapalı olabilir ya da tutar çok büyük.'); }
+  const az = cik * 98n / 100n; if (!az) throw hata('Tutar çok küçük, karşılığı sıfır çıkıyor.'); const s = (await oku(ag, KAPI[ag].havuz, d, 'getSlot0', x.id))[0], tam = al ? m * s / BIRIM * s / BIRIM : m * BIRIM / s * BIRIM / s;
+  return { ag, kim, al, m, cik, az, kayip: tam > cik ? Number((tam - cik) * 10000n / tam) / 100 : 0 };
+}
+async function takas(x, p) {
+  const ag = acikAg, A = AG[ag], c = await baglan(), { takas: yer, izin } = KAPI[ag], C = E.AbiCoder.defaultAbiCoder(), simdi = () => Math.floor(Date.now() / 1000); if (ag !== p.ag || c.adr !== p.kim) throw hata('Ağ ya da cüzdan değişti. Fiyata yeniden bak.');
+  if (!p.al) {   // satışta PancakeSwap iki izin ister: token -> Permit2 -> takas kontratı. İkisi de yalnızca bu tutar içindir, ikincisi yarım saatte biter
+    await izinVer(A, c, x.token, izin, p.m, x.sembol, yaz, 'İzin işlemi olmadı, yalnızca ağ ücreti gitti. Yeniden dene.');
+    const i = new E.Interface(['function approve(address,address,uint160,uint48)', 'function allowance(address,address,address) view returns (uint160,uint48,uint48)']), yeter = async () => { const [v, s] = await oku(ag, izin, i, 'allowance', c.adr, x.token, yer); return v >= p.m && Number(s) > simdi() + 300; };
+    if (!await yeter()) { await islem(A, c, { to: izin, data: i.encodeFunctionData('approve', [x.token, yer, p.m, simdi() + 1800]), value: 0n }, `${x.sembol} satış izni`, 'İzin işlemi olmadı, yalnızca ağ ücreti gitti. Yeniden dene.'); for (let n = 0; n < 10 && !await yeter(); n++) await T.bek(2000); }
+  }
+  const [g, k] = p.al ? [SIFIR, x.token] : [x.token, SIFIR], ic = C.encode(['bytes', 'bytes[]'], ['0x060c0f', [C.encode([`tuple(${KEY},bool,uint128,uint128,bytes)`], [[x.h, p.al, p.m, p.az, '0x']]), C.encode(['address', 'uint256'], [g, p.m]), C.encode(['address', 'uint256'], [k, p.az])]]);   // takas, öde, al
+  try { await islem(A, c, { to: yer, data: disA().encodeFunctionData('execute', ['0x10', [ic], simdi() + 1200]), value: p.al ? p.m : 0n }, p.al ? `${sayiYaz(p.m, 18)} ${A.para} ile ${x.sembol} alımı` : `${guzel(p.m, x.hane)} ${x.sembol} satışı`, 'İşlem olmadı, yalnızca ağ ücreti gitti. Fiyat değişmiş olabilir, yeniden bak.'); }
+  catch (e) { throw /^Ağ deneme işlemini kabul etmedi/.test(e.message) ? hata('Fiyat bu sırada değişti ya da satış bu cüzdana kapalı. İşlem yapılmadı, fiyata yeniden bak.') : e; }
+  await listele(); yaz(p.al ? `${x.sembol} satın alındı, cüzdanında.` : `${x.sembol} satıldı, ${A.para} cüzdanında.`);
+}
+async function havuzBul() {
+  const ag = acikAg, token = adresOku('ha', 'Token adresi'), i = kapiA(); yaz('Ağdan aranıyor...'); let n = 0;
+  for (const adr of [kapiAdr(ag), ...KAPI[ag].eski]) if (await kuruluMu(ag, adr)) for (const u of [2500, 10000, 30000]) { const id = havuzNo((await oku(ag, adr, i, 'havuzu', token, u))[0]); if ((await oku(ag, adr, i, 'kayit', id))[0] === SIFIR) continue; n++; if (!bulunan.some(z => z.id === id)) bulunan.push({ adr, id }); }
+  if (!n) throw hata('Bu token için kapalı satış havuzu bulunamadı. Adresi ve ağı kontrol et.', { alan: 'ha' }); await listele(); $('ha').value = ''; yaz(n === 1 ? 'Havuz listeye eklendi.' : `${n} havuz listeye eklendi.`);
 }
 async function satisAc(x) { const ag = acikAg, c = await baglan(); if (!ben(x.acan)) throw hata('Bu satışı yalnızca ' + kisa(x.acan) + ' cüzdanı açabilir.'); await islem(AG[ag], c, { to: x.kapi, data: kapiA().encodeFunctionData('ac', [x.id]), value: 0n }, `${x.sembol} satışının açılması`, 'Satış açılamadı, yalnızca ağ ücreti gitti.'); await listele(); yaz(`${x.sembol} satışı açıldı.`); }
 // En az tutarlar son anda ağdan okunan fiyata göre yazılır: araya giren biri fiyatı oynatırsa işlem geçmez
@@ -168,11 +205,12 @@ $('to').onchange = secYaz;
 $('gos').onclick = () => { const a = $('gov').hidden; $('gov').hidden = !a; $('gos').setAttribute('aria-expanded', a); $('gos').textContent = a ? 'Kapat' : 'Kapalı satış hazırla'; agYaz(); };
 $('cuB').onclick = () => calis(async () => { yaz('Cüzdanında bağlantıyı onayla...'); await baglan(); await listele(); yaz(''); }); $('cuD').onclick = () => calis(async () => { await evmSec(); bagli = ''; ozetKapat(); await baglan(); await listele(); yaz(''); });
 $('ye').onclick = () => calis(async () => { yaz('Ağdan okunuyor...'); await listele(); yaz(''); });
+$('hb').onclick = () => calis(havuzBul);
 $('yg').onclick = () => { const o = [...net.options].find(x => agAnahtar(x.textContent) === 'bsc-testnet'); if (o) { net.value = o.value; net.dispatchEvent(new Event('change', { bubbles: true })); } };
 
 /* ---------- ekran ---------- */
 function agYaz() {
-  const A = KAPI[acikAg] && AG[acikAg]; kutu.hidden = !/^bsc/.test(acikAg); bagli = ''; satirlar = []; ozetKapat(); yaz(''); $('yok').hidden = !!A; $('ic').hidden = !A; $('gercek').hidden = !A; $('lk').hidden = true; $('nk').hidden = !A || $('gov').hidden;
+  const A = KAPI[acikAg] && AG[acikAg]; kutu.hidden = !/^bsc/.test(acikAg); bagli = ''; satirlar = []; bulunan = []; ozetKapat(); yaz(''); $('yok').hidden = !!A; $('ic').hidden = !A; $('gercek').hidden = !A; $('lk').hidden = true; $('nk').hidden = !A || $('gov').hidden;
   $('b').textContent = A ? `Kapalı Satış · ${A.ad}` : 'Kapalı Satış'; if (!A) return; tokenler();
   $('bnE').textContent = `Havuza konacak ${A.para}`; $('ta').min = gunEkle(1); $('ta').max = gunEkle(ENUZUN); $('ta').value ||= gunEkle(30); $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : ''; cuzYaz();
 }
