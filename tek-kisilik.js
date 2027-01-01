@@ -118,13 +118,22 @@ async function dene(A, sahip, tx, ek = { d: 0n, g: 0n, b: 0n }) {
 const cevir = m => /butce yetmedi/.test(m) ? 'bütçe hedef fiyata ulaşmaya yetmiyor. Araya başka alım girmiş olabilir.' : /havuz var/.test(m) ? 'bu token için havuz zaten açılmış.' : /odeme olmadi/.test(m) ? 'karşılık tokenı çekilemedi, bakiyeni ve onayını kontrol et.' : /Too little received|Price slippage|Insufficient WETH9/.test(m) ? 'fiyat bu sırada değişti. Yeniden dene.' : m;
 const neden = c => { try { return c?.startsWith('08c379a0') ? ' Neden: ' + cevir(E.AbiCoder.defaultAbiCoder().decode(['string'], '0x' + c.slice(8))[0]) : ''; } catch { return ''; } };
 
+// TronLink izin penceresinde miktar elle yazılabilir ve işlem yeniden kurulur. Yalnızca miktarı değişmişse kabul edilir:
+// aynı cüzdan, aynı token, aynı izin verilen adres, TRX göndermeyen ve gereken miktardan az olmayan approve. İmzalanan metnin kendisi denetlenir
+function izinDegisti(asil, im, enaz) {
+  const ham = String(im.raw_data_hex || '').toLowerCase(); if (!/^([0-9a-f]{2})+$/.test(ham) || E.sha256('0x' + ham).slice(2) !== im.txID) return false;
+  const a = asil.raw_data.contract[0].parameter.value, d = String(im.raw_data?.contract?.[0]?.parameter?.value?.data || '').toLowerCase(), url = 'type.googleapis.com/protocol.TriggerSmartContract';
+  if (d.length !== 136 || d.slice(0, 72) !== a.data.slice(0, 72).toLowerCase()) return false;
+  const govde = byt(11, say(1, 31) + byt(2, yazi(1, url) + byt(2, byt(1, a.owner_address) + byt(2, a.contract_address) + byt(4, d)))); if (ham.split(govde).length !== 2 || (ham.match(/54726967676572536d617274436f6e7472616374/g) || []).length !== 1) return false;
+  if (BigInt('0x' + d.slice(72)) < enaz) throw hata('Cüzdanda yazdığın izin miktarı az. Panelin istediği miktarı ya da fazlasını yaz. Hiçbir işlem gönderilmedi.'); return true;
+}
 // Cüzdana gönderir. Gönderilen işlem ağda beklenmeden önce "kayit" ile saklanır.
 async function gonder(A, c, tx, u, kayit) {
   if (A.tron) {
     const blok = await istek(A, '/wallet/getnowblock', {}), an = Math.max(Date.now(), blok.block_header.raw_data.timestamp), t = tx.kur ? await tx.kur(blok, Number(u.limit), an) : tronTx(c.adr, tx.to, tx.data.slice(2), Number(tx.value), blok, Number(u.limit), an, tx.ad);
     const im = await tronBul().trx.sign(structuredClone(t.tx)), s = im?.signature?.[0]?.replace(/^0x/, '');
-    if (!/^[0-9a-f]{130}$/i.test(s || '') || im.txID !== t.tx.txID) throw hata('Cüzdan işlemi imzalamadı. Bu adım yapılmadı.');
-    const k = { hash: t.tx.txID, son: t.son, imzali: byt(1, t.tx.raw_data_hex) + byt(2, s.toLowerCase()), ...(tx.to ? {} : { adr: t.adres }) };
+    if (!/^[0-9a-f]{130}$/i.test(s || '') || im.txID !== t.tx.txID && !(tx.esnek && izinDegisti(t.tx, im, tx.esnek))) throw hata('Cüzdan işlemi imzalamadı. Bu adım yapılmadı.');
+    const ayni = im.txID === t.tx.txID, k = { hash: im.txID, son: ayni ? t.son : Math.max(t.son, Number(im.raw_data.expiration) || 0), imzali: byt(1, ayni ? t.tx.raw_data_hex : im.raw_data_hex.toLowerCase()) + byt(2, s.toLowerCase()), ...(tx.to ? {} : { adr: t.adres }) };
     if (kayit(k) === false) { kayit(null); throw hata(DEPODOLU); }
     const y = await istek(A, '/wallet/broadcasthex', { transaction: k.imzali }).catch(() => null);
     if (y && !y.result && y.code && !/DUP_TRANSACTION|SUCCESS|SERVER_BUSY|OTHER_ERROR|NO_CONNECTION|NOT_ENOUGH_EFFECTIVE/.test(y.code)) { kayit(null); throw hata('Tron ağı işlemi kabul etmedi, bu adım yapılmadı. Neden: ' + (/BAND/.test(y.code) ? 'TRX yetersiz.' : y.code)); }
@@ -234,12 +243,12 @@ async function fabrika(A0, c, ek, yaz) {
   for (let n = 0; n < 10; n++) { if (await fabUygun(A, r.adr, c.adr)) { fabYaz(A.anahtar, c.adr, { adr: r.adr, tamam: 1 }); return r.adr; } await bek(2000); }
   throw hata('Lansman kontratı kuruldu ama doğrulanamadı. Biraz sonra yeniden dene.');
 }
-async function izinVer(A, c, para, fab, tutar, ad, yaz, olmadi) {
+async function izinVer(A, c, para, fab, tutar, ad, yaz, olmadi, esnek) {
   const i = arayuz(), var_ = await oku(A, para, 'allowance', c.adr, fab);
   if (var_ >= tutar) return;
   for (const t of var_ > 0n ? [0n, tutar] : [tutar]) {        // USDT, sıfırlanmadan yeni izin kabul etmez
-    const tx = { to: para, data: i.encodeFunctionData('approve', [fab, t]), value: 0n }, u = await dene(A, c.adr, tx);
-    yaz(`Cüzdanında onayla: ${t ? ad + ' kullanma izni' : 'eski iznin sıfırlanması'}.`);
+    const tx = { to: para, data: i.encodeFunctionData('approve', [fab, t]), value: 0n, ...(esnek && A.tron && t ? { esnek: t } : {}) }, u = await dene(A, c.adr, tx);
+    yaz(`Cüzdanında onayla: ${t ? ad + ' kullanma izni' : 'eski iznin sıfırlanması'}.` + (esnek && t ? ` ${esnek}` : ''));
     const r = await bekle(A, await gonder(A, c, tx, u, () => {}));
     if (r.durum !== 'tamam') throw r.durum === 'belirsiz' ? kayitsiz() : hata(olmadi || 'İzin işlemi olmadı, yalnızca ağ ücreti gitti. Token cüzdanında duruyor, listeden "Lansmana devam et" ile sürdür.');
   }

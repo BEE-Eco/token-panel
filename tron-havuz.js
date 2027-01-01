@@ -308,7 +308,7 @@ async function kurulum() {
   const B = await borsa(p.ag, su), para = usdt ? B.usdt : su === 'V4' ? SIFIR : B.wtrx, olmadi = 'İzin işlemi olmadı, yalnızca ağ ücreti gitti. Yeniden dene.'; ozetKapat(); yaz('Ağda deneniyor...');
   if (p.kural) B.kanca = await kapiBul(A, B, p.ag, t.adr, c.adr) || await kapiKur(A, B, c, p.ag, t);
   for (const x of izinler(B, [{ adr: t.adr, m: mt, ad: t.sembol }, { adr: para, m: usdt ? mp : 0n, ad: pa }])) {
-    if (await izinVar(A, B, c.adr, x)) continue; if (!x.ic) { await izinVer(A, c, x.adr, x.kime, x.m, x.ad, yaz, olmadi); continue; }
+    if (await izinVar(A, B, c.adr, x)) continue; if (!x.ic) { await izinVer(A, c, x.adr, x.kime, x.m, x.ad, yaz, olmadi, `TronLink miktar sorarsa ${duz(x.m, x.adr === t.adr ? t.hane : PARAHANE)} yaz.`); continue; }
     const tx = icIzin(B, x), u = await dene(A, c.adr, tx); yaz(`Cüzdanında onayla: SunSwap V4 için ${x.ad} izni. Bir saat geçerlidir.`);
     const r = await bekle(A, await gonder(A, c, tx, u, () => {})); if (r.durum !== 'tamam') throw hata(r.durum === 'belirsiz' ? 'Sonuç henüz belli değil. Cüzdanındaki son işlemlere bak, işlem bittiyse yeniden dene.' : olmadi);
     for (let n = 0; n < 10 && !await izinVar(A, B, c.adr, x); n++) await T.bek(2000);
