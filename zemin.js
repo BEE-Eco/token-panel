@@ -2,7 +2,7 @@
    Renkler değişkenle verilir, kuralın kendi rengi yedekte kalır: koyu görünümde ya da bu dosya kaldırılınca eski renkler döner. */
 (() => {
 const kok = document.documentElement, st = document.createElement('style');
-st.textContent = 'html[data-buz]{--buz-zemin:#c5d1e6;--buz-kart:#e1e8f4;--buz-kutu:#f0f4fa;--buz-cizgi:#9fb0d0;--buz-soluk:#3d4a6b;--buz-pembe:#a30d45}';
+st.textContent = 'html[data-buz]{--buz-zemin:#c5d1e6;--buz-kart:#e1e8f4;--buz-kutu:#f0f4fa;--buz-cizgi:#9fb0d0;--buz-soluk:#3d4a6b;--buz-pembe:#a30d45}html[data-buz] textarea{background-color:var(--buz-kutu);border:1px solid var(--buz-cizgi);color:#0b1f4b}';
 document.head.append(st);
 const p = document.createElement('i'); p.hidden = true; document.body.append(p);
 const say = c => { const m = c.match(/[\d.]+/g) || []; return m.length < 3 || (m.length > 3 && Number(m[3]) < .95) ? null : m.slice(0, 3).map(Number); };
