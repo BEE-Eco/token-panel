@@ -54,7 +54,7 @@ kok.innerHTML = `<style>${T.stil}select{width:100%;min-height:48px;font:inherit;
 <label for="sk">Havuza ne koyacaksın?</label><select id="sk"><option value="tam">Token ve para birlikte (her fiyatta çalışır)</option><option value="tek">Yalnızca token (para koymadan)</option><option value="egri">Dilimli eğri (başlangıç fiyatını sen belirle)</option></select><p class="s" id="skN" hidden>Başlangıç fiyatını sen yazarsın. Alıcı gelmeden havuzda para olmaz, o yüzden ilk alımdan önce kimse token satamaz. Alım geldikçe token satılır, fiyat yükselir.</p>
 <div id="egK" hidden><p class="s">Tokenının sayısı ne olursa olsun fiyat yazdığın yerden başlar. Paran, fiyatın altına alım için dizilir. Koyduğun paranın karşılığı kadar token cüzdanında kalır, gerisi fiyatın üstüne dilim dilim dizilir.</p>
 <div class="esit"><div><label for="hf" id="hfE">Başlangıç fiyatı</label><input id="hf" inputmode="decimal" autocomplete="off" value="1"></div><div><label for="kt">Son dilimde fiyat</label><select id="kt"><option value="2">2 kat</option><option value="5">5 kat</option><option value="10" selected>10 kat</option><option value="50">50 kat</option><option value="100">100 kat</option></select></div>
-<div><label for="se">Eğrinin şekli</label><select id="se"><option value="ustel">Üstel (dengeli)</option><option value="dogru">Doğrusal (baştan hızlı)</option><option value="havuz">Normal havuz gibi (sonda hızlı)</option></select></div><div><label for="ds">Dilim sayısı</label><select id="ds"><option>5</option><option selected>10</option><option>15</option></select></div></div></div>
+<div><label for="se">Eğrinin şekli</label><select id="se"><option value="ustel">Üstel (dengeli)</option><option value="dogru">Doğrusal (baştan hızlı)</option><option value="havuz">Normal havuz gibi (sonda hızlı)</option></select></div><div><label for="ds">Dilim sayısı</label><select id="ds"><option value="5" selected>5 (en ucuz)</option><option value="10">10 (daha düzgün eğri)</option><option value="15">15 (en pahalı)</option></select></div></div></div>
 <div id="hkK" hidden><label for="hk">Hediye kuralı</label><select id="hk"><option value="yok">Kapalı (herkes elindekini satabilir)</option><option value="var">Açık (bedava gelen token satılamaz)</option></select>
 <div id="hkN" class="s" hidden><p>Havuzdan alan, aldığını her zaman satabilir. Hediye gönderdiğin ya da sonradan basılan token bu havuza satılamaz, istersen bir cüzdana satış payı verirsin.</p><p><b>Sen muafsın:</b> elindeki her tokenı satabilirsin. Bu zincirde herkese görünür, alıcılara ve hediye verdiklerine baştan söyle.</p><p>Kural yalnızca bu havuzda geçerlidir ve sonradan kaldırılamaz. Kontratı bağımsız bir uzman denetlemedi.</p></div></div></div>
 <div class="esit" style="align-items:start"><div><label for="mk" id="mkE">Havuza konacak token</label><input id="mk" inputmode="decimal" autocomplete="off" placeholder="örnek: 500000"><div class="r" id="hpK" hidden><button type="button" id="hp">Hepsi</button></div></div><div><label for="pm" id="pmE">Havuza konacak TRX</label><input id="pm" inputmode="decimal" autocomplete="off" placeholder="örnek: 100"></div></div>
@@ -112,7 +112,7 @@ function hesapla({ token, para, ucret, tek, mt, mp, pay, payda }) {
 }
 // Dilimli eğri: bas, 1 tokenın fiyatı (18 haneli). Bütçenin o fiyattan karşılığı kadar token (kalan) cüzdanda kalır, gerisi fiyatın üstüne eşit miktarlı dilimlere bölünür.
 // Bütçe altta durur: kalan tokenların onda birden bu fiyata kadar üstel eğriden alınmış gibi dizilen kısmı ve artanıyla fiyatın hemen altında bir alım duvarı.
-const SEKIL = { ustel: (x, k) => k ** x, dogru: (x, k) => 1 + (k - 1) * x, havuz: (x, k) => 1 / (1 - x * (1 - 1 / Math.sqrt(k))) ** 2 }, ALTDILIM = 4, LT = Math.log(1.0001);
+const SEKIL = { ustel: (x, k) => k ** x, dogru: (x, k) => 1 + (k - 1) * x, havuz: (x, k) => 1 / (1 - x * (1 - 1 / Math.sqrt(k))) ** 2 }, LT = Math.log(1.0001);
 function hesaplaEgri({ token, para, ucret, mt, mp, bas, hane, kat, sekil, dilim }) {
   const on = BigInt(token) < BigInt(para), ar = ARALIK[ucret], son = Math.floor(SON / ar) * ar, pay = bas * 10n ** 6n, payda = 10n ** BigInt(18 + hane), kalan = mp * payda / pay;
   if (kalan < 1n) throw hata('Koyduğun para bu fiyat için çok küçük.'); if (kalan >= mt) throw hata(`Bu para ve fiyat için havuza ayırdığın token az. ${guzel(kalan, hane)} tokendan fazlasını yaz ya da daha az para koy.`);
@@ -125,7 +125,8 @@ function hesaplaEgri({ token, para, ucret, mt, mp, bas, hane, kat, sekil, dilim 
     const L = sifir ? m * (A * B / Q96) / (B - A) : m * Q96 / (B - A); if (L < 1000n || L >= 1n << 120n) throw hata('Miktarlar bu eğri için çok küçük ya da çok büyük. Miktarları ya da dilim sayısını değiştir.');
     l.push({ tur, alt, ust, L, m0: sifir ? m : 0n, m1: sifir ? 0n : m, m, p1: fy(x - u), p2: fy(y - u) });
   };
-  let kalanPara = mp; const pay4 = Number(kalan) / ALTDILIM;
+  // Her dilim ayrı NFT'dir ve ağ ücretini artırır: 5 dilimde alttaki alım eğrisi tek parça kurulur
+  const ALTDILIM = dilim > 5 ? 4 : 1; let kalanPara = mp; const pay4 = Number(kalan) / ALTDILIM;
   for (let i = 0, x = yuv(u - sinir); i < ALTDILIM; i++) { const y = i === ALTDILIM - 1 ? b : yuv(u - sinir * (1 - (i + 1) / ALTDILIM)), m = BigInt(Math.floor(pay4 * fy((x + y) / 2))); ekle(x, y, m, 'para'); kalanPara -= m; x = y; }
   if (kalanPara <= 0n) throw hata('Koyduğun para bu eğri için çok küçük.'); ekle(b - Math.max(60, ar), b, kalanPara, 'para');
   const konan = mt - kalan; let konacak = konan;
