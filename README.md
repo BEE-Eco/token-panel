@@ -29,6 +29,7 @@ Tarayıcıda çalışan token üretme ve yönetme paneli. Solana, Ethereum, Base
 | `logo.js` | Logoları tarayıcıda saklama ve en hızlı sunucudan getirme (`token.html` de kullanır) |
 | `zemin.js` | Buz mavisi zemin: bütün ekranların açık renkleri tek yerden |
 | `sohbet-sil.js` | Sohbet ekranında silinen sohbeti GitHub'dan da siler |
+| `sohbet-yayin.js` | Sohbet kartındaki "Yayına al": testi geçen değişikliği onayla yayına alır |
 | `yedek.js` | Kayıtları indirme ve geri yükleme |
 | `cuzdan.js` | WalletConnect ve telefonda cüzdan bağlama |
 | `entegre.js` | Panel ile Satış Botu arasındaki token listesi |
@@ -90,6 +91,7 @@ node .github/test/panel-testi.mjs .
 |---|---|
 | Panel testi | Her pull request'te ve `main` dalında çalışır |
 | Sohbet AI | Paneldeki Sohbet ekranından gelen isteği pull request'e çevirir |
+| Sohbet yayin | Sohbet AI'ın testi geçmiş değişikliğini, panelde onaylanınca yayına alır |
 | Sohbet sil | Silinen sohbetin çalışma kaydını, açık dalını ve durum geçmişini siler |
 | Panel şifresini değiştir | `index.html` dosyasını yeni şifreyle şifreler, sonucu ayrı bir dala koyar |
 
