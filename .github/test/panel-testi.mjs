@@ -139,6 +139,18 @@ try {
             console.log(await s.evaluate(() => { const g = new FormData(); g.append('operations', '{"query":"{__typename}"}'); g.append('map', '{}'); return fetch('https://funcs.flap.sh/api/upload', { method: 'POST', body: g }).then(async y => `✅ Flap logo sunucusu sayfadan okunuyor: ${y.status} ${(await y.text()).slice(0, 120)}`, x => '⚠️ Flap logo sunucusuna sayfadan ulaşılamıyor: ' + x.message); }));
             await s.unroute(acik, gec);
           } }
+        { const bnb = ag === 'bsc-testnet'; if (bnb) await s.locator('#flapLansman #gos').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(700); const o = await s.evaluate(() => { const k = document.getElementById('flapLansman').shadowRoot.getElementById('kapaliSatis'), r = k.shadowRoot; return { acik: !!k.offsetWidth, form: !!r.getElementById('hz').offsetWidth, yeni: !!r.getElementById('ad').offsetWidth, alt: k === k.parentNode.lastElementChild, menu: !!document.getElementById('kapiNav'), aglar: Object.keys(window.tpKapi.KAPI).join() }; });
+          bak(`${ag}: Kapalı Satış Flap ekranının altında, yalnızca BNB'de`, o.alt && !o.menu && [o.acik, o.form, o.yeni].every(x => x === bnb), JSON.stringify(o)); bak(`${ag}: Kapalı Satış yalnızca deneme ağında`, o.aglar === 'bsc-testnet', o.aglar); const z = await s.evaluate(zeminDenet); bak(`${ag}: Kapalı Satış buz mavisi`, !z.beyaz && !z.kotu, JSON.stringify(z));
+          // Kilit, PancakeSwap'ın ağdaki gerçek kontratlarıyla sınanır: kur, kapalıyken sor, aç, yeniden sor, kapalı havuzdan parayı çek. eth_call olduğu için ağa hiçbir şey yazılmaz. Ağdaki kesinti testi düşürmez
+          if (ag === 'bsc-testnet') {
+            const acik = /^https:\/\/(bsc-testnet-rpc\.publicnode\.com|bsc-testnet\.drpc\.org)\//, gec = r => /eth_send/.test(r.request().postData() || '') ? r.abort() : r.continue(); await s.route(acik, gec);
+            const y = await s.evaluate(async canli => { try { const T = window.tpKolay, E = await T.ethers(), K = await (await fetch('satis-kapisi-kontrat.json')).json(), A = T.AG['bsc-testnet'], k = window.tpKapi.KAPI['bsc-testnet'], C = E.AbiCoder.defaultAbiCoder();
+              const data = E.concat([canli, C.encode(['bytes', 'address', 'address', 'address'], ['0x' + K.kod, k.havuz, k.pozisyon, k.fiyat])]), c = await T.rpc(A, 'eth_call', { from: '0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd', data, value: '0x2386f26fc10000', gas: '0x1c9c380' }, 'latest');
+              return { s: C.decode(['uint256[10]'], c)[0].map(String), kurucu: (await T.rpc(A, 'eth_getCode', '0x4e59b44847b379578588920cA78FbF26c0B4956C', 'latest')).length > 2 }; } catch (e) { return { yok: String(e.message).slice(0, 200) }; } }, JSON.parse(oku('.github/test/kapi-canli.json')).kod);
+            await s.unroute(acik, gec);
+            if (y.yok) console.log('⚠️ Kapalı Satış ağdaki kontratlarla sınanamadı: ' + y.yok);
+            else { const v = y.s.map(BigInt); bak('Kapalı Satış gerçek PancakeSwap kontratlarıyla çalışıyor', y.kurucu && v[0] === 1n && v[1] > 0n && !v[2] && !v[3] && v[4] > 0n && v[5] > 0n && v[6] > 49n * 10n ** 14n && v[7] > 99n * 10n ** 22n && v[8] === 1n && !v[9], JSON.stringify(y)); }
+          } }
         { await s.locator('#izlemeNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: İzleme açılıyor`, await s.locator('#izlemeEkrani').isVisible() && !await s.locator('#topluGonderim').isVisible()); }
         if (ag !== 'sol-devnet') for (const [h, k] of [['solo', 'tekKisilik']]) {
           await s.locator(`nav a[href="#${h}"]`).first().click(); await s.waitForTimeout(500);

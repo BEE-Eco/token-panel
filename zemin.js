@@ -33,7 +33,7 @@ function gez(k) {
 const golge = new MutationObserver(l => { if (kok.hasAttribute('data-buz')) for (const k of new Set(l.map(x => x.target))) gez(k); }), gorulen = new WeakSet();
 function uygula() {
   kok.removeAttribute('data-buz'); const isik = zeminOku();
-  if (isik) { gez(document); for (const x of document.querySelectorAll('*')) if (x.shadowRoot) { gez(x.shadowRoot); if (!gorulen.has(x)) { gorulen.add(x); golge.observe(x.shadowRoot, { childList: true }); } } }
+  const ic = k => { gez(k); for (const x of k.querySelectorAll('*')) if (x.shadowRoot) { ic(x.shadowRoot); if (!gorulen.has(x)) { gorulen.add(x); golge.observe(x.shadowRoot, { childList: true }); } } }; if (isik) ic(document);
   kok.toggleAttribute('data-buz', isik);
 }
 let sira = 0; const iste = () => { if (!sira) sira = setTimeout(() => { sira = 0; uygula(); }, 30); };
