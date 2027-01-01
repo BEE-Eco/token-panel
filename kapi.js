@@ -1,36 +1,39 @@
-/* Kapalı Satış: PancakeSwap Infinity'de alım satımı kapalı bekleyen BNB/token havuzu, sonra kalıcı açılış. flap.js'ten sonra yüklenir, özel anahtar istemez.
+/* Kapalı Satış: PancakeSwap Infinity'de alım satımı kapalı bekleyen BNB/token havuzu, sonra kalıcı açılış. Flap Lansman ekranının en altında durur, token da burada oluşturulabilir. flap.js'ten sonra yüklenir, özel anahtar istemez.
    Kilit SatisKapisi kontratıdır (satis-kapisi-kontrat.json): sahibi, ücreti, güncelleme yolu yoktur. Kapalıyken herkese kapalıdır, açılan bir daha kapanmaz, son tarihte kendiliğinden açılır.
    Kontratı ilk kullanan kurar, adresi herkes için aynıdır (CREATE2). Kayıt tutulmaz, liste ağdan okunur.
    KAPI içinde yalnızca deneme ağı var: gerçek ağ, kontrat bağımsız bir uzmana denetletildikten sonra eklenmelidir. */
 (() => {
-const T = window.tpKolay, TK = window.tpTek, TR = window.tpTransfer, net = document.getElementById('net'), ana = document.querySelector('main');
-if (!T || !TK?.gonder || !TR || !net || !ana || window.tpKapi) return;
-const { AG, agAnahtar, hata, rpc, bagla, evmSec, evmSayi, sayiYaz, uretilenler, kopDugme, disBag } = T, { dene, gonder, bekle, izinVer } = TK, { miktarOku, duz, guzel } = TR;
+const T = window.tpKolay, TK = window.tpTek, TR = window.tpTransfer, net = document.getElementById('net'), yuva = document.getElementById('flapLansman')?.shadowRoot;
+if (!T?.sabitUret || !TK?.gonder || !TR || !net || !yuva || window.tpKapi) return;
+const { AG, agAnahtar, hata, rpc, bagla, evmSec, evmSayi, sayiYaz, uretilenler, kopDugme, disBag, logoBagla, pinVar, T_jwt } = T, { dene, gonder, bekle, izinVer } = TK, { miktarOku, duz, guzel } = TR;
 const KAPI = { 'bsc-testnet': { havuz: '0x36A12c70c9Cf64f24E89ee132BF93Df2DCD199d4', pozisyon: '0x77DedB52EC6260daC4011313DBEE09616d30d122', fiyat: '0x5d544D0ad627a72d7Fb53c22D8888663FC5d5B0d' } };
 const KURUCU = '0x4e59b44847b379578588920cA78FbF26c0B4956C', SIFIR = '0x' + '0'.repeat(40), ENUZUN = 179, BIRIM = 1n << 96n;
 const KEY = '(address,address,address,address,uint24,bytes32)';
-let E, K, acikAg = '', mesgul = false, bagli = '', plan = null, satirlar = [];
+let E, K, acikAg = null, mesgul = false, bagli = '', plan = null, satirlar = [];
 const el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
 const kutu = el('section', { id: 'kapaliSatis', hidden: true }); kutu.setAttribute('aria-label', 'Kapalı Satış');
 const kok = kutu.attachShadow({ mode: 'open' });
 kok.innerHTML = `<style>${T.stil}select{width:100%;min-height:48px;font:inherit;border:1px solid light-dark(#d0d8e8,#33457a);border-radius:10px;padding:8px 12px;background:light-dark(#fff,#0b1533);color:inherit}
 .ana{width:100%;min-height:54px;justify-content:center;margin-top:18px;background:#e0115f;border-color:#e0115f;color:#fff;font-size:18px}.esit{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}@media(max-width:520px){.esit{grid-template-columns:1fr}}
 .oz{margin-top:16px;padding:16px;border-radius:12px;border:2px solid #e0115f;font-size:18px}.oz p{margin:8px 0;overflow-wrap:anywhere}ul{margin:8px 0;padding-left:22px}li{margin:6px 0}</style>
-<div class="k"><p style="margin:0 0 6px"><span id="gercek"></span></p><h2 id="b">Kapalı Satış</h2>
+<div class="k"><p style="margin:0 0 6px"><span id="gercek"></span></p><h2 id="b">Kapalı Satış</h2><p class="s">İsteğe bağlı. Satış hemen başlamasın istiyorsan token ve havuz burada birlikte kurulur, müşterin hazır olunca sen açarsın.</p>
+<div class="r"><button type="button" id="gos" aria-expanded="false">Kapalı satış hazırla</button></div><div id="gov" hidden>
 <div id="yok" hidden><p>Bu özellik şimdilik yalnızca BNB deneme ağında çalışır. Gerçek parayla açılması için önce bir uzmanın kontratı denetlemesi gerekir.</p><div class="r"><button type="button" id="yg">Deneme ağında dene</button></div></div>
-<div id="ic"><p class="s">Havuz kurulur ama alım satım kapalı bekler. Müşterin hazır olunca sen açarsın.</p>
+<div id="ic"><p class="s">Flap'te oluşan token hemen satışa açılır, kapatılamaz. Bu yüzden kapalı satışın tokenı burada oluşur ve PancakeSwap havuzuyla açılır.</p>
 <ul class="s"><li>Kapalıyken herkese kapalıdır, sana da.</li><li>Açınca bir daha kapatılamaz.</li><li>Son tarih gelince kendiliğinden açılır.</li><li>Havuza konan para kapalıyken de geri çekilebilir.</li></ul>
 <div class="r"><span id="cuY" style="align-self:center"></span><button type="button" id="cuB">Cüzdanı bağla</button><button type="button" id="cuD" hidden>Cüzdanı değiştir</button></div>
-<form id="f" novalidate><label for="to">Token</label><select id="to"></select><div id="el" hidden><label for="ea">Token adresi</label><input id="ea" autocomplete="off" spellcheck="false" placeholder="0x..."></div>
-<div class="esit"><div><label for="mk">Havuza konacak token</label><input id="mk" inputmode="decimal" autocomplete="off" placeholder="örnek: 1000000"></div><div><label for="bn" id="bnE"></label><input id="bn" inputmode="decimal" autocomplete="off" placeholder="örnek: 0,1"></div></div>
+<form id="f" novalidate><label for="to">Token</label><select id="to"></select><div id="yn"><div class="esit"><div><label for="ad">Token adı</label><input id="ad" maxlength="32" autocomplete="off" placeholder="örnek: Mavi Token"></div><div><label for="se">Sembol</label><input id="se" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="MAVI"></div></div>
+<label for="ar">Toplam arz</label><input id="ar" inputmode="numeric" autocomplete="off" value="1.000.000.000"><label for="lo">Logo</label><input id="lo" type="file" accept="image/*">
+<div id="pk" hidden><label for="pi">Pinata anahtarı (JWT, yalnızca ilk sefer)</label><input id="pi" type="text" name="pinata-jwt" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" style="-webkit-text-security:disc"><p class="s">Logo internette kalıcı dursun diye gerekir. Bu tarayıcıda şifreli saklanır.</p></div></div><div id="el" hidden><label for="ea">Token adresi</label><input id="ea" autocomplete="off" spellcheck="false" placeholder="0x..."></div>
+<div class="esit"><div><label for="mk">Havuza konacak token</label><input id="mk" inputmode="decimal" autocomplete="off" placeholder="Boş bırakırsan tamamı"></div><div><label for="bn" id="bnE"></label><input id="bn" inputmode="decimal" autocomplete="off" placeholder="örnek: 0,1"></div></div>
 <p class="s">İlk fiyat bu iki sayının oranıdır.</p>
 <label for="uc">Alım satım ücreti (havuza para koyana kalır)</label><select id="uc"><option value="2500">%0,25</option><option value="10000">%1</option><option value="30000">%3</option></select>
 <label for="ac">Satışı açacak cüzdan</label><input id="ac" autocomplete="off" spellcheck="false" placeholder="Boş bırakırsan bağlı cüzdan açar"><p class="s">Yalnızca bu cüzdan açabilir. Paraya dokunamaz.</p>
 <label for="ta">En geç ne zaman açılsın?</label><input id="ta" type="date">
-<button class="ana" id="hz">Kontrol et</button></form><div id="oz" class="oz" hidden></div></div><div id="d" role="status" hidden></div></div>
-<div class="k" id="lk" hidden><h3>Havuzlarım</h3><div id="l"></div><div class="r"><button type="button" id="ye">Yenile</button></div></div>
+<button class="ana" id="hz">Kontrol et</button></form><div id="oz" class="oz" hidden></div></div><div id="d" role="status" hidden></div></div></div>
+<div class="k" id="lk" hidden><h3>Kapalı satış havuzlarım</h3><div id="l"></div><div class="r"><button type="button" id="ye">Yenile</button></div></div>
 <div class="k" id="nk" hidden><h3>Bilmen gerekenler</h3><ul><li>PancakeSwap bu kilidi kendi sitesinde tanımadan havuzu sitesinde göstermeyebilir. Bunun için PancakeSwap'a başvurulur.</li><li>Kilit yalnızca bu havuz içindir. Elinde token olan biri başka yerde ayrı bir havuz açabilir. Açılışa kadar tokenı kimseye dağıtma.</li><li>Her transferde kesinti yapan tokenlarla çalışmaz.</li></ul></div>`;
-const $ = i => kok.getElementById(i); ana.after(kutu);
+const $ = i => kok.getElementById(i); yuva.append(kutu); const logoVar = logoBagla($('lo'));
 const yaz = (m, h) => { $('d').className = h ? 'h' : ''; $('d').replaceChildren(...[].concat(m)); $('d').hidden = !m; };
 const hataYaz = e => { const m = e?.message || String(e); yaz(e?.code === 4001 || /user (rejected|denied)|cancel/i.test(m) ? 'Cüzdanda onaylamadın. Bu adım yapılmadı.' : e?.code === -32002 ? 'Cüzdanında bekleyen bir istek var. Cüzdanı açıp onu yanıtla.' : e?.bizim ? m : 'Hata: ' + m.slice(0, 200), 1); if (e?.alan) $(e.alan).focus(); };
 const kilitle = v => { mesgul = v; net.disabled = v; for (const b of kok.querySelectorAll('button,select,input')) b.disabled = v; };
@@ -59,19 +62,31 @@ const miktar = (i, h) => { try { return miktarOku($(i).value, h); } catch (e) { 
 const ozetKapat = () => { plan = null; $('oz').hidden = true; $('oz').replaceChildren(); $('hz').hidden = false; };
 const gunEkle = n => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 async function kontrol() {
-  const ag = acikAg, A = AG[ag]; ozetKapat(); const token = $('to').value === 'elle' ? adresOku('ea', 'Token adresi') : E.getAddress($('to').value);
+  const ag = acikAg, A = AG[ag], yeni = $('to').value === 'yeni' ? yeniOku() : null; ozetKapat(); const token = yeni ? '' : $('to').value === 'elle' ? adresOku('ea', 'Token adresi') : E.getAddress($('to').value);
   const t = $('ta').value; if (!t || t <= gunEkle(0) || t > gunEkle(ENUZUN)) throw hata(`Yarından başlayarak en çok ${ENUZUN} gün sonrası için bir tarih seç.`, { alan: 'ta' });
   const son = Math.floor(new Date(t + 'T23:59:00').getTime() / 1000), acan = $('ac').value.trim() ? adresOku('ac', 'Açacak cüzdan') : ''; yaz('Cüzdanında bağlantıyı onayla...'); const c = await baglan(); yaz('Ağdan okunuyor...');
-  const erc = new E.Interface(ERC); let hane, sembol, bak; try { hane = Number((await oku(ag, token, erc, 'decimals'))[0]); sembol = (await oku(ag, token, erc, 'symbol'))[0]; bak = (await oku(ag, token, erc, 'balanceOf', c.adr))[0]; } catch (e) { if (e.ag) throw e; throw hata('Bu adreste bir token bulunamadı. Ağı ve adresi kontrol et.'); }
-  const mk = miktar('mk', hane), bnb = miktar('bn', 18), ucret = Number($('uc').value); if (bak < mk) throw hata(`Cüzdanında ${duz(bak, hane)} ${sembol} var, ${duz(mk, hane)} yazdın.`, { alan: 'mk' });
+  const erc = new E.Interface(ERC); let hane = 18, sembol = yeni?.f.sembol, bak = yeni ? BigInt(yeni.f.birim) : 0n; if (!yeni) try { hane = Number((await oku(ag, token, erc, 'decimals'))[0]); sembol = (await oku(ag, token, erc, 'symbol'))[0]; bak = (await oku(ag, token, erc, 'balanceOf', c.adr))[0]; } catch (e) { if (e.ag) throw e; throw hata('Bu adreste bir token bulunamadı. Ağı ve adresi kontrol et.'); }
+  const mk = $('mk').value.trim() ? miktar('mk', hane) : bak, bnb = miktar('bn', 18), ucret = Number($('uc').value); if (!mk || bak < mk) throw hata(yeni ? 'Havuza konacak token toplam arzdan fazla olamaz.' : `Cüzdanında ${guzel(bak, hane)} ${sembol} var${mk ? `, ${guzel(mk, hane)} yazdın` : ''}.`, { alan: 'mk' });
   const para = BigInt(await rpc(A, 'eth_getBalance', c.adr, 'latest')); if (para <= bnb) throw hata(`Cüzdanında ${sayiYaz(para, 18)} ${A.para} var. Havuz için ${sayiYaz(bnb, 18)} ve ayrıca ağ ücreti gerekir.`, { alan: 'bn' });
-  const adr = kapiAdr(ag), kurulu = await kuruluMu(ag, adr); if (kurulu) { const i = kapiA(), h = (await oku(ag, adr, i, 'havuzu', token, ucret))[0]; if ((await oku(ag, adr, i, 'kayit', havuzNo(h)))[0] !== SIFIR) throw hata('Bu token için bu ücretle kapalı havuz zaten var. Başka bir ücret seç.', { alan: 'uc' }); }
-  plan = { ag, kimden: c.adr, token, sembol, hane, mk, bnb, ucret, acan: acan || E.getAddress(c.adr), son }; yaz('');
-  const p = (a, b) => el('p', {}, el('b', { textContent: a + ' ' }), b), gn = el('button', { type: 'button', className: 'ana', textContent: 'Kapalı havuzu kur' }), vz = el('button', { type: 'button', textContent: 'Vazgeç' }), fiyat = Number(bnb) / 1e18 / (Number(mk) / 10 ** hane);
+  const adr = kapiAdr(ag), kurulu = await kuruluMu(ag, adr); if (kurulu && !yeni) { const i = kapiA(), h = (await oku(ag, adr, i, 'havuzu', token, ucret))[0]; if ((await oku(ag, adr, i, 'kayit', havuzNo(h)))[0] !== SIFIR) throw hata('Bu token için bu ücretle kapalı havuz zaten var. Başka bir ücret seç.', { alan: 'uc' }); }
+  plan = { ag, kimden: c.adr, yeni, token, sembol, hane, mk, bnb, ucret, acan: acan || E.getAddress(c.adr), son }; yaz('');
+  const p = (a, b) => el('p', {}, el('b', { textContent: a + ' ' }), b), gn = el('button', { type: 'button', className: 'ana', textContent: yeni ? 'Token\'ı ve kapalı havuzu kur' : 'Kapalı havuzu kur' }), vz = el('button', { type: 'button', textContent: 'Vazgeç' }), fiyat = Number(bnb) / 1e18 / (Number(mk) / 10 ** hane);
   gn.onclick = () => calis(kur); vz.onclick = () => { ozetKapat(); yaz(''); };
-  $('oz').replaceChildren(p(A.test ? 'Deneme ağı:' : 'GERÇEK AĞ:', A.ad), p('Token:', `${sembol} (${token})`), p('Havuza konacak:', `${guzel(mk, hane)} ${sembol} ve ${sayiYaz(bnb, 18)} ${A.para}`), p('İlk fiyat:', `1 ${sembol} = ${fiyat.toLocaleString('tr-TR', { maximumSignificantDigits: 4, maximumFractionDigits: 20 })} ${A.para}`), p('Alım satım ücreti:', '%' + (ucret / 10000).toLocaleString('tr-TR')),
-    p('Açacak cüzdan:', plan.acan + (plan.acan.toLowerCase() === c.adr.toLowerCase() ? ' (bağlı cüzdan)' : '')), p('Kendiliğinden açılma:', gun(son)), p('Cüzdanda:', `${kurulu ? 'en çok iki onay çıkar: token izni ve havuz' : 'en çok üç onay çıkar: kilit kontratı, token izni ve havuz'}.`), el('p', {}, el('b', { textContent: 'Açacak cüzdan ve tarih sonradan değiştirilemez.' })), gn, el('div', { className: 'r' }, vz));
+  $('oz').replaceChildren(p(A.test ? 'Deneme ağı:' : 'GERÇEK AĞ:', A.ad), ...(yeni ? [p('Yeni token:', `${yeni.f.ad} (${sembol})`), p('Toplam arz:', BigInt(yeni.f.arz).toLocaleString('tr-TR')), p('Logo:', yeni.m ? 'var' : 'yok')] : [p('Token:', `${sembol} (${token})`)]), p('Havuza konacak:', `${guzel(mk, hane)} ${sembol} ve ${sayiYaz(bnb, 18)} ${A.para}`), p('İlk fiyat:', `1 ${sembol} = ${fiyat.toLocaleString('tr-TR', { maximumSignificantDigits: 4, maximumFractionDigits: 20 })} ${A.para}`), p('Alım satım ücreti:', '%' + (ucret / 10000).toLocaleString('tr-TR')),
+    p('Açacak cüzdan:', plan.acan + (plan.acan.toLowerCase() === c.adr.toLowerCase() ? ' (bağlı cüzdan)' : '')), p('Kendiliğinden açılma:', gun(son)), p('Cüzdanda:', `en çok ${['', '', 'iki', 'üç', 'dört'][2 + !kurulu + !!yeni]} onay çıkar: ${[yeni && 'token', !kurulu && 'kilit kontratı', 'token izni'].filter(Boolean).join(', ')} ve havuz.`), el('p', {}, el('b', { textContent: `Açacak cüzdan ve tarih${yeni ? ', tokenın adı, arzı ve logosu' : ''} sonradan değiştirilemez.` })), gn, el('div', { className: 'r' }, vz));
   $('oz').hidden = false; $('hz').hidden = true; $('oz').scrollIntoView({ block: 'nearest' });
+}
+const flapMi = a => { try { return JSON.parse(localStorage.getItem('flap-lansman') || '[]').some(x => x?.ag === acikAg && String(x.adr).toLowerCase() === a.toLowerCase()); } catch { return false; } };
+const secYaz = () => { $('yn').hidden = $('to').value !== 'yeni'; $('el').hidden = $('to').value !== 'elle'; };
+function tokenler(sec = 'yeni') { const l = uretilenler(acikAg).filter(([a]) => !flapMi(a)); $('to').replaceChildren(new Option('Yeni token oluştur', 'yeni'), ...l.map(([a, s]) => new Option(`${s || 'Token'} · ${kisa(a)}`, a)), new Option('Başka token (adres yaz)', 'elle')); const o = [...$('to').options].find(x => x.value.toLowerCase() === sec.toLowerCase()); $('to').value = o ? o.value : 'elle'; if (!o) $('ea').value = sec; secYaz(); }
+function yeniOku() {
+  const ad = $('ad').value.trim(), sembol = $('se').value.trim(), as = $('ar').value.trim().replace(/[., ]/g, '');
+  if (!ad) throw hata('Token adını yaz.', { alan: 'ad' }); if (!sembol || /\s/.test(sembol)) throw hata('Sembolü boşluksuz yaz.', { alan: 'se' });
+  if (!/^\d{1,15}$/.test(as) || !BigInt(as)) throw hata('Toplam arzı sayı olarak yaz, örnek 1.000.000.000.', { alan: 'ar' });
+  const logo = $('lo').files[0] || null; if (!logo && !logoVar(ad + '|' + sembol)) throw hata('Logo seçmedin, token logosuz kurulur ve sonradan eklenemez. Logosuz kurmak istiyorsan düğmeye bir daha bas.');
+  if (logo && (!/^image\/(png|jpeg)$/.test(logo.type) || logo.size > 1048576)) throw hata('Logo PNG ya da JPG ve en fazla 1 MB olmalı.', { alan: 'lo' });
+  const anahtar = logo ? T_jwt($('pi')) : ''; if (logo && !anahtar && !pinVar()) { $('pk').hidden = false; throw hata('Logo için Pinata anahtarını yapıştır ya da logoyu kaldır.', { alan: 'pi' }); }
+  const arz = BigInt(as); return { f: { ad, sembol, arz: String(arz), ondalik: 18, birim: String(arz * 10n ** 18n) }, m: logo ? { logo, aciklama: '', bag: {}, anahtar } : null };
 }
 const havuzNo = h => E.keccak256(E.AbiCoder.defaultAbiCoder().encode([KEY], [[...h]]));
 async function kur() {
@@ -79,9 +94,11 @@ async function kur() {
   const c = await baglan(); if (c.adr !== p.kimden) { ozetKapat(); throw hata('Cüzdandaki hesap değişti. Yeniden kontrol et.'); }
   const adr = kapiAdr(p.ag); yaz('Hazırlanıyor...');
   if (!await kuruluMu(p.ag, adr)) { if (!await kuruluMu(p.ag, KURUCU)) throw hata('Bu ağda kilit kontratı kurulamıyor.'); await islem(A, c, { to: KURUCU, data: E.concat(['0x' + '0'.repeat(64), kod(p.ag)]), value: 0n }, 'kilit kontratının kurulması (bir kez yapılır)', 'Kilit kontratı kurulamadı, yalnızca ağ ücreti gitti.'); if (!await kuruluMu(p.ag, adr)) throw hata('Kilit kontratı henüz görünmüyor. Biraz bekleyip yeniden bas, kaldığı yerden sürer.'); }
+  // Token oluştuktan sonra bir adım yarım kalırsa düğme kaldığı yerden sürer, ikinci token oluşmaz
+  if (p.yeni) { const k = await T.sabitUret(p.ag, c, p.yeni.f, p.yeni.m, yaz); p.yeni = null; p.token = E.getAddress(k.adr); tokenler(p.token); $('pi').value = ''; $('pk').hidden = true; }
   await izinVer(A, c, p.token, adr, p.mk, p.sembol, yaz, 'İzin işlemi olmadı, yalnızca ağ ücreti gitti. Yeniden dene.');
   await islem(A, c, { to: adr, data: kapiA().encodeFunctionData('kur', [p.token, p.mk, p.ucret, p.acan, p.son]), value: p.bnb }, `${p.sembol} havuzu, ${sayiYaz(p.bnb, 18)} ${A.para}`, 'Havuz kurulamadı, paran ve tokenın cüzdanında. Token her transferde kesinti yapıyorsa bu havuz kurulamaz.');
-  ozetKapat(); $('mk').value = $('bn').value = ''; await listele(); yaz(`${p.sembol} havuzu kuruldu. Alım satım kapalı.`);
+  ozetKapat(); for (const i of ['mk', 'bn', 'ad', 'se']) $(i).value = ''; await listele(); yaz(`${p.sembol} havuzu kuruldu. Alım satım kapalı.`);
 }
 
 /* ---------- liste ---------- */
@@ -123,29 +140,20 @@ async function sina(x) {
 }
 const calis = async f => { if (mesgul) return; kilitle(true); try { await yukle(); await f(); } catch (e) { hataYaz(e); } kilitle(false); };
 $('f').onsubmit = e => { e.preventDefault(); calis(kontrol); }; for (const o of ['input', 'change']) $('f').addEventListener(o, () => { if (plan) { ozetKapat(); yaz(''); } });
-$('to').onchange = () => { $('el').hidden = $('to').value !== 'elle'; };
+$('to').onchange = secYaz;
+$('gos').onclick = () => { const a = $('gov').hidden; $('gov').hidden = !a; $('gos').setAttribute('aria-expanded', a); $('gos').textContent = a ? 'Kapat' : 'Kapalı satış hazırla'; agYaz(); };
 $('cuB').onclick = () => calis(async () => { yaz('Cüzdanında bağlantıyı onayla...'); await baglan(); await listele(); yaz(''); }); $('cuD').onclick = () => calis(async () => { await evmSec(); bagli = ''; ozetKapat(); await baglan(); await listele(); yaz(''); });
 $('ye').onclick = () => calis(async () => { yaz('Ağdan okunuyor...'); await listele(); yaz(''); });
 $('yg').onclick = () => { const o = [...net.options].find(x => agAnahtar(x.textContent) === 'bsc-testnet'); if (o) { net.value = o.value; net.dispatchEvent(new Event('change', { bubbles: true })); } };
 
-/* ---------- ekran ve menü ---------- */
-document.head.append(el('style', { textContent: 'nav[data-kapi] a:not(#kapiNav){background:transparent!important;color:inherit!important}' }));
+/* ---------- ekran ---------- */
 function agYaz() {
-  const A = KAPI[acikAg] && AG[acikAg]; bagli = ''; satirlar = []; ozetKapat(); yaz(''); $('yok').hidden = !!A; $('ic').hidden = !A; $('gercek').hidden = !A; $('lk').hidden = true; $('nk').hidden = !A;
-  $('b').textContent = A ? `Kapalı Satış · ${A.ad}` : 'Kapalı Satış'; if (!A) return;
-  const l = uretilenler(acikAg); $('to').replaceChildren(...l.map(([a, s]) => new Option(`${s || 'Token'} · ${kisa(a)}`, a)), new Option('Başka token (adres yaz)', 'elle')); $('el').hidden = !!l.length;
+  const A = KAPI[acikAg] && AG[acikAg]; kutu.hidden = !/^bsc/.test(acikAg); bagli = ''; satirlar = []; ozetKapat(); yaz(''); $('yok').hidden = !!A; $('ic').hidden = !A; $('gercek').hidden = !A; $('lk').hidden = true; $('nk').hidden = !A || $('gov').hidden;
+  $('b').textContent = A ? `Kapalı Satış · ${A.ad}` : 'Kapalı Satış'; if (!A) return; tokenler();
   $('bnE').textContent = `Havuza konacak ${A.para}`; $('ta').min = gunEkle(1); $('ta').max = gunEkle(ENUZUN); $('ta').value ||= gunEkle(30); $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : ''; cuzYaz();
 }
-const goz = a => {
-  if (!a && kutu.hidden) return; kutu.hidden = !a; ana.style.display = a ? 'none' : ''; document.querySelector('nav')?.toggleAttribute('data-kapi', a);
-  const b = document.getElementById('kapiNav'); if (b) b.style.cssText = a ? 'background:#0b1f4b;color:#fff' : '';
-};
-const ac = async () => { goz(true); try { E ||= await T.ethers(); } catch (e) { hataYaz(e); return; } acikAg = agAnahtar(); agYaz(); };
-const esitle = () => {
-  const n = document.querySelector('nav'); if (!n) return;
-  if (!document.getElementById('kapiNav')) { const b = el('a', { id: 'kapiNav', href: '#kapi', textContent: 'Kapalı Satış' }); b.onclick = e => { e.preventDefault(); e.stopPropagation(); if (!mesgul) ac(); }; const t = document.getElementById('flapNav') || n.querySelector('a[href="#solo"]'); if (t) t.after(b); else n.append(b); if (!kutu.hidden) goz(true); }
-  const ag = agAnahtar(); if (!kutu.hidden && E && !mesgul && ag !== acikAg) { acikAg = ag; agYaz(); }
-};
+// Flap ekranı açıkken ağı izler
+const esitle = async () => { if (mesgul || !yuva.host.offsetParent && yuva.host.hidden) return; E ||= await T.ethers().catch(() => null); const ag = agAnahtar(); if (E && !mesgul && ag !== acikAg) { acikAg = ag; agYaz(); } };
 net.addEventListener('change', () => setTimeout(esitle, 0)); setInterval(esitle, 400); esitle();
-window.tpKapi = { kapat: () => goz(false), KAPI };
+window.tpKapi = { KAPI };
 })();
