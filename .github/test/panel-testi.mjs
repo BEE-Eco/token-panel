@@ -88,14 +88,14 @@ try {
       bak('Kütüphaneler yüklendi', !(await s.locator('#gatemsg').textContent()).trim());
       // Bütün satırlar açıkta ve menu.js'teki sırayla
       { await s.waitForFunction(() => !!window.tpMenu, null, { timeout: 15000 }).catch(() => {}); await s.waitForTimeout(1200);
-        const o = await s.evaluate(() => { const l = [...document.querySelectorAll('nav a')], y = l.filter(a => a.offsetParent).map(a => [a.getBoundingClientRect().top, a.getAttribute('href')]).sort((a, b) => a[0] - b[0]).map(x => x[1]), D = window.tpMenu?.DUZ || [], n = y.map(h => D.indexOf(h)).filter(x => x >= 0); return { hep: l.length, gor: y.length, sira: n.every((v, i) => !i || v > n[i - 1]), bilinen: n.length, baslik: document.querySelectorAll('nav .mg').length }; });
-        bak('Menüdeki bütün satırlar açıkta ve sırayla', o.hep >= 15 && o.gor === o.hep && o.sira && o.bilinen >= 13 && !o.baslik, JSON.stringify(o)); }
+        const o = await s.evaluate(() => { const l = [...document.querySelectorAll('nav a')], y = l.filter(a => a.offsetParent).map(a => [a.getBoundingClientRect().top, a.getAttribute('href')]).sort((a, b) => a[0] - b[0]).map(x => x[1]), D = window.tpMenu?.DUZ || [], n = y.map(h => D.indexOf(h)).filter(x => x >= 0); return { hep: l.length, gizli: l.filter(a => !a.offsetParent).map(a => a.getAttribute('href')).sort().join(), gor: y.length, sira: n.every((v, i) => !i || v > n[i - 1]), bilinen: n.length, baslik: document.querySelectorAll('nav .mg').length }; });
+        bak('Menüdeki bütün satırlar açıkta ve sırayla', o.hep >= 15 && o.gor === o.hep - o.gizli.split(',').length && /^(#satislar|#satislar,#toplu)$/.test(o.gizli) && o.sira && o.bilinen >= 11 && !o.baslik, JSON.stringify(o)); }
       const menu = (await s.locator('nav a').allInnerTexts()).join(' | ');
-      for (const m of ['Token Üret', 'Tokenlerim', 'Havuz', 'Eğrili Lansman', 'Tek Kişilik', 'Adres Üret', 'Karşılık', 'Satış Linki', 'Satışlarım', 'Sohbet', 'Dosyalar', 'Satış Botu']) bak(`Menüde "${m}" var`, menu.includes(m));
+      for (const m of ['Token Üret', 'Tokenlerim', 'Havuz', 'Eğrili Lansman', 'Tek Kişilik', 'Adres Üret', 'Karşılık', 'Gönder', 'Satış', 'Sohbet', 'Dosyalar', 'Satış Botu']) bak(`Menüde "${m}" var`, menu.includes(m));
       { const o = await s.evaluate(() => { const y = [...document.querySelectorAll('nav a')].filter(a => a.offsetParent).map(a => Math.round(a.getBoundingClientRect().top)).sort((a, b) => a - b), f = y.slice(1).map((v, i) => v - y[i]).filter(v => v > 0).sort((a, b) => a - b); return { ara: f[f.length >> 1], enAz: f[0], kalin: Math.min(...[...document.querySelectorAll('nav a')].map(a => +getComputedStyle(a).fontWeight)) }; });
         bak('Menü sık ve yazıları kalın', o.enAz >= 28 && o.ara <= 38 && o.kalin >= 600, JSON.stringify(o)); }
       { const renk = async (x, y) => { const b = (await s.screenshot({ clip: { x, y, width: 1, height: 1 } })).toString('base64'); return s.evaluate(async b => { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + b)).blob()), c = document.createElement('canvas').getContext('2d'); c.drawImage(i, 0, 0); return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).join(); }, b); };
-        for (const q of ['nav a[href="#tokenler"]', '#kolayNav', '#izlemeNav', '#flapNav', 'nav a[href="#dbc"]', 'nav a[href="#solo"]', '#transferNav', '#topluNav', 'nav a[href="#karsilik"]', 'nav a[href="#uret"]']) {
+        for (const q of ['nav a[href="#tokenler"]', '#kolayNav', '#flapNav', 'nav a[href="#dbc"]', 'nav a[href="#solo"]', '#transferNav', 'nav a[href="#karsilik"]', 'nav a[href="#uret"]']) {
           if (!await s.locator(q).count()) continue; await s.locator(q).first().click(); await s.waitForTimeout(400);
           const o = await s.evaluate(q => { const v = [...document.querySelectorAll('nav a[data-turkuaz]')]; return { n: v.length, dogru: v[0] === document.querySelector(q) }; }, q);
           bak(`Seçili satır turkuaz: ${q}`, o.n === 1 && o.dogru, JSON.stringify(o));
@@ -110,9 +110,10 @@ try {
         bak('Menü tarafı lacivert', alt === '11,31,75' && ic === '11,31,75', JSON.stringify({ alt, ic, ...p })); bak('Lacivert alanda okunmayan yazı yok', !p.ustte, String(p.ustte)); }
       await s.click('#conn2'); await s.waitForTimeout(1500);
       for (const h of ['uret', 'tokenler', 'havuz', 'dbc', 'solo', 'adres', 'karsilik', 'satis', 'satislar', 'sohbet', 'dosyalar']) {
-        await s.locator(`nav a[href="#${h}"]`).first().click(); await s.waitForTimeout(400);
+        await s.evaluate(h => document.querySelector(`nav a[href="#${h}"]`).click(), h); await s.waitForTimeout(400);
         bak(`"${h}" sayfası açılıyor`, await s.locator(`#v-${h}`).isVisible());
         if (h === 'tokenler') { const o = await s.evaluate(() => { const g = document.getElementById('menuZemin').getBoundingClientRect().right; return ['kontratKutu', 'yedekKutu'].filter(i => { const k = document.getElementById(i)?.getBoundingClientRect(); return k?.width && (k.left < g || k.width < 500 || k.right > innerWidth); }).join(); }); bak('Tokenlerim kutuları menünün üstüne binmiyor', !o, o); }
+        if (/^satis/.test(h)) { const o = await s.evaluate(() => ({ b: [...document.querySelectorAll('main>[data-sekme] button')].filter(b => b.offsetParent).map(b => b.textContent + b.getAttribute('aria-pressed')).join(), n: getComputedStyle(document.querySelector('nav a[href="#satis"]')).backgroundColor })); bak(`"${h}": Satış sekmeleri`, o.b === (h === 'satis' ? 'Link oluşturtrue,Satışlarımfalse' : 'Link oluşturfalse,Satışlarımtrue') && o.n === 'rgb(64, 224, 208)', JSON.stringify(o)); } else bak(`"${h}": sekme yok`, !await s.evaluate(() => [...document.querySelectorAll('main>[data-sekme]')].some(x => x.offsetParent)));
         { const o = await s.evaluate(zeminDenet); bak(`"${h}" buz mavisi, yazılar okunuyor`, !o.beyaz && !o.kotu, JSON.stringify(o)); }
       }
       bak('Logo hızlandırma yüklü', await s.evaluate(() => !!window.tpLogo && !!window.tpKolay?.logoResim));
@@ -141,7 +142,7 @@ try {
           const h = await s.evaluate(() => { const k = document.getElementById('tronHavuz'), r = k.shadowRoot, t = [...document.querySelectorAll('nav a[data-turkuaz]')]; return { acik: !k.hidden, form: !!r.getElementById('ko').offsetWidth, satir: t.length === 1 && t[0].getAttribute('href') === '#havuz', surum: [...r.getElementById('su').options].map(o => o.value).join(), gercek: !!window.tpTronHavuz.YER['tron-main'].acik }; });
           bak(`${ag}: Havuz Planlayıcı açılıyor`, h.acik && h.form && h.satir && h.surum === 'V2,V3,V4', JSON.stringify(h)); bak('Tron havuzu gerçek ağda kapalı', !h.gercek); const z = await s.evaluate(zeminDenet); bak(`${ag}: Havuz Planlayıcı buz mavisi`, !z.beyaz && !z.kotu, JSON.stringify(z));
         }
-        { await s.locator('#topluNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: Toplu Gönderim açılıyor`, await s.locator('#topluGonderim').isVisible()); }
+        { await s.locator(ag === 'sol-devnet' ? '#topluNav' : '#transferNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(500); if (ag !== 'sol-devnet') { bak(`${ag}: Gönder tek kişiyle açılıyor`, await s.locator('#tokenTransfer').isVisible()); await s.locator('#tokenTransfer [data-sekme] button').nth(1).click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(500); bak(`${ag}: Gönder satırı seçili`, await s.evaluate(() => getComputedStyle(document.getElementById('transferNav')).backgroundColor === 'rgb(64, 224, 208)')); } bak(`${ag}: Toplu Gönderim açılıyor`, await s.locator('#topluGonderim').isVisible()); }
         { await s.locator('#flapNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(700); const o = await s.evaluate(() => { const k = document.getElementById('flapLansman'), r = k.shadowRoot; return { acik: !k.hidden, form: !!r.getElementById('hz').offsetWidth, gec: !!r.getElementById('ygG').offsetWidth, tek: document.getElementById('topluGonderim').hidden }; });
           bak(`${ag}: Flap Lansman açılıyor`, o.acik && o.tek && (ag === 'bsc-testnet' ? o.form && !o.gec : o.gec && !o.form), JSON.stringify(o)); const z = await s.evaluate(zeminDenet); bak(`${ag}: Flap Lansman buz mavisi`, !z.beyaz && !z.kotu, JSON.stringify(z));
           // Flap panelin hazırladığı lansmanı kabul ediyor mu: yalnızca sorulur, işlem gönderilmez. Flap'teki kesinti testi düşürmesin diye bilgi olarak yazılır
@@ -174,7 +175,7 @@ try {
             else bak(`${ad} gerçek PancakeSwap kontratlarıyla çalışıyor`, h.s.every(x => x === '1'), JSON.stringify(h)); } }
             await s.unroute(acik, gec);
           } }
-        { await s.locator('#izlemeNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: İzleme açılıyor`, await s.locator('#izlemeEkrani').isVisible() && !await s.locator('#topluGonderim').isVisible()); { const o = await s.evaluate(() => { const r = document.getElementById('izlemeEkrani').shadowRoot; return { b: r.getElementById('b').textContent, ekle: !r.getElementById('ekk').hidden }; }); bak(`${ag}: İzleme yalnızca bu ağı gösteriyor`, /^İzleme · ./.test(o.b) && !o.ekle, JSON.stringify(o)); } }
+        bak(`${ag}: İzleme menüsü yok, işi Tokenlerim'de`, !await s.locator('#izlemeNav').count());
         if (ag !== 'sol-devnet') for (const [h, k] of [['solo', 'tekKisilik']]) {
           await s.locator(`nav a[href="#${h}"]`).first().click(); await s.waitForTimeout(500);
           const g = await s.evaluate(k => { const e = document.getElementById(k)?.shadowRoot?.getElementById('lo'); return !!e && e.offsetWidth > 100 && getComputedStyle(e).opacity === '1'; }, k); bak(`${ag}: ${k} logo seçme düğmesi görünüyor`, g);
