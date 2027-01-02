@@ -744,7 +744,7 @@ function kontratDugme(ag, adr, ad) {
 }
 /* ---------- listeden kaldırma ve yakma düğmeleri ---------- */
 // Kaldırılan kayıt silinmez, KALDIR listesine taşınır ve "Kaldırılanlar"dan geri getirilir. Zincirdeki tokena dokunmaz
-const KALDIR = 'tp-kaldirilan', KENDI = [YER, 'tek-kisilik', 'egri-lansman', 'flap-lansman'], BOTADI = { sol: 'sol-mainnet', eth: 'eth-main', bnb: 'bsc-main', bnbu: 'bsc-main', tron: 'tron-main' };
+const KALDIR = 'tp-kaldirilan', EKYER = 'tp-eklenen', KENDI = [YER, 'tek-kisilik', 'egri-lansman', 'flap-lansman', EKYER], BOTADI = { sol: 'sol-mainnet', eth: 'eth-main', bnb: 'bsc-main', bnbu: 'bsc-main', tron: 'tron-main' };
 const listeOku = k => { try { const l = JSON.parse(localStorage.getItem(k)); return Array.isArray(l) ? l : []; } catch { return []; } };
 const duzAdres = (ag, a) => { if (!AG[ag]) return String(a); try { return AG[ag].tron && /^T/.test(a) ? tCoz(a) : String(a).toLowerCase(); } catch { return String(a); } };
 const panelKayit = ag => { let l = []; try { l = Object.keys(localStorage); } catch { } return l.filter(k => ['tp:' + ag + ':', 'tp:evm:' + ag + ':', 'tp:tron:' + ag + ':'].some(x => k.startsWith(x)) || k === 'tp:dbc:' + ag); };
@@ -793,26 +793,75 @@ function uretilenler(ag) {
   return [...m];
 }
 const uretilenLogo = (ag, adr) => { for (const y of KENDI) try { const x = (JSON.parse(localStorage.getItem(y)) || []).find(x => x?.ag === ag && x.adr && x.f?.logo && goster(AG[ag], x.adr) === adr); if (x) return x.f.logo; } catch { } return ''; };
+// Listedeki tokenın panel kaydı. Panelin kendi üretim ekranından gelenlerde kayıt yoktur
+const kayitBul = (ag, adr) => { for (const y of KENDI) { const k = listeOku(y).find(x => x?.ag === ag && x.f && x.adr && /^(tamam|token)$/.test(x.durum) && duzAdres(ag, x.adr) === duzAdres(ag, adr)); if (k) return k.f; } return null; };
+// Ağdan okur. Kontratta olmayan soru null döner, sunucuya ulaşılamazsa hata verir
+async function agdanOku(A, adr, tanim) {
+  const I = new E.Interface(['function ' + tanim]), ad = tanim.split('(')[0], data = I.encodeFunctionData(ad, []); let c = '';
+  if (A.tron) { const r = await istek(A, '/wallet/triggerconstantcontract', { owner_address: '41' + '0'.repeat(40), contract_address: '41' + adr.slice(2), data: data.slice(2) }); if (r.transaction?.ret?.[0]?.ret !== 'FAILED') c = '0x' + (r.constant_result?.[0] || ''); }
+  else try { c = await rpc(A, 'eth_call', { to: adr, data }, 'latest'); } catch (e) { if (!e.rpc || !/revert|invalid opcode/i.test(e.message)) throw e; }
+  if (!c || c === '0x') return null; try { return I.decodeFunctionResult(ad, c)[0]; } catch { return null; }
+}
+let sonEk = '', ekMesaj = '';
+// Adresle token ekler. Listeden kaldırılmışsa eski kaydıyla geri gelir, değilse ağdan okunup yeni kayıt açılır
+async function tokenEkle(ag, adr) {
+  const A = AG[ag], h = tCozHer(A, adr), var_ = () => uretilenler(ag).some(([a]) => a === adr), ad_ = () => uretilenler(ag).find(([a]) => a === adr)?.[1] || 'Token';
+  if (var_()) return `${ad_()} zaten listede.`;
+  for (const k of listeOku(KALDIR).filter(x => x.ag === ag && x.adr && duzAdres(ag, x.adr) === duzAdres(ag, adr))) geriGetir(k.id);
+  if (var_()) return `${ad_()} listeye geri geldi.`;
+  const o = t => agdanOku(A, h, t), [ad, sembol, hane, arz] = await Promise.all([o('name() view returns (string)'), o('symbol() view returns (string)'), o('decimals() view returns (uint8)'), o('totalSupply() view returns (uint256)')]);
+  if (sembol === null || hane === null || arz === null) throw hata(`Bu adreste ${A.ad} ağında token bulunamadı. Ağı ve adresi kontrol et.`);
+  const [kolay, basim, kilit, bilgi] = await Promise.all([o('kolaySurum() view returns (uint8)'), o('basimKapali() view returns (bool)'), o('isimKilitli() view returns (bool)'), o('contractURI() view returns (string)')]);
+  let logo = ''; try { const i = window.tpLogo.kimlik(bilgi); if (i) { const b = await Promise.race([window.tpLogo.bilgi(i), bek(6000)]), l = window.tpLogo.kimlik(b?.image); if (l) logo = GECIT + l; } } catch { }
+  const sade = (s, n) => String(s || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, n), f = { ad: sade(ad, 50), sembol: sade(sembol, 16) || 'Token', ondalik: Number(hane), ...(logo ? { logo } : {}), ...(Number(kolay) === 1 ? { kolay: 1 } : {}), ...(basim === false ? { mint: 1 } : {}), ...(kilit === false ? { deg: 1 } : {}) };
+  const l = listeOku(EKYER); l.unshift({ no: Date.now() + '-' + Math.random().toString(36).slice(2, 7), ag, adr: h, durum: 'tamam', f });
+  try { localStorage.setItem(EKYER, JSON.stringify(l)); } catch { throw hata('Tarayıcı kaydı doldu, token eklenemedi.'); } listeDegisti(); return `${f.sembol} listeye eklendi.`;
+}
+const tCozHer = (A, a) => (A.tron ? tCoz(a) : a).toLowerCase();
+// Listedeki tokenın altındaki bütün düğmeler
+function tokenSatir(ag, a, s) {
+  const A = AG[ag], f = kayitBul(ag, a) || {}, kk_ = { ag, adr: a }, d = el('p', { className: 's' }), ts = el('div'); d.setAttribute('role', 'status');
+  const dg = (m, is) => { const b = el('button', { type: 'button', textContent: m }); b.onclick = async () => { b.disabled = true; d.textContent = ''; try { await is(); } catch (e) { if (e?.code !== 4001) d.textContent = e?.bizim ? e.message : 'Olmadı, yeniden dene.'; } b.disabled = false; }; return b; };
+  const cz = dg('Cüzdanımda göster', async () => { let n = f.ondalik ?? f.dt, sm = f.sembol || s; if (n === undefined || !sm) { const h = tCozHer(A, a), r = await Promise.all([agdanOku(A, h, 'decimals() view returns (uint8)'), agdanOku(A, h, 'symbol() view returns (string)')]); if (r[0] === null) throw hata('Token ağdan okunamadı, yeniden dene.'); n = Number(r[0]); sm = r[1] || sm; } await cuzdanaEkle(A, a, sm, n, f.logo); });
+  const ac = (m, ad, p) => dg(m, async () => { if (!window[ad]?.ac) throw hata('Ekran yüklenemedi. Sayfayı yenileyip yeniden dene.'); await window[ad].ac(p); });
+  const tsb = el('button', { type: 'button', textContent: A.tron ? 'TronScan' : 'Logo başvurusu' }); tsb.onclick = () => ts.childNodes.length ? ts.replaceChildren() : ts.append((A.tron ? tronscanKutu : basvuruKutu)(ag, a, { ad: f.ad || s || 'Token', sembol: s || 'Token', ...f, ...(f.bag || {}) }));
+  const e = el('div', { className: 't' }, ...(f.logo ? [logoResim(f.logo)] : []), el('b', { textContent: f.ad && f.ad !== s ? `${f.ad} (${s})` : s || 'Token' }), el('div', { className: 'm', textContent: a }),
+    el('div', { className: 'r' }, kopDugme('Adresi kopyala', a), cz, disBag('Tarayıcıda aç', A.ex + (A.tron ? '/token20/' : '/token/') + a), disBag('Token sayfası', tokenSayfasi(ag, a)), ac('Gönder', 'tpTransfer', a), ...(A.tron && window.tpTronHavuz?.YER[ag]?.acik ? [ac('Havuz kur', 'tpTronHavuz', a)] : []), kontratDugme(ag, a, s),
+      ...(f.kolay ? [kolayDugme(kk_)] : []), ...(f.deg ? [isimDugme(kk_)] : []), ...(f.mint ? [basimDugme(kk_)] : []), ...(A.tron || !A.test ? [tsb] : [])), d, ts, listeDugme(ag, a, s));
+  if (a === sonEk) e.style.cssText = 'outline:2px solid #40e0d0;outline-offset:6px;border-radius:6px'; return e;
+}
 let kIz = '';
 async function kontratCiz() {
-  const ag = seciliAg(), ac = !!ag && location.hash === '#tokenler' && ana.style.display !== 'none'; kk.hidden = !ac; if (!ac) { kIz = ''; return; }
-  if (AG[ag] && !E) return; const l = uretilenler(ag), kal = listeOku(KALDIR).filter(x => x.ag === ag), iz = ag + !!window.tpDogrula + JSON.stringify([l, kal.map(x => x.id)]); if (iz === kIz) return; kIz = iz; satirTemizle();
+  const ag = seciliAg(), ac = !!ag && location.hash === '#tokenler' && ana.style.display !== 'none'; kk.hidden = !ac; if (!ac) { kIz = sonEk = ekMesaj = ''; return; }
+  // Panelin kendi boş liste yazısı: tokenlar bu kutuda dururken "henüz yok" demesin
+  if (AG[ag]) for (const p of ana.querySelectorAll('#e-list .hint,#t-list .hint')) if (/^Henüz token yok/.test(p.textContent.trim())) (p.closest('.card') || p).hidden = true;
+  if (AG[ag] && !E) return; const l = uretilenler(ag), kal = listeOku(KALDIR).filter(x => x.ag === ag), iz = ag + !!window.tpDogrula + JSON.stringify([l, kal.map(x => x.id), sonEk, AG[ag] ? l.map(([a]) => kayitBul(ag, a)) : 0]) + !!window.tpTronHavuz; if (iz === kIz) return; kIz = iz; satirTemizle();
   const sol = SOLAG[ag], ad = (AG[ag] || sol).ad, g = el('input', { id: 'ka', autocomplete: 'off', spellcheck: false, placeholder: sol ? 'Token adresi' : AG[ag].tron ? 'T ile başlayan adres' : '0x ile başlayan adres' }), r = el('div', { className: 'r' }), b = el('button', { type: 'button', textContent: 'Kontratı indir' }), d = el('p', { className: 's' }); d.setAttribute('role', 'status');
   const adrOku = () => {
     let a = g.value.trim(); try { a = sol ? (sol.adr.test(a) ? a : '') : AG[ag].tron ? tGoster(tCoz(a)) : E.getAddress(a); } catch { a = ''; }
     if (!a) { d.textContent = `${ad} için geçerli bir token adresi yaz.`; g.focus(); } return a;
   };
-  const secim = () => { const a = adrOku(); if (a) d.textContent = ''; return a && { ag, adr: a }; }, ib = isimDugme(secim), bb = basimDugme(secim), kb = AG[ag] ? [kolayDugme(secim)] : [];
+  const secim = () => { const a = adrOku(); if (a) d.textContent = ''; return a && { ag, adr: a }; }, ib = isimDugme(secim), bb = basimDugme(secim);
   b.onclick = async () => {
     const a = adrOku(); if (!a) return;
     b.disabled = true; d.textContent = 'Ağdan okunuyor...'; try { d.textContent = await kontratIndir(ag, a, uretilenler(ag).find(x => x[0] === a)?.[1]); } catch (e) { d.textContent = e?.bizim ? e.message : 'İndirilemedi, yeniden dene.'; } b.disabled = false;
   };
-  r.append(b, ib, bb, ...kb); g.onkeydown = e => { if (e.key === 'Enter') b.click(); };
+  if (AG[ag]) {                                // Ethereum, Base, BNB, Tron: üstte ekleme, altta bütün özellikleriyle tokenlar
+    const e = el('button', { type: 'button', textContent: 'Ekle' }); d.textContent = ekMesaj; e.style.cssText = 'background:#e0115f;border-color:#e0115f;color:#fff;font-weight:700'; g.style.cssText = 'flex:1 1 260px;width:auto';
+    e.onclick = async () => {
+      const a = adrOku(); if (!a) return; e.disabled = true; ekMesaj = ''; d.textContent = 'Ağdan okunuyor...';
+      try { const m = await tokenEkle(ag, a); if (seciliAg() !== ag) return; ekMesaj = m; sonEk = a; kIz = ''; await kontratCiz(); } catch (x) { d.textContent = x?.bizim ? x.message : 'Ağ şu an yanıt vermedi, yeniden dene.'; } e.disabled = false;
+    };
+    g.onkeydown = x => { if (x.key === 'Enter') e.click(); }; r.append(g, e); if (sonEk) l.sort((x, y) => (y[0] === sonEk) - (x[0] === sonEk));
+    kr.replaceChildren(el('style', { textContent: kok.querySelector('style').textContent }), el('div', { className: 'k' }, el('h3', { textContent: `Tokenların · ${ad}` }), el('label', { htmlFor: 'ka', textContent: 'Token ekle' }), r, el('p', { className: 's', textContent: 'Listeden kaldırdığın ya da başka yerde kurulmuş tokenın adresini yaz. Yakma, gönderme ve diğer düğmeleri altında çıkar.' }), d,
+      ...(l.length ? l.map(([a, s]) => tokenSatir(ag, a, s)) : [el('p', { className: 's', textContent: 'Bu ağda listende token yok. Kolay Üret\'ten kurabilir ya da yukarıdan ekleyebilirsin.' })]), ...kaldirilanlar(kal), ...(window.tpDogrula ? [window.tpDogrula.kutu(ag)] : []))); return;
+  }
+  r.append(b, ib, bb); g.onkeydown = e => { if (e.key === 'Enter') b.click(); };
   kr.replaceChildren(el('style', { textContent: kok.querySelector('style').textContent }), el('div', { className: 'k' }, el('h3', { textContent: `Tokenların · ${ad}` }),
-    ...(l.length ? l.map(([a, s]) => el('div', { className: 't' }, el('b', { textContent: s || 'Token' }), el('div', { className: 'm', textContent: a }), el('div', { className: 'r' }, kontratDugme(ag, a, s), ...(isimliMi(ag, a) ? [isimDugme({ ag, adr: a })] : []), ...(isimliMi(ag, a, 'mint') ? [basimDugme({ ag, adr: a })] : []), ...(AG[ag] && isimliMi(ag, a, 'kolay') ? [kolayDugme({ ag, adr: a })] : [])), listeDugme(ag, a, s))) : [el('p', { className: 's', textContent: 'Bu ağda bu tarayıcıda kayıtlı token yok. Adresini yazarak kontratını indirebilir ya da ismini değiştirebilirsin.' })]),
-    ...(AG[ag] && window.tpDogrula ? [window.tpDogrula.kutu(ag)] : []), el('label', { htmlFor: 'ka', textContent: 'Listede olmayan token' }), g, r, d,
-    ...(kal.length ? [el('details', {}, el('summary', { textContent: `Kaldırılanlar (${kal.length})` }), ...kal.map(x => { const b = el('button', { type: 'button', textContent: 'Geri getir' }); b.onclick = () => geriGetir(x.id); return el('div', { className: 't' }, el('b', { textContent: x.ad || 'Token' }), el('div', { className: 'm', textContent: x.adr || 'Oluşmamış token' }), el('div', { className: 'r' }, b)); }))] : [])));
+    ...(l.length ? l.map(([a, s]) => el('div', { className: 't' }, el('b', { textContent: s || 'Token' }), el('div', { className: 'm', textContent: a }), el('div', { className: 'r' }, kontratDugme(ag, a, s), isimDugme({ ag, adr: a }), basimDugme({ ag, adr: a })), listeDugme(ag, a, s))) : [el('p', { className: 's', textContent: 'Bu ağda bu tarayıcıda kayıtlı token yok. Adresini yazarak kontratını indirebilir ya da ismini değiştirebilirsin.' })]),
+    el('label', { htmlFor: 'ka', textContent: 'Listede olmayan token' }), g, r, d, ...kaldirilanlar(kal)));
 }
+const kaldirilanlar = kal => kal.length ? [el('details', {}, el('summary', { textContent: `Kaldırılanlar (${kal.length})` }), ...kal.map(x => { const b = el('button', { type: 'button', textContent: 'Geri getir' }); b.onclick = () => geriGetir(x.id); return el('div', { className: 't' }, el('b', { textContent: x.ad || 'Token' }), el('div', { className: 'm', textContent: x.adr || 'Oluşmamış token' }), el('div', { className: 'r' }, b)); }))] : [];
 
 // Tokenı logosuyla cüzdana ekler: true eklendi, false vazgeçildi ya da cüzdan desteklemiyor
 async function cuzdanaEkle(A, adr, sembol, ondalik, logo) {
@@ -839,8 +888,6 @@ function isimKaydet(ag, adr, ad, sembol) {
   for (const y of panelKayit(ag)) yaz_(y, x => !!x && typeof x === 'object' && es(x.mint || x.a) && [koy(x, 'name', ad), koy(x, 'symbol', sembol)].some(Boolean));
   if (oldu) listeDegisti();
 }
-// Adı değişebilir kurulduğu bilinen tokenlar. Solana'da yetki ağdaki isim kaydındadır, pencere açılınca okunur
-const isimliMi = (ag, adr, o = 'deg') => !!SOLAG[ag] || KENDI.some(y => listeOku(y).some(x => x?.ag === ag && x.f?.[o] && x.adr && duzAdres(ag, x.adr) === duzAdres(ag, adr)));
 const baglanti = k => AG[k.ag].ex + (AG[k.ag].tron ? '/token20/' + tGoster(k.adr) : '/token/' + E.getAddress(k.adr));
 function listeCiz() {
   satirTemizle(); const l = liste(); $('lk').hidden = !l.length;
@@ -1067,7 +1114,7 @@ const solIsaretle = () => {
 };
 new MutationObserver(solIsaretle).observe(ana, { childList: true, subtree: true }); solIsaretle();
 const logoVar = logoBagla($('lo'));
-ana.after(kk); setInterval(kontratCiz, 400);
+ana.append(kk); setInterval(kontratCiz, 400);
 // Transfer ekranı, başka bir menü açılırken diğer ekranların dinleyicilerinden önce kapanmalı
 addEventListener('click', e => { const a = e.target.closest?.('nav a'); if (a && a.id !== 'transferNav' && a.id !== 'botNav') window.tpTransfer?.kapat(); if (a && a.id !== 'topluNav' && a.id !== 'botNav') window.tpToplu?.kapat(); if (a && a.id !== 'izlemeNav' && a.id !== 'botNav') window.tpIzleme?.kapat(); if (a && a.id !== 'flapNav' && a.id !== 'botNav') window.tpFlap?.kapat(); if (a && a.getAttribute('href') !== '#havuz' && a.id !== 'botNav') window.tpTronHavuz?.kapat(); }, true);
 addEventListener('tp-liste', () => { if (E) listeCiz(); });
@@ -1098,7 +1145,7 @@ window.fetch = function (i, o) {
   return y;
 };
 // async: false: dosyalar yazıldıkları sırayla çalışır
-document.head.append(el('script', { src: 'logo.js?v=1', async: false }), el('script', { src: 'cuzdan.js?v=5', async: false }), el('script', { src: 'entegre.js?v=3', async: false }), el('script', { src: 'egri-lansman.js?v=14', async: false }), el('script', { src: 'karsilik.js?v=3', async: false }), el('script', { src: 'tek-kisilik.js?v=44', async: false }), el('script', { src: 'transfer.js?v=1', async: false }), el('script', { src: 'yak.js?v=2', async: false }), el('script', { src: 'isim.js?v=6', async: false }), el('script', { src: 'dogrula.js?v=6', async: false }), el('script', { src: 'basim.js?v=1', async: false }), el('script', { src: 'toplu.js?v=3', async: false }), el('script', { src: 'kolaylik.js?v=1', async: false }), el('script', { src: 'izle.js?v=2', async: false }), el('script', { src: 'izleme.js?v=2', async: false }), el('script', { src: 'test-iste.js?v=1', async: false }), el('script', { src: 'yedek.js?v=4', async: false }), el('script', { src: 'flap.js?v=1', async: false }), el('script', { src: 'kapi.js?v=5', async: false }), el('script', { src: 'acik-havuz.js?v=3', async: false }), el('script', { src: 'tron-havuz.js?v=5', async: false }), el('script', { src: 'zemin.js?v=3', async: false }), el('script', { src: 'sohbet-sil.js?v=1', async: false }), el('script', { src: 'sohbet-yayin.js?v=1', async: false }));
+document.head.append(el('script', { src: 'logo.js?v=1', async: false }), el('script', { src: 'cuzdan.js?v=5', async: false }), el('script', { src: 'entegre.js?v=3', async: false }), el('script', { src: 'egri-lansman.js?v=14', async: false }), el('script', { src: 'karsilik.js?v=3', async: false }), el('script', { src: 'tek-kisilik.js?v=44', async: false }), el('script', { src: 'transfer.js?v=2', async: false }), el('script', { src: 'yak.js?v=2', async: false }), el('script', { src: 'isim.js?v=6', async: false }), el('script', { src: 'dogrula.js?v=6', async: false }), el('script', { src: 'basim.js?v=1', async: false }), el('script', { src: 'toplu.js?v=3', async: false }), el('script', { src: 'kolaylik.js?v=1', async: false }), el('script', { src: 'izle.js?v=2', async: false }), el('script', { src: 'izleme.js?v=2', async: false }), el('script', { src: 'test-iste.js?v=1', async: false }), el('script', { src: 'yedek.js?v=5', async: false }), el('script', { src: 'flap.js?v=1', async: false }), el('script', { src: 'kapi.js?v=5', async: false }), el('script', { src: 'acik-havuz.js?v=3', async: false }), el('script', { src: 'tron-havuz.js?v=6', async: false }), el('script', { src: 'zemin.js?v=3', async: false }), el('script', { src: 'sohbet-sil.js?v=1', async: false }), el('script', { src: 'sohbet-yayin.js?v=1', async: false }));
 // Süresi dolan tokenların yeni adı ağdan okunur, panel kaydına yazılır
 async function sureliBak() {
   for (const k of liste().filter(x => x.f?.sureli && x.durum === 'tamam' && x.adr && !(x.f.ad === x.f.sureli.ad && x.f.sembol === x.f.sureli.sembol) && Date.now() >= (parseInt(x.no) || 0) + x.f.sureli.sn * 1000)) try {

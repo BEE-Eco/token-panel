@@ -178,7 +178,10 @@ const goz = a => {
   if (!a && kutu.hidden) return; kutu.hidden = !a; ana.style.display = a ? 'none' : ''; document.querySelector('nav')?.toggleAttribute('data-transfer', a);
   const b = document.getElementById('transferNav'); if (b) b.style.cssText = a ? 'background:#0b1f4b;color:#fff' : '';
 };
-const ac = async () => { goz(true); try { E ||= await T.ethers(); } catch (e) { hataYaz(e); return; } if (acikAg) agYaz(); for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash && AG[x.ag])) sonucla(k, 1).then(ciz).catch(() => {}); };
+// adr: Tokenlerim'den gelindiyse o token seçili açılır
+const ac = async adr => { goz(true); try { E ||= await T.ethers(); } catch (e) { hataYaz(e); return; } if (acikAg) agYaz();
+  if (adr && [...$('to').options].some(o => o.value === adr)) { $('to').value = adr; $('to').dispatchEvent(new Event('change')); }
+  for (const k of liste().filter(x => x.durum === 'bekliyor' && x.hash && AG[x.ag])) sonucla(k, 1).then(ciz).catch(() => {}); };
 const esitle = () => {
   const n = document.querySelector('nav'), ag = agAnahtar(); let b = document.getElementById('transferNav'); if (!n) return;
   if (!ag) { b?.remove(); if (!mesgul) acikAg = ''; goz(false); return; }
@@ -186,5 +189,5 @@ const esitle = () => {
   if (ag !== acikAg && !mesgul) { acikAg = ag; if (!kutu.hidden && E) agYaz(); } else if (!kutu.hidden) cuzYaz();
 };
 net.addEventListener('change', () => setTimeout(esitle, 0)); setInterval(esitle, 400); esitle();
-window.tpTransfer = { kapat: () => goz(false), miktarOku, duz, guzel };
+window.tpTransfer = { ac, kapat: () => goz(false), miktarOku, duz, guzel };
 })();
