@@ -303,5 +303,10 @@ const esitle = () => {
   if (ag !== acikAg && !mesgul) { acikAg = ag; if (!kutu.hidden && E) agYaz(); } else if (!kutu.hidden) cuzYaz();
 };
 net.addEventListener('change', () => setTimeout(esitle, 0)); setInterval(esitle, 400); esitle();
-window.tpToplu = { kapat: () => goz(false) };
+// Sahip listesinden gelen kişiler: liste yazılır, gönderim kullanıcının "Listeyi kontrol et" demesini bekler
+const doldur = async (token, l) => {
+  if (mesgul) return; window.tpTransfer?.kapat(); await ac(); $('to').value = [...$('to').options].some(o => o.value === token) ? token : 'elle'; $('el').hidden = $('to').value !== 'elle'; if ($('to').value === 'elle') $('ea').value = token;
+  $('es').value = ''; $('tk').checked = false; $('li').value = l.map(([a, v]) => `${a} ${/^\d{1,3}[.,]\d{3}$/.test(v) ? v + '0' : v}`).join('\n'); listeSay(); ozetKapat(); yaz(`${l.length.toLocaleString('tr-TR')} kişi sahip listesinden geldi. Hiçbir şey gönderilmedi. Tokenı ve miktarları kontrol edip devam et.`);
+};
+window.tpToplu = { doldur, kapat: () => goz(false) };
 })();

@@ -198,6 +198,7 @@ try {
           if (j.yok) console.log('⚠️ Solana: Jupiter tarayıcıdan sınanamadı: ' + j.yok); else bak('Solana: Jupiter anahtarsız fiyat veriyor', /^\d+$/.test(j.al) && j.al !== '0', JSON.stringify(j));
           await s.unroute(acik, gec);
         }
+        { const o = await s.evaluate(() => { const l = [{ a: 'A', v: 9n, tur: '' }, { a: 'B', v: 8n, tur: 'kontrat' }, { a: 'C', v: 7n, tur: 'yakılmış' }, { a: 'D', v: 1n, tur: '' }], y = o => window.tpSahip.suz(l, o).map(x => x.a).join(''); return [y({}), y({ kon: false }), y({ en: 2n }), y({ ben: ['a'] }), typeof window.tpToplu.doldur].join(); }).catch(e => String(e.message)); bak(`${ag}: Sahip listesi süzgeci doğru`, o === 'AD,ABD,A,D,function', o); }
         bak(`${ag}: İzleme menüsü yok, işi Tokenlerim'de`, !await s.locator('#izlemeNav').count());
         if (ag !== 'sol-devnet') for (const [h, k] of [['solo', 'tekKisilik']]) {
           await s.locator(`nav a[href="#${h}"]`).first().click(); await s.waitForTimeout(500);
