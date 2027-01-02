@@ -86,10 +86,10 @@ try {
     else {
       await s.fill('#p', SIFRE); await s.click('#b'); await s.waitForSelector('nav a[href="#uret"]', { timeout: 30000 }); await s.waitForTimeout(4000);
       bak('Kütüphaneler yüklendi', !(await s.locator('#gatemsg').textContent()).trim());
-      // Menü grupları: kapalıyken az satır, açılınca her satıra ulaşılıyor, seçili satırın grubu kendiliğinden açılıyor
+      // Bütün satırlar açıkta ve menu.js'teki sırayla
       { await s.waitForFunction(() => !!window.tpMenu, null, { timeout: 15000 }).catch(() => {}); await s.waitForTimeout(1200);
-        const o = await s.evaluate(async () => { const gor = () => [...document.querySelectorAll('nav a,nav .mg')].filter(x => x.offsetParent), hep = [...document.querySelectorAll('nav a')], az = gor().length, ulas = new Set(gor().filter(x => x.tagName === 'A')); for (const b of document.querySelectorAll('nav .mg')) { if (!b.offsetParent) continue; if (b.getAttribute('aria-expanded') !== 'true') b.click(); await new Promise(t => setTimeout(t, 30)); for (const a of gor()) if (a.tagName === 'A') ulas.add(a); } return { az, hep: hep.length, eksik: hep.filter(a => !ulas.has(a)).map(a => a.textContent.trim()) }; });
-        bak('Menü gruplu ve hiçbir satır kayıp değil', o.az <= 12 && o.hep >= 15 && !o.eksik.length, JSON.stringify(o)); await s.evaluate(() => window.tpMenu.hepsi(true)); await s.waitForTimeout(300); }
+        const o = await s.evaluate(() => { const l = [...document.querySelectorAll('nav a')], y = l.filter(a => a.offsetParent).map(a => [a.getBoundingClientRect().top, a.getAttribute('href')]).sort((a, b) => a[0] - b[0]).map(x => x[1]), D = window.tpMenu?.DUZ || [], n = y.map(h => D.indexOf(h)).filter(x => x >= 0); return { hep: l.length, gor: y.length, sira: n.every((v, i) => !i || v > n[i - 1]), bilinen: n.length, baslik: document.querySelectorAll('nav .mg').length }; });
+        bak('Menüdeki bütün satırlar açıkta ve sırayla', o.hep >= 15 && o.gor === o.hep && o.sira && o.bilinen >= 13 && !o.baslik, JSON.stringify(o)); }
       const menu = (await s.locator('nav a').allInnerTexts()).join(' | ');
       for (const m of ['Token Üret', 'Tokenlerim', 'Havuz', 'Eğrili Lansman', 'Tek Kişilik', 'Adres Üret', 'Karşılık', 'Satış Linki', 'Satışlarım', 'Sohbet', 'Dosyalar', 'Satış Botu']) bak(`Menüde "${m}" var`, menu.includes(m));
       { const o = await s.evaluate(() => { const y = [...document.querySelectorAll('nav a')].filter(a => a.offsetParent).map(a => Math.round(a.getBoundingClientRect().top)).sort((a, b) => a - b), f = y.slice(1).map((v, i) => v - y[i]).filter(v => v > 0).sort((a, b) => a - b); return { ara: f[f.length >> 1], enAz: f[0], kalin: Math.min(...[...document.querySelectorAll('nav a')].map(a => +getComputedStyle(a).fontWeight)) }; });

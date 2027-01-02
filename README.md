@@ -22,8 +22,8 @@ Tarayıcıda çalışan token üretme ve yönetme paneli. Solana, Ethereum, Base
 | `tek-kisilik.js` | Tek Kişilik Lansman (Uniswap, PancakeSwap, SunSwap V3) |
 | `egri-lansman.js` | Eğrili Lansman: Ethereum, Base ve BNB'de Doppler, Tron'da SunPump |
 | `flap.js` | Flap Lansman: BNB Chain'de flap.sh üzerinden token oluşturma |
-| `kapi.js` | Menüdeki Kapalı Satış (Lansman grubu): token oluşturma ve alım satımı kapalı bekleyen, sonra kalıcı açılan havuz. Kapalıyken yalnızca muaf cüzdanlar alıp satar: kuran baştan muaftır, diğerlerini listeyi yöneten cüzdan ekler ve çıkarır. Muaf olmayan, açılıştan sonra da yalnızca havuzdan aldığı kadarını ve yöneticinin verdiği satış payını satabilir. Yönetim başka cüzdana devredilebilir. Al / Sat düğmeleri PancakeSwap Universal Router'ı kullanır. BNB Chain ve BNB deneme ağında çalışır. Kontrat denetlenmedi: gerçek ağda ekran bunu yazar ve onay ister |
-| `acik-havuz.js` | Menüdeki Açık Havuz (Lansman grubu): herkesin alıp satabildiği token ve PancakeSwap V2 havuzu. Havuzun parası BNB ya da USDT'dir, USDT'de ilk fiyat tek düğmeyle 1 token = 1 USDT yapılabilir. Hediye token havuza satılamaz, kuran küçük bir satış payı verebilir. Payların toplam yüzdesi (0-20) token kurulmadan önce seçilir. BNB Chain ve BNB deneme ağında çalışır. Kontrat denetlenmedi: gerçek ağda ekran bunu yazar ve onay ister |
+| `kapi.js` | Menüdeki Kapalı Satış: token oluşturma ve alım satımı kapalı bekleyen, sonra kalıcı açılan havuz. Kapalıyken yalnızca muaf cüzdanlar alıp satar: kuran baştan muaftır, diğerlerini listeyi yöneten cüzdan ekler ve çıkarır. Muaf olmayan, açılıştan sonra da yalnızca havuzdan aldığı kadarını ve yöneticinin verdiği satış payını satabilir. Yönetim başka cüzdana devredilebilir. Al / Sat düğmeleri PancakeSwap Universal Router'ı kullanır. BNB Chain ve BNB deneme ağında çalışır. Kontrat denetlenmedi: gerçek ağda ekran bunu yazar ve onay ister |
+| `acik-havuz.js` | Menüdeki Açık Havuz: herkesin alıp satabildiği token ve PancakeSwap V2 havuzu. Havuzun parası BNB ya da USDT'dir, USDT'de ilk fiyat tek düğmeyle 1 token = 1 USDT yapılabilir. Hediye token havuza satılamaz, kuran küçük bir satış payı verebilir. Payların toplam yüzdesi (0-20) token kurulmadan önce seçilir. BNB Chain ve BNB deneme ağında çalışır. Kontrat denetlenmedi: gerçek ağda ekran bunu yazar ve onay ister |
 | `tron-havuz.js` | Havuz Planlayıcı'nın Tron ekranı: cüzdandaki hazır tokena SunSwap V2, V3 ya da V4 havuzu (TRX ya da USDT ile; V3 ve V4'te yalnızca tokenla da; V4'te dilimli eğri ve topluca geri çekme, al / sat). Yalnızca Nile deneme ağında açıktır, gerçek ağ için dosyadaki `acik` değeri değiştirilir |
 | `transfer.js`, `toplu.js` | Token transferi ve toplu gönderim |
 | `yak.js`, `basim.js`, `isim.js`, `kolaylik.js` | Yakma, sonradan basma, isim değiştirme, kolaylıklı tokenların yönetimi |
@@ -31,7 +31,7 @@ Tarayıcıda çalışan token üretme ve yönetme paneli. Solana, Ethereum, Base
 | `karsilik.js` | Karşılık Göstergesi |
 | `izle.js`, `izleme.js` | Canlı fiyat ve işlemler, İzleme ekranı |
 | `logo.js` | Logoları tarayıcıda saklama ve en hızlı sunucudan getirme (`token.html` de kullanır) |
-| `menu.js` | Menüdeki satırları başlıklar altında toplar, satırlara ve ekranlara dokunmaz |
+| `menu.js` | Menüdeki satırların sırası |
 | `zemin.js` | Buz mavisi zemin: bütün ekranların açık renkleri tek yerden |
 | `sohbet-sil.js` | Sohbet ekranında silinen sohbeti GitHub'dan da siler |
 | `sohbet-yayin.js` | Sohbet kartındaki "Yayına al": testi geçen değişikliği onayla yayına alır |
