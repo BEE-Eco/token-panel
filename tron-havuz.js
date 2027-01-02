@@ -294,14 +294,16 @@ async function kontrol() {
   const birim = BigInt(cp.chainParameter.find(x => x.key === 'getEnergyFee')?.value || 100), is_ = (ie.reduce((a, x) => a + x.enerji, 0n) + (kur ? kur.enerji : 0n) + (kapiGerek ? BigInt(ke.energy_used) + 250000n : 0n) + (su === 'V2' ? 400000n : egri ? 400000n + 200000n * BigInt(h.l.length) : 700000n)) * 13n / 10n, ust = (is_ > var_ ? is_ - var_ : 0n) * birim + 3000000n, gerek = ust + (usdt ? 0n : mp);
   if (trx < gerek) throw hata(`Cüzdanında yeterli TRX yok. ${usdt || tek ? 'Ağ ücreti' : 'Havuz ve ağ ücreti'} için yaklaşık ${sayiYaz(gerek, 6)} TRX gerekli, sende ${sayiYaz(trx, 6)} TRX var. İşlem yapılmadı.`);
   plan = { ag, su, kural, t, mt, mp, usdt, pa, ucret, tek, egri, h, kimden: c.adr }; yaz(''); const onay = iz.length + 1 + (kapiGerek ? 1 : 0);
-  const sat = (a, b) => el('p', {}, el('b', { textContent: a + ' ' }), b), g = el('button', { type: 'button', className: 'ana', textContent: 'Havuzu kur' }), v = el('button', { type: 'button', textContent: 'Vazgeç' });
+  const sat = (a, b) => el('p', {}, el('b', { textContent: a + ' ' }), b), lg = el('div'), g = el('button', { type: 'button', className: 'ana', textContent: 'Havuzu kur' }), v = el('button', { type: 'button', textContent: 'Vazgeç' });
   g.onclick = () => calis(kurulum); v.onclick = () => { ozetKapat(); yaz(''); };
   $('oz').replaceChildren(sat(A.test ? 'Deneme ağı:' : 'GERÇEK AĞ:', A.ad), sat('Havuz:', `SunSwap ${su}` + (ucret ? `, alım satım ücreti %${oran(ucret / 10000)}` : ', alım satım ücreti %0,3')), sat('Token adresi:', goster(A, t.adr)), sat('Havuza konacak:', `${guzel(mt, t.hane)} ${t.sembol}` + (tek ? `. ${pa} konmaz.` : ` ve ${guzel(mp, PARAHANE)} ${pa}`)),
     sat('İlk fiyat:', `1 ${t.sembol} = ${h ? oran(kokFiyat(h.kok, h.on, t.hane)) : fiyat(mt, mp, t.hane)} ${pa}` + (tek ? '. SunSwap fiyatı en yakın adıma yuvarlar.' : '')),
-    ...(egri ? [sat('Cüzdanında kalacak:', `bu miktardan ${guzel(h.kalan, t.hane)} ${t.sembol}.`), sat('Dilimler:', `${h.l.filter(d => d.tur === 'token').length} satış dilimi, son fiyat ${kisaSayi(h.l.at(-1).p2)} kat. ${h.l.filter(d => d.tur === 'para').length} alım dilimi.`), sat('Unutma:', `Fiyat ${oran(kokFiyat(h.kok, h.on, t.hane))} ${pa} yazsa da havuzda yalnızca ${guzel(mp, PARAHANE)} ${pa} var. Satışlar ancak bu parayla ve gelen alımlarla karşılanır, biterse fiyat düşer.`)] : []),
+    ...(egri ? [sat('Cüzdanında kalacak:', `bu miktardan ${guzel(h.kalan, t.hane)} ${t.sembol}.`), sat('Dilimler:', `${h.l.filter(d => d.tur === 'token').length} satış dilimi, son fiyat ${kisaSayi(h.l.at(-1).p2)} kat. ${h.l.filter(d => d.tur === 'para').length} alım dilimi.`), sat('Havuzdaki para:', `${guzel(mp, PARAHANE)} ${pa}`)] : []),
     ...(kural ? [sat('Hediye kuralı:', 'açık. Havuzdan alan satabilir, bedava gelen token satılamaz. Sen muafsın ve bu herkese görünür.')] : []),
-    sat('Ağ ücreti:', `yaklaşık en çok ${sayiYaz(ust, 6)} TRX`), sat('Cüzdan onayı:', onay === 1 ? 'bir kez sorulur.' : `${onay} kez sorulur: önce ${kapiGerek ? 'hediye kuralı ve ' : ''}kullanma izni, en son havuz.`), g, el('div', { className: 'r' }, v));
+    sat('Ağ ücreti:', `yaklaşık en çok ${sayiYaz(ust, 6)} TRX`), sat('Cüzdan onayı:', onay === 1 ? 'bir kez sorulur.' : `${onay} kez sorulur: önce ${kapiGerek ? 'hediye kuralı ve ' : ''}kullanma izni, en son havuz.`), lg, g, el('div', { className: 'r' }, v));
   $('oz').hidden = false; $('ko').hidden = true;
+  // Yalnızca hatırlatma: TronScan yanıt vermezse satır çıkmaz, kurulum beklemez
+  T.tronscanLogo(ag, goster(A, t.adr)).then(var_ => { if (!var_) lg.replaceChildren(sat('Logo:', 'TronScan\'de henüz yok, cüzdanlarda logosuz görünür. Havuzdan önce girmen iyi olur, sonra da girebilirsin.'), el('div', { className: 'r' }, disBag('Logoyu TronScan\'e gir', `${A.ex.replace('/#', '')}/tokens/update/${goster(A, t.adr)}?type=trc20`))); }).catch(() => {});
 }
 
 // Eksik izinleri cüzdana onaylatır. l: [{ adr, m, ad, hane }]
