@@ -145,11 +145,13 @@ async function evmEkle(p) {
     catch (e) { if (e?.code === 4001) throw e; await p.request({ method: 'wallet_addEthereumChain', params: [{ chainId: c, chainName: A.ad, nativeCurrency: { name: A.para, symbol: A.para, decimals: 18 }, rpcUrls: A.rpc, blockExplorerUrls: [A.ex] }] }); }
   return p.request({ method: 'wallet_watchAsset', params: { type: 'ERC20', options: { address: adr, symbol: sembol, decimals: hane, ...(logo ? { image: logo } : {}) } } });
 }
-async function tronEkle(w) { await w.request({ method: 'tron_requestAccounts' }).catch(() => {}); return w.request({ method: 'wallet_watchAsset', params: { type: 'trc20', options: { address: adr, symbol: sembol, decimals: hane, ...(logo ? { image: logo } : {}) } } }); }
+// Trust, Tron'da token ekleme isteğini boş yanıtla geçer: hiçbir şey eklemez ama hata da vermez. Trust eklentisi window.tronLink'i kendi üstüne alabildiği için sunucusuna da bakılır
+const tronTrust = w => { const t = window.trustwallet; return !!t && (w === t.tronLink || w === t.tron || (!!w.tronWeb && w.tronWeb === t.tronLink?.tronWeb) || /twnodes\.com/.test(w.tronWeb?.fullNode?.host || '')); };
+async function tronEkle(w) { if (tronTrust(w)) throw BIZ('Trust Wallet, Tron\'da siteden token eklemeyi desteklemiyor. Adresi kopyalayıp Trust Wallet\'ta elle ekle. Orada logo çıkmayabilir, TronLink\'te görünür.'); await w.request({ method: 'tron_requestAccounts' }).catch(() => {}); return w.request({ method: 'wallet_watchAsset', params: { type: 'trc20', options: { address: adr, symbol: sembol, decimals: hane, ...(logo ? { image: logo } : {}) } } }); }
 async function dene(f) {
   $('ekle').disabled = true; $('sec').hidden = true; not('Cüzdanında onayla...');
   try { await Promise.race([bilgi, bek(8000)]); const r = await f(); not(r === false || r?.code === 4001 ? 'Cüzdanda onaylamadın.' : `${sembol} cüzdanına eklendi.`); }
-  catch (e) { not(e?.code === 4001 ? 'Cüzdanda onaylamadın.' : 'Cüzdan eklemeyi kabul etmedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.'); }
+  catch (e) { not(e?.biz ? e.message : e?.code === 4001 ? 'Cüzdanda onaylamadın.' : 'Cüzdan eklemeyi kabul etmedi. Adresi kopyalayıp cüzdanında "token ekle" bölümüne yapıştır.'); }
   $('ekle').disabled = false;
 }
 const sec = l => { $('sec').replaceChildren(...l); $('sec').hidden = false; }, u = encodeURIComponent(location.href), ac = (m, h) => el('a', { className: 'd', href: h, textContent: m });
