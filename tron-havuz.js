@@ -471,5 +471,8 @@ async function havuzFiyat(k) {
   await hazirla(); await TK.hazirla(); const A = AG[k.ag], su = k.surum || 'V2', B = { ...await borsa(k.ag, su), kanca: k.kanca }, para = k.para === 'USDT' ? B.usdt : su === 'V4' ? SIFIR : B.wtrx;
   const h = await havuzBak(A, B, { adr: k.adr, hane: Number(await oku(A, k.adr, 'decimals')) }, para, k.ucret); return h.dolu && h.fiyat ? oran(h.fiyat) : '';
 }
-window.tpTronHavuz = { ac, havuzlarim, fiyat: havuzFiyat, kapat: () => goz(false), YER, kokOran, adim, hesapla, hesaplaEgri };
+// Tokenlerim'deki Al / Sat: panelden kurulmuş, parası çekilmemiş V4 havuzu
+const acikHavuz = (ag, adr) => { let a; try { a = kucuk(/^T/.test(adr) ? tCoz(adr) : adr); } catch { return null; } return havuzlarim(ag).find(k => k.pozlar && k.ar && !k.cekildi && k.adr === a) || null; };
+const alSat = async (adr, ne) => { const k = acikHavuz(agAnahtar(), adr); if (!k) return; await ac(adr); await calis(() => takasAc(k, ne)); };
+window.tpTronHavuz = { ac, acikHavuz, alSat, havuzlarim, fiyat: havuzFiyat, kapat: () => goz(false), YER, kokOran, adim, hesapla, hesaplaEgri };
 })();
