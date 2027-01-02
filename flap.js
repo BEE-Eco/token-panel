@@ -171,7 +171,7 @@ const dugmeler = k => { const e = el('button', { type: 'button', textContent: 'C
   return el('div', { className: 'r' }, disBag(k.ag === 'bsc-main' ? 'Flap sayfasını aç' : 'BscScan\'de aç', sayfa(k.ag, k.adr)), kopDugme('Token adresini kopyala', k.adr), e); };
 function ciz() {
   const l = liste().filter(k => FLAP[k.ag] && k.ag === acikAg && k.durum !== 'olmadi'); $('lk').hidden = !l.length;
-  $('l').replaceChildren(...l.slice(0, 30).map(k => el('div', { className: 't' }, ...(k.f.logo ? [logoResim(k.f.logo)] : []), el('b', { textContent: `${k.f.ad} (${k.f.sembol})` }), el('div', { className: 's', textContent: k.durum === 'tamam' ? AG[k.ag].ad : 'Sonucu bekleniyor, yeniden oluşturma.' }), el('div', { className: 'm', textContent: k.adr }), dugmeler(k), ...(k.durum === 'tamam' ? [listeDugme(k.ag, k.adr, k.f.ad, k.no)] : []))));
+  $('l').replaceChildren(...T.listeSuz('flap-lansman', l, $('l'), ciz).slice(0, 30).map(k => el('div', { className: 't' }, ...(k.f.logo ? [logoResim(k.f.logo)] : []), el('b', { textContent: `${k.f.ad} (${k.f.sembol})` }), el('div', { className: 's', textContent: k.durum === 'tamam' ? AG[k.ag].ad : 'Sonucu bekleniyor, yeniden oluşturma.' }), el('div', { className: 'm', textContent: k.adr }), dugmeler(k), ...(k.durum === 'tamam' ? [listeDugme(k.ag, k.adr, k.f.ad, k.no)] : []))));
   for (const k of l) if (k.durum === 'tamam' && !k.f.logo && !k.baktim) { k.baktim = 1; logoOku(k.f.bilgi).then(u => { if (u) { k.f.logo = u; delete k.baktim; kaydet(k); if (!mesgul) ciz(); } }); }
 }
 const calis = async f => { if (mesgul) return; kilitle(true); try { E ||= await T.ethers(); await f(); } catch (e) { hataYaz(e); } kilitle(false); };
