@@ -454,7 +454,7 @@ async function ac(adr) {                     // adr: Tokenlerim'den gelindiyse o
 }
 // Diğer ekranların belge dinleyicilerinden sonra çalışır, onlar kendini kapatmış olur. Başka satıra basılınca kolay-uret.js kapat() çağırır
 document.addEventListener('click', e => { const a = e.target.closest?.('nav a'); if (a?.getAttribute('href') !== '#havuz' || !bizim()) return; e.preventDefault(); e.stopImmediatePropagation(); ac(); }, true);
-const ESKI = /^Bu bölüm bu ağda henüz yok\. Tron'da şimdilik/, YENI = 'Bu bölüm bu ağda henüz yok. Tron\'da Token Üret, Kolay Üret, Tokenlerim, Token Transfer, Toplu Gönderim, Tek Kişilik Lansman, Eğrili Lansman, Karşılık ve Adres Üret çalışıyor. Havuz Planlayıcı Tron\'un deneme ağında açık.';
+const ESKI = /^Bu bölüm bu ağda henüz yok\. Tron'da şimdilik/, YENI = 'Bu bölüm bu ağda henüz yok. Tron\'da Token Üret, Kolay Üret, Tokenlerim, Token Transfer, Toplu Gönderim, Tek Kişilik Lansman, Eğrili Lansman, Karşılık ve Adres Üret çalışıyor. Havuz Planlayıcı da açık.';
 function esitle() {
   const b = satir(), v = bizim(), ag = agAnahtar(); if (b) { for (const c of b.querySelectorAll('*')) if (/^yakında$/i.test(c.textContent.trim())) c.classList.add('havuz-yakinda'); b.toggleAttribute('data-havuz-satir', v); }
   if (v) for (const p of ana.querySelectorAll('p')) if (ESKI.test(p.textContent.trim().replace(/’/g, '\''))) p.textContent = YENI;
