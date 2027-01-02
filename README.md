@@ -29,9 +29,9 @@ Tarayıcıda çalışan token üretme ve yönetme paneli. Solana, Ethereum, Base
 | `yak.js`, `basim.js`, `isim.js`, `kolaylik.js` | Yakma, sonradan basma, isim değiştirme, kolaylıklı tokenların yönetimi |
 | `dogrula.js` | Kaynak kodu doğrulama (Sourcify, Etherscan, TronScan) |
 | `karsilik.js` | Karşılık Göstergesi |
-| `izle.js`, `izleme.js` | Canlı fiyat ve işlemler, İzleme ekranı |
+| `izle.js` | Canlı fiyat ve işlemler: Tokenlerim'deki "Canlı izle" ve token sayfası |
 | `logo.js` | Logoları tarayıcıda saklama ve en hızlı sunucudan getirme (`token.html` de kullanır) |
-| `menu.js` | Menüdeki satırların sırası |
+| `menu.js` | Menüdeki satırların sırası, Gönder ve Satış ekranlarının sekmeleri |
 | `zemin.js` | Buz mavisi zemin: bütün ekranların açık renkleri tek yerden |
 | `sohbet-sil.js` | Sohbet ekranında silinen sohbeti GitHub'dan da siler |
 | `sohbet-yayin.js` | Sohbet kartındaki "Yayına al": testi geçen değişikliği onayla yayına alır |
