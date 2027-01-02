@@ -456,5 +456,11 @@ function esitle() {
   if (!kutu.hidden) ac(); else if (ilk && location.hash === '#havuz' && ana.style.display !== 'none') ac();
 }
 net.addEventListener('change', () => setTimeout(esitle, 0)); setInterval(esitle, 400); esitle();
-window.tpTronHavuz = { ac, kapat: () => goz(false), YER, kokOran, adim, hesapla, hesaplaEgri };
+// İzleme ekranı için: panelden kurulan havuzlar ve o anki fiyatları. Yalnızca okur
+const havuzlarim = ag => YER[ag] ? liste().filter(x => x?.ag === ag && x.hash && x.durum === 'tamam') : [];
+async function havuzFiyat(k) {
+  await hazirla(); await TK.hazirla(); const A = AG[k.ag], su = k.surum || 'V2', B = { ...await borsa(k.ag, su), kanca: k.kanca }, para = k.para === 'USDT' ? B.usdt : su === 'V4' ? SIFIR : B.wtrx;
+  const h = await havuzBak(A, B, { adr: k.adr, hane: Number(await oku(A, k.adr, 'decimals')) }, para, k.ucret); return h.dolu && h.fiyat ? oran(h.fiyat) : '';
+}
+window.tpTronHavuz = { ac, havuzlarim, fiyat: havuzFiyat, kapat: () => goz(false), YER, kokOran, adim, hesapla, hesaplaEgri };
 })();

@@ -170,7 +170,7 @@ try {
             else bak(`${ad} gerçek PancakeSwap kontratlarıyla çalışıyor`, h.s.every(x => x === '1'), JSON.stringify(h)); } }
             await s.unroute(acik, gec);
           } }
-        { await s.locator('#izlemeNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: İzleme açılıyor`, await s.locator('#izlemeEkrani').isVisible() && !await s.locator('#topluGonderim').isVisible()); }
+        { await s.locator('#izlemeNav').click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(400); bak(`${ag}: İzleme açılıyor`, await s.locator('#izlemeEkrani').isVisible() && !await s.locator('#topluGonderim').isVisible()); { const o = await s.evaluate(() => { const r = document.getElementById('izlemeEkrani').shadowRoot; return { b: r.getElementById('b').textContent, ekle: !r.getElementById('ekk').hidden }; }); bak(`${ag}: İzleme yalnızca bu ağı gösteriyor`, /^İzleme · ./.test(o.b) && !o.ekle, JSON.stringify(o)); } }
         if (ag !== 'sol-devnet') for (const [h, k] of [['solo', 'tekKisilik']]) {
           await s.locator(`nav a[href="#${h}"]`).first().click(); await s.waitForTimeout(500);
           const g = await s.evaluate(k => { const e = document.getElementById(k)?.shadowRoot?.getElementById('lo'); return !!e && e.offsetWidth > 100 && getComputedStyle(e).opacity === '1'; }, k); bak(`${ag}: ${k} logo seçme düğmesi görünüyor`, g);
