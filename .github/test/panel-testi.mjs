@@ -130,6 +130,9 @@ try {
       for (const ag of ['eth-sepolia', 'bsc-testnet', 'tron-nile', 'sol-devnet']) {
         await s.selectOption('#net', ag); await s.waitForTimeout(700); bak(`${ag} ağına geçiliyor`, await s.locator('#net').inputValue() === ag);
         if (ag === 'tron-nile') {
+          await s.locator('nav a[href="#tokenler"]').first().click(); await s.waitForTimeout(900);
+          { const o = await s.evaluate(() => { const k = document.getElementById('kontratKutu'), r = k.shadowRoot, y = k.getBoundingClientRect(); return { acik: !k.hidden, ekle: [...r.querySelectorAll('button')].some(b => b.textContent === 'Ekle'), ust: Math.round(y.top + scrollY), bos: [...document.querySelectorAll('#t-list .hint')].some(p => /^Henüz token yok/.test(p.textContent.trim()) && p.offsetParent) }; });
+            bak(`${ag}: Tokenlerim'de token ekleme kutusu hemen üstte`, o.acik && o.ekle && o.ust < 420 && !o.bos, JSON.stringify(o)); const z = await s.evaluate(zeminDenet); bak(`${ag}: Tokenlerim buz mavisi`, !z.beyaz && !z.kotu, JSON.stringify(z)); }
           await s.locator('nav a[href="#havuz"]').first().click({ timeout: 8000 }).catch(() => {}); await s.waitForTimeout(700);
           const h = await s.evaluate(() => { const k = document.getElementById('tronHavuz'), r = k.shadowRoot, t = [...document.querySelectorAll('nav a[data-turkuaz]')]; return { acik: !k.hidden, form: !!r.getElementById('ko').offsetWidth, satir: t.length === 1 && t[0].getAttribute('href') === '#havuz', surum: [...r.getElementById('su').options].map(o => o.value).join(), gercek: !!window.tpTronHavuz.YER['tron-main'].acik }; });
           bak(`${ag}: Havuz Planlayıcı açılıyor`, h.acik && h.form && h.satir && h.surum === 'V2,V3,V4', JSON.stringify(h)); bak('Tron havuzu gerçek ağda kapalı', !h.gercek); const z = await s.evaluate(zeminDenet); bak(`${ag}: Havuz Planlayıcı buz mavisi`, !z.beyaz && !z.kotu, JSON.stringify(z));

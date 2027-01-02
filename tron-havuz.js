@@ -438,8 +438,9 @@ function agYaz() {
   $('b').textContent = `Havuz Planlayıcı · ${A.ad}`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : ''; $('kapali').hidden = acik; $('ic').hidden = $('nk').hidden = !acik;
   const l = uretilenler(acikAg); $('to').replaceChildren(...l.map(([a, s]) => new Option(`${s || 'Token'} · ${kisa(a)}`, a)), new Option('Başka token (adres yaz)', 'elle')); $('el').hidden = !!l.length; if (acik && l.length) okuSessiz(); ciz();
 }
-async function ac() {
+async function ac(adr) {                     // adr: Tokenlerim'den gelindiyse o token seçili açılır
   goz(true); try { await hazirla(); } catch (e) { hataYaz(e); return; } if (kutu.hidden || mesgul || !bizim()) return; acikAg = agAnahtar(); agYaz();
+  if (adr && [...$('to').options].some(o => o.value === adr)) { $('to').value = adr; $('to').dispatchEvent(new Event('change')); }
   for (const k of liste().filter(x => x?.durum === 'bekliyor' && x.hash && AG[x.ag])) TK.hazirla().then(() => sonucla(k)).then(ciz).catch(() => {});
 }
 // Diğer ekranların belge dinleyicilerinden sonra çalışır, onlar kendini kapatmış olur. Başka satıra basılınca kolay-uret.js kapat() çağırır
@@ -455,5 +456,5 @@ function esitle() {
   if (!kutu.hidden) ac(); else if (ilk && location.hash === '#havuz' && ana.style.display !== 'none') ac();
 }
 net.addEventListener('change', () => setTimeout(esitle, 0)); setInterval(esitle, 400); esitle();
-window.tpTronHavuz = { kapat: () => goz(false), YER, kokOran, adim, hesapla, hesaplaEgri };
+window.tpTronHavuz = { ac, kapat: () => goz(false), YER, kokOran, adim, hesapla, hesaplaEgri };
 })();
