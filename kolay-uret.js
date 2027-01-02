@@ -576,7 +576,7 @@ const logoResim = u => { const i = el('img', { alt: '' }), a = logoAdresi(u); if
 const TRONNOT = 'TronScan yeni tokenı yaklaşık 15 dakikada kaydeder. Sayfayı açık bırak: kaydolunca haber verilir ve TronLink\'e ekleme penceresi açılır.';
 /* ---------- TronScan: kayıt takibi, logo formu, kod doğrulama ---------- */
 const TSAPI = { 'tron-main': 'https://apilist.tronscanapi.com/api', 'tron-nile': 'https://nileapi.tronscan.org/api' };
-const tronscanOku = async (ag, adr) => { const y = await fetch(`${TSAPI[ag]}/token_trc20?contract=${adr}&showAll=1`, { signal: AbortSignal.timeout(12000) }); if (!y.ok) throw new Error('HTTP ' + y.status); return (await y.json()).trc20_tokens?.[0] || null; };
+const tronscanOku = async (ag, adr) => { const y = await fetch(`${TSAPI[ag]}/token_trc20?contract=${adr}&showAll=1`, { signal: AbortSignal.timeout(12000) }); if (!y.ok) throw new Error('HTTP ' + y.status); const l = (await y.json()).trc20_tokens; if (!Array.isArray(l)) throw new Error('beklenmeyen yanıt'); return l[0] || null; };
 const logoGirilmis = t => !!t?.icon_url && !/default\.png/.test(t.icon_url);
 // Token TronScan'de logosuyla kayıtlı mı: true var, false yok
 const tronscanLogo = async (ag, adr) => logoGirilmis(await tronscanOku(ag, adr));
@@ -820,6 +820,8 @@ async function cuzdanaEkle(A, adr, sembol, ondalik, logo) {
   if (A.tron && tronCuzdan() === mm) throw hata('MetaMask, Tron tokenlarını siteden eklemeyi desteklemiyor. Adresi kopyalayıp MetaMask\'ta elle ekle.');
   // Trust, Tron'da bu isteği boş yanıtla geçer: hiçbir şey eklemez ama hata da vermez
   if (A.tron && tronTrust(tronCuzdan())) throw hata('Trust Wallet, Tron\'da siteden token eklemeyi desteklemiyor. Adresi kopyalayıp Trust Wallet\'ta elle ekle. Orada logo çıkmayabilir, TronLink\'te görünür.');
+  // TronScan'de kaydı olmayan token TronLink'te "Invalid Asset" çıkar. TronScan yanıt vermezse cüzdana yine sorulur
+  if (A.tron && await tronscanOku(A.test ? 'tron-nile' : 'tron-main', adr).catch(() => 1) === null) throw hata('TronScan bu tokenı henüz kaydetmedi, o yüzden TronLink ekleyemez. Yeni tokenlarda yaklaşık 15 dakika sürer, sonra yeniden dene. Token sağlam, beklerken kullanabilirsin.');
   const r = await (A.tron ? tronCuzdan() : c.p).request({ method: 'wallet_watchAsset', params });
   return !(r === false || r?.code === 4001);
 }
