@@ -848,16 +848,24 @@ async function dsHavuz(ag, a) {                // 2 dakika saklanır
 }
 // Dönen: düğmelerin sırasına giren yer ve altına yazılan satır
 function havuzYeri(ag, a, s) {
-  const b = el('span'), n = el('p', { className: 's' }); b.style.display = 'contents'; n.hidden = true;
+  const b = el('span'), n = el('p', { className: 's' }), gr = el('div'); b.style.display = 'contents'; n.hidden = true;
   (async () => {
     let l = [], olmadi = 0; try { l = await dsHavuz(ag, a); } catch { olmadi = 1; }
     for (const k of havuzKayit(ag, a)) if (!l.some(x => x.h && k.h ? x.h.toLowerCase() === k.h.toLowerCase() : x.dex === k.dex)) l = [...l, k];
     const ad = x => `${SITE[x.dex]?.[0] || x.dex.slice(0, 20) || 'Havuz'}${x.surum ? ' ' + String(x.surum).slice(0, 12).toUpperCase() : ''}`, gor = new Set(), dg = [];
     for (const x of l) { const u = SITE[x.dex]?.[1](ag, a, x.h, x.surum), [y, m] = u ? [u, SITE[x.dex][0]] : x.ds ? [x.ds, 'DexScreener'] : x.yedek ? [x.yedek, AG[ag].tron ? 'TronScan' : 'tarayıcı'] : []; if (!y || gor.has(y)) continue; gor.add(y); if (dg.length < 3) dg.push(disBag(`Havuzu göster · ${m}`, y)); }
+    const gx = l.find(x => x.ds);                // grafik: en çok likiditesi olan havuz, DexScreener'ın gömülü sayfası. Deneme ağlarında grafik yoktur
+    if (gx) {
+      const g = el('button', { type: 'button', textContent: 'Grafiği göster' }); g.setAttribute('aria-expanded', false); dg.push(g);
+      g.onclick = () => {
+        const ac = !gr.firstChild, t = matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light'; g.textContent = ac ? 'Grafiği gizle' : 'Grafiği göster'; g.setAttribute('aria-expanded', ac); if (!ac) { gr.replaceChildren(); return; }
+        const f = el('iframe', { src: `${gx.ds.split('?')[0]}?embed=1&loadChartSettings=0&trades=0&tabs=0&info=0&chartLeftToolbar=0&chartTheme=${t}&theme=${t}&chartStyle=1&chartType=usd&interval=5`, title: `${s || 'Token'} fiyat grafiği`, loading: 'lazy' }); f.style.cssText = 'display:block;width:100%;height:380px;border:0;border-radius:10px;margin-top:10px'; gr.append(f);
+      };
+    }
     b.replaceChildren(...dg);
     n.textContent = l.length ? 'Havuz: ' + l.slice(0, 3).map(x => `${ad(x)}${x.para ? ` (${s || 'Token'} / ${String(x.para).slice(0, 12)})` : ''}${x.usd ? `, yaklaşık ${Math.round(x.usd).toLocaleString('tr-TR')} dolar` : ''}`).join(' · ') + (l.length > 3 ? ` ve ${l.length - 3} havuz daha` : '') : olmadi ? 'Havuz bilgisi şu an okunamadı.' : DSAG[ag] ? 'Açık havuz bulunamadı. Yeni havuzun görünmesi biraz sürebilir.' : 'Panelde bu token için açık havuz kaydı yok.'; n.hidden = false;
   })();
-  return { b, n };
+  return { b, n, gr };
 }
 // Listedeki tokenın altındaki bütün düğmeler
 function tokenSatir(ag, a, s) {
@@ -868,7 +876,7 @@ function tokenSatir(ag, a, s) {
   const tsb = el('button', { type: 'button', textContent: A.tron ? 'TronScan' : 'Logo başvurusu' }); tsb.onclick = () => ts.childNodes.length ? ts.replaceChildren() : ts.append((A.tron ? tronscanKutu : basvuruKutu)(ag, a, { ad: f.ad || s || 'Token', sembol: s || 'Token', ...f, ...(f.bag || {}) }));
   const e = el('div', { className: 't' }, ...(f.logo ? [logoResim(f.logo)] : []), el('b', { textContent: f.ad && f.ad !== s ? `${f.ad} (${s})` : s || 'Token' }), el('div', { className: 'm', textContent: a }),
     el('div', { className: 'r' }, kopDugme('Adresi kopyala', a), cz, disBag('Tarayıcıda aç', A.ex + (A.tron ? '/token20/' : '/token/') + a), disBag('Token sayfası', tokenSayfasi(ag, a)), hv.b, ac('Gönder', 'tpTransfer', a), ...(A.tron && window.tpTronHavuz?.YER[ag]?.acik ? [ac('Havuz kur', 'tpTronHavuz', a)] : []), kontratDugme(ag, a, s),
-      ...(f.kolay ? [kolayDugme(kk_)] : []), ...(f.deg ? [isimDugme(kk_)] : []), ...(f.mint ? [basimDugme(kk_)] : []), ...(A.tron || !A.test ? [tsb] : [])), hv.n, d, ts, listeDugme(ag, a, s));
+      ...(f.kolay ? [kolayDugme(kk_)] : []), ...(f.deg ? [isimDugme(kk_)] : []), ...(f.mint ? [basimDugme(kk_)] : []), ...(A.tron || !A.test ? [tsb] : [])), hv.n, hv.gr, d, ts, listeDugme(ag, a, s));
   if (a === sonEk) e.style.cssText = 'outline:2px solid #40e0d0;outline-offset:6px;border-radius:6px'; return e;
 }
 let kIz = '';
@@ -899,7 +907,7 @@ async function kontratCiz() {
   }
   r.append(b, ib, bb); g.onkeydown = e => { if (e.key === 'Enter') b.click(); };
   kr.replaceChildren(el('style', { textContent: kok.querySelector('style').textContent }), el('div', { className: 'k' }, el('h3', { textContent: `Tokenların · ${ad}` }),
-    ...(l.length ? l.map(([a, s]) => { const hv = havuzYeri(ag, a, s); return el('div', { className: 't' }, el('b', { textContent: s || 'Token' }), el('div', { className: 'm', textContent: a }), el('div', { className: 'r' }, hv.b, kontratDugme(ag, a, s), isimDugme({ ag, adr: a }), basimDugme({ ag, adr: a })), hv.n, listeDugme(ag, a, s)); }) : [el('p', { className: 's', textContent: 'Bu ağda bu tarayıcıda kayıtlı token yok. Adresini yazarak kontratını indirebilir ya da ismini değiştirebilirsin.' })]),
+    ...(l.length ? l.map(([a, s]) => { const hv = havuzYeri(ag, a, s); return el('div', { className: 't' }, el('b', { textContent: s || 'Token' }), el('div', { className: 'm', textContent: a }), el('div', { className: 'r' }, hv.b, kontratDugme(ag, a, s), isimDugme({ ag, adr: a }), basimDugme({ ag, adr: a })), hv.n, hv.gr, listeDugme(ag, a, s)); }) : [el('p', { className: 's', textContent: 'Bu ağda bu tarayıcıda kayıtlı token yok. Adresini yazarak kontratını indirebilir ya da ismini değiştirebilirsin.' })]),
     el('label', { htmlFor: 'ka', textContent: 'Listede olmayan token' }), g, r, d, ...kaldirilanlar(kal)));
 }
 const kaldirilanlar = kal => kal.length ? [el('details', {}, el('summary', { textContent: `Kaldırılanlar (${kal.length})` }), ...kal.map(x => { const b = el('button', { type: 'button', textContent: 'Geri getir' }); b.onclick = () => geriGetir(x.id); return el('div', { className: 't' }, el('b', { textContent: x.ad || 'Token' }), el('div', { className: 'm', textContent: x.adr || 'Oluşmamış token' }), el('div', { className: 'r' }, b)); }))] : [];
