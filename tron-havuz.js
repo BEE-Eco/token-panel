@@ -2,7 +2,7 @@
    SunSwap V1 yoktur: SunSwap'ın kendi belgesindeki havuz kurma seçenekleri arasında artık geçmiyor.
    Menüdeki "Havuz Planlayıcı" satırı Tron ağlarında bu ekranı açar; diğer ağlarda panelin kendi ekranı çalışır.
    kolay-uret.js, tek-kisilik.js ve transfer.js'ten sonra yüklenir, özel anahtar istemez.
-   Gerçek ağ kapalıdır: önce deneme ağında denenecek. Açmak için YER içindeki acik değeri 1 yapılır. */
+   Gerçek ağda yalnızca kuralsız V4 açıktır: orada V2 ve V3 denenmedi, hediye kuralının kontratı denetlenmedi. Sınırlar YER içindeki yalniz, kuralsiz ve tavan değerleridir. */
 (() => {
 const T = window.tpKolay, TK = window.tpTek, TR = window.tpTransfer, net = document.getElementById('net'), ana = document.querySelector('main');
 if (!T?.bagla || !TK?.gonder || !TR || !net || !ana || window.tpTronHavuz) return;
@@ -13,7 +13,7 @@ const YER = {
     V2: { kapi: 'TYMjxCXfqLpMWW1QToP6hbcjpion7EE25p', fabrika: 'THomLGMLhAjMecQf9FQjbZ8a1RtwsZLrGE' },
     V3: { kapi: 'TPQzqHbCzQfoVdAV6bLwGDos8Lk2UjXz2R', fabrika: 'TLJWAScHZ4Qmk1axyKMzrnoYuu2pSLer1F' },
     V4: { kapi: 'TMTQ1BYo15aGgZXHcsBWXyae8bVaAdgfLP', fabrika: 'TVivLPeq7FMmTG8Z7HaiBgHTsMwCEcipKT', permit2: 'TYQuuhGbEMxF7nZxUHV3uHJxAVVAegNU9h', takas: 'TEgq4237arNE7jX74KCDkc1MXdZeWNkGVj', teklif: 'TWbsXKMjoDPjW4kjqv4qs5gbesnJ8wKref' } },
-  'tron-main': { acik: 0, usdt: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+  'tron-main': { acik: 1, yalniz: 'V4', kuralsiz: 1, tavan: { USDT: 100, TRX: 300 }, usdt: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
     V2: { kapi: 'TNJVzGqKBWkJxJB5XYSqGAwUTV15U24pPq', fabrika: 'TKWJdrQkqHisa1X8HUdHEfREvTzw4pMAaY' },
     V3: { kapi: 'TLSWrv7eC1AZCXkRjpqMZUmvgd99cj7pPF', fabrika: 'TThJt8zaJzJMhCEScH7zWKnp5buVZqys9x' },
     V4: { kapi: 'TC8xQzPHfn5KceZV6s6GmZkBCFWWUoPXs1', fabrika: 'TVjuTE3V5bMVdpfNhid8kD2v35T2k1u1Br', permit2: 'TTJxU3P8rHycAyFY4kVtGNfmnMH4ezcuM9', takas: 'TQqgNg13s2DjvXhW1ky4v6TsR8wZGvb7Y4', teklif: 'TSupQTJWWoVpUqA7KGVYb8dB97n3civwiJ' } }
@@ -48,7 +48,7 @@ kok.innerHTML = `<style>${T.stil}select{width:100%;min-height:48px;font:inherit;
 <div id="ic"><div class="r"><span id="cuY" style="align-self:center">Cüzdan bağlı değil.</span><button type="button" id="cuB">Cüzdanı bağla</button></div><div id="ts"></div>
 <form id="f" novalidate><label for="to">Token</label><select id="to"></select>
 <div id="el" hidden><label for="ea">Token adresi</label><input id="ea" autocomplete="off" spellcheck="false" placeholder="T ile başlayan adres"></div><p id="tk" hidden></p>
-<label for="su">SunSwap sürümü</label><select id="su"><option value="V2">V2 (en basit)</option><option value="V3">V3</option><option value="V4">V4 (en yeni)</option></select><p class="s" id="suN"></p>
+<label for="su">SunSwap sürümü</label><select id="su"><option value="V2">V2 (en basit)</option><option value="V3">V3</option><option value="V4">V4 (en yeni)</option></select><p class="s" id="suN"></p><p class="s" id="snN" hidden></p>
 <label for="pr">Havuzun parası</label><select id="pr"><option value="trx">TRX</option><option value="usdt">USDT</option></select>
 <div id="v3k" hidden><label for="uc">Alım satım ücreti</label><select id="uc"><option value="500">%0,05 (fiyatı az oynayan tokenlar)</option><option value="3000" selected>%0,3 (normal)</option><option value="10000">%1 (fiyatı çok oynayan yeni tokenlar)</option></select><p class="s">Her alım satımdan kesilir ve havuza para koyanlara gider. Sonradan değiştirilemez.</p>
 <label for="sk">Havuza ne koyacaksın?</label><select id="sk"><option value="tam">Token ve para birlikte (her fiyatta çalışır)</option><option value="tek">Yalnızca token (para koymadan)</option><option value="egri">Dilimli eğri (başlangıç fiyatını sen belirle)</option></select><p class="s" id="skN" hidden>Başlangıç fiyatını sen yazarsın. Alıcı gelmeden havuzda para olmaz, o yüzden ilk alımdan önce kimse token satamaz. Alım geldikçe token satılır, fiyat yükselir.</p>
@@ -217,6 +217,11 @@ const takasDugme = (k, ne) => { const b = el('button', { type: 'button', textCon
 const cekDugme = k => { const b = el('button', { type: 'button', textContent: 'Parayı geri çek' }); b.onclick = () => calis(() => cekKontrol(k)); return b; };
 
 /* ---------- kontrol: cüzdan açılmadan önce her şey ağdan okunur ---------- */
+// Ağın sınırları: ekran seçtirmese de burada yeniden bakılır
+const sinirBak = (ag, su, kural, mp, pa) => {
+  const Y = YER[ag]; if (Y.yalniz && su !== Y.yalniz) throw hata(`Gerçek ağda şimdilik yalnızca SunSwap ${Y.yalniz} açık.`); if (Y.kuralsiz && kural) throw hata('Hediye kuralı gerçek ağda kapalı, kontratı henüz denetlenmedi.');
+  if (Y.tavan && mp > BigInt(Y.tavan[pa]) * 10n ** BigInt(PARAHANE)) throw hata(`Gerçek ağda şimdilik bir havuza en çok ${Y.tavan[pa]} ${pa} koyabilirsin.`);
+};
 const acikMi = ag => { if (!YER[ag]?.acik) throw hata('Havuz kurma bu ağda henüz kapalı.'); };
 const havuzVar = (h, t, pa, su, ucret) => hata(`Bu tokenın ${pa} ile SunSwap ${su} havuzu zaten var` + (h.fiyat ? `, şu anki fiyatı 1 ${t.sembol} = ${oran(h.fiyat)} ${pa}` : '') + `. Bu ekran yalnızca yeni havuz kurar${ucret ? ', istersen başka bir alım satım ücreti seç' : ''}. İşlem yapılmadı.`);
 // Gereken izinler. V4 tokenı Permit2 üzerinden çeker: önce Permit2'ye, sonra Permit2 içinde SunSwap'a süreli izin verilir
@@ -272,7 +277,7 @@ async function kontrol() {
   const s = bekleyen(ag, t.adr); if (s) { yaz('Bu token için önceki kurulumun sonucu bekleniyor...'); const r = await sonucla(s); ciz(); if (r === 'belirsiz') throw hata('Önceki kurulumun sonucu henüz belli değil. Birkaç dakika sonra yeniden dene.'); }
   const su = $('su').value, tek = tekMi(), egri = egriMi(), ucret = su === 'V2' ? 0 : Number($('uc').value), usdt = $('pr').value === 'usdt', pa = paraAdi();
   const top = miktarOku($('mk').value, t.hane); let mt = top, bas = 0n; if (tek) try { bas = miktarOku($('pm').value, 18); } catch (e) { throw hata(e.message.replace('Miktarı yaz.', 'Başlangıç fiyatını yaz.').replace(/^Miktar/, 'Fiyat')); }
-  const mp = tek ? 0n : miktarOku($('pm').value, PARAHANE), B = await borsa(ag, su), para = usdt ? B.usdt : su === 'V4' ? SIFIR : B.wtrx, kural = su === 'V4' && $('hk').value === 'var';
+  const mp = tek ? 0n : miktarOku($('pm').value, PARAHANE), B = await borsa(ag, su), para = usdt ? B.usdt : su === 'V4' ? SIFIR : B.wtrx, kural = su === 'V4' && $('hk').value === 'var'; sinirBak(ag, su, kural, mp, pa);
   if (kural) B.kanca = await kapiBul(A, B, ag, t.adr, c.adr); const kapiGerek = kural && !B.kanca;
   if (t.adr === B.wtrx || t.adr === B.usdt) throw hata('Token olarak TRX ya da USDT seçilemez. Kendi tokenını seç.');
   if (mt >= UST || mp >= UST) throw hata('Miktar SunSwap havuzu için çok büyük. Daha az token koy.');
@@ -295,12 +300,14 @@ async function kontrol() {
   if (trx < gerek) throw hata(`Cüzdanında yeterli TRX yok. ${usdt || tek ? 'Ağ ücreti' : 'Havuz ve ağ ücreti'} için yaklaşık ${sayiYaz(gerek, 6)} TRX gerekli, sende ${sayiYaz(trx, 6)} TRX var. İşlem yapılmadı.`);
   plan = { ag, su, kural, t, mt, mp, usdt, pa, ucret, tek, egri, h, kimden: c.adr }; yaz(''); const onay = iz.length + 1 + (kapiGerek ? 1 : 0);
   const sat = (a, b) => el('p', {}, el('b', { textContent: a + ' ' }), b), lg = el('div'), g = el('button', { type: 'button', className: 'ana', textContent: 'Havuzu kur' }), v = el('button', { type: 'button', textContent: 'Vazgeç' });
-  g.onclick = () => calis(kurulum); v.onclick = () => { ozetKapat(); yaz(''); };
+  const on = A.test ? null : el('input', { type: 'checkbox', id: 'gaO' }); if (on) on.style.cssText = 'width:22px;min-height:22px;height:22px;margin:1px 0 0;flex:none;accent-color:#e0115f';
+  const onL = on ? el('label', { htmlFor: 'gaO' }, on, el('span', { textContent: 'Bu gerçek ağ. Gerçek param gidecek, yukarıdaki tutarları ve token adresini kontrol ettim.' })) : ''; if (on) onL.style.cssText = 'display:flex;gap:10px;align-items:flex-start;margin-top:14px';
+  g.onclick = () => { if (on && !on.checked) { yaz('Önce "Bu gerçek ağ" kutusunu işaretle.', 1); on.focus(); return; } yaz(''); calis(kurulum); }; v.onclick = () => { ozetKapat(); yaz(''); };
   $('oz').replaceChildren(sat(A.test ? 'Deneme ağı:' : 'GERÇEK AĞ:', A.ad), sat('Havuz:', `SunSwap ${su}` + (ucret ? `, alım satım ücreti %${oran(ucret / 10000)}` : ', alım satım ücreti %0,3')), sat('Token adresi:', goster(A, t.adr)), sat('Havuza konacak:', `${guzel(mt, t.hane)} ${t.sembol}` + (tek ? `. ${pa} konmaz.` : ` ve ${guzel(mp, PARAHANE)} ${pa}`)),
     sat('İlk fiyat:', `1 ${t.sembol} = ${h ? oran(kokFiyat(h.kok, h.on, t.hane)) : fiyat(mt, mp, t.hane)} ${pa}` + (tek ? '. SunSwap fiyatı en yakın adıma yuvarlar.' : '')),
     ...(egri ? [sat('Cüzdanında kalacak:', `bu miktardan ${guzel(h.kalan, t.hane)} ${t.sembol}.`), sat('Dilimler:', `${h.l.filter(d => d.tur === 'token').length} satış dilimi, son fiyat ${kisaSayi(h.l.at(-1).p2)} kat. ${h.l.filter(d => d.tur === 'para').length} alım dilimi.`), sat('Havuzdaki para:', `${guzel(mp, PARAHANE)} ${pa}`)] : []),
     ...(kural ? [sat('Hediye kuralı:', 'açık. Havuzdan alan satabilir, bedava gelen token satılamaz. Sen muafsın ve bu herkese görünür.')] : []),
-    sat('Ağ ücreti:', `yaklaşık en çok ${sayiYaz(ust, 6)} TRX`), sat('Cüzdan onayı:', onay === 1 ? 'bir kez sorulur.' : `${onay} kez sorulur: önce ${kapiGerek ? 'hediye kuralı ve ' : ''}kullanma izni, en son havuz.`), lg, g, el('div', { className: 'r' }, v));
+    sat('Ağ ücreti:', `yaklaşık en çok ${sayiYaz(ust, 6)} TRX`), sat('Cüzdan onayı:', onay === 1 ? 'bir kez sorulur.' : `${onay} kez sorulur: önce ${kapiGerek ? 'hediye kuralı ve ' : ''}kullanma izni, en son havuz.`), lg, onL, g, el('div', { className: 'r' }, v));
   $('oz').hidden = false; $('ko').hidden = true;
   // Yalnızca hatırlatma: TronScan yanıt vermezse satır çıkmaz, kurulum beklemez
   T.tronscanLogo(ag, goster(A, t.adr)).then(var_ => { if (!var_) lg.replaceChildren(sat('Logo:', 'TronScan\'de henüz yok, cüzdanlarda logosuz görünür. Havuzdan önce girmen iyi olur, sonra da girebilirsin.'), el('div', { className: 'r' }, disBag('Logoyu TronScan\'e gir', `${A.ex.replace('/#', '')}/tokens/update/${goster(A, t.adr)}?type=trc20`))); }).catch(() => {});
@@ -318,7 +325,7 @@ async function izinAl(A, B, c, l) {
 }
 /* ---------- kurulum ---------- */
 async function kurulum() {
-  const p = plan; if (!p || p.ag !== acikAg || agAnahtar() !== p.ag) { ozetKapat(); throw hata('Ağ değişti. Yeniden kontrol et.'); } acikMi(p.ag);
+  const p = plan; if (!p || p.ag !== acikAg || agAnahtar() !== p.ag) { ozetKapat(); throw hata('Ağ değişti. Yeniden kontrol et.'); } acikMi(p.ag); sinirBak(p.ag, p.su, p.kural, p.mp, p.pa);
   const A = AG[p.ag], { t, mt, mp, usdt, pa, su, ucret, h } = p, c = await baglan(); if (c.adr !== p.kimden) { ozetKapat(); throw hata('Cüzdandaki hesap değişti. Yeniden kontrol et. İşlem yapılmadı.'); }
   const B = await borsa(p.ag, su), para = usdt ? B.usdt : su === 'V4' ? SIFIR : B.wtrx; ozetKapat(); yaz('Ağda deneniyor...');
   if (p.kural) B.kanca = await kapiBul(A, B, p.ag, t.adr, c.adr) || await kapiKur(A, B, c, p.ag, t);
@@ -415,7 +422,7 @@ $('cuB').onclick = () => calis(async () => { await baglan(); if (bilgi) await to
 $('to').onchange = () => { $('el').hidden = $('to').value !== 'elle'; okuSessiz(); }; $('ea').onchange = okuSessiz;
 function secimYaz() {
   const s = $('su').value, tek = tekMi(), egri = egriMi(); $('suN').textContent = SURUM[s]; $('v3k').hidden = s === 'V2'; $('skN').hidden = !tek; $('egK').hidden = $('hpK').hidden = !egri;
-  $('hkK').hidden = s !== 'V4'; $('hkN').hidden = $('hk').value !== 'var';
+  $('hkK').hidden = s !== 'V4' || !!YER[acikAg]?.kuralsiz; $('hkN').hidden = $('hk').value !== 'var';
   $('mkE').textContent = egri ? 'Ayıracağın toplam token' : 'Havuza konacak token'; $('hfE').textContent = `Başlangıç fiyatı (1 token kaç ${paraAdi()})`;
   $('pmE').textContent = tek ? `Başlangıç fiyatı (1 token kaç ${paraAdi()})` : egri ? `Koyacağın ${paraAdi()}` : 'Havuza konacak ' + paraAdi(); $('pm').placeholder = tek ? 'örnek: 0,0002' : egri ? 'örnek: 10' : 'örnek: 100'; if (plan) yaz(''); ozetKapat(); ilkYaz();
 }
@@ -436,6 +443,8 @@ const goz = a => {
 function agYaz() {
   const A = AG[acikAg], acik = !!YER[acikAg].acik; bagli = ''; bilNo++; bilgi = null; bilgiYaz(); ozetKapat(); yaz(''); cuzYaz(); $('mk').value = $('pm').value = $('ea').value = '';
   $('b').textContent = `Havuz Planlayıcı · ${A.ad}`; $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : ''; $('kapali').hidden = acik; $('ic').hidden = $('nk').hidden = !acik;
+  const Y = YER[acikAg]; for (const o of $('su').options) o.disabled = !!Y.yalniz && o.value !== Y.yalniz; if (Y.yalniz) $('su').value = Y.yalniz; if (Y.kuralsiz) $('hk').value = 'yok';
+  $('snN').hidden = !Y.yalniz; $('snN').textContent = Y.yalniz ? `Gerçek ağda şimdilik yalnızca ${Y.yalniz} açık, bir havuza en çok ${Y.tavan.USDT} USDT ya da ${Y.tavan.TRX} TRX konabilir. Hediye kuralı kapalı. Diğerleri deneme ağında.` : ''; secimYaz();
   const l = uretilenler(acikAg); $('to').replaceChildren(...l.map(([a, s]) => new Option(`${s || 'Token'} · ${kisa(a)}`, a)), new Option('Başka token (adres yaz)', 'elle')); $('el').hidden = !!l.length; if (acik && l.length) okuSessiz(); ciz();
 }
 async function ac(adr) {                     // adr: Tokenlerim'den gelindiyse o token seçili açılır
