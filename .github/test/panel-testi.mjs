@@ -186,6 +186,18 @@ try {
             else bak(`${ad} gerçek PancakeSwap kontratlarıyla çalışıyor`, h.s.every(x => x === '1'), JSON.stringify(h)); } }
             await s.unroute(acik, gec);
           } }
+        // Al / Sat: borsa adresleri ve fiyat sorgusu ağdaki gerçek kontratlarla sınanır. Yalnızca okunur. Ağdaki kesinti testi düşürmez, yanlış adres düşürür
+        if (ag === 'bsc-testnet') {
+          const acik = /^https:\/\/([a-z0-9.-]+\.)?(publicnode\.com|drpc\.org|bnbchain\.org|base\.org|trongrid\.io|nileex\.io|jup\.ag)\//, gec = r => /eth_send|broadcast/.test(r.request().url() + (r.request().postData() || '')) ? r.abort() : r.continue(); await s.route(acik, gec);
+          for (const [nere, tok] of [['eth-main', '0x1f9840a85d5aF5bf1D1762F925BDADdC4201F984'], ['base-main', '0x940181a94A35A4569E4529A3CDfB74e38FD98631'], ['bsc-main', '0x0E09FaBB73Bd3Ade0a17ECC321fD13a19e81cE82'], ['tron-main', 'TSSMHYeV2uE9qYH95DqyoCuNCzEL1NvU3S'], ['eth-sepolia'], ['base-sepolia'], ['bsc-testnet'], ['tron-nile']]) {
+            const o = await s.evaluate(async ([nere, tok]) => { for (let n = 0; ; n++) try { const x = await window.tpAlSat.sina(nere), t = tok && (tok[0] === 'T' ? window.tpKolay.tCoz(tok) : tok.toLowerCase()), m = nere === 'tron-main' ? 10000000n : 10n ** 15n, l = t ? (await x.sor([[x.B.sarili, t, m]]))[0] : [];
+              return { v2: !!x.B.R2, v3: !!x.B.R3, al: l.filter(y => y.c > 0n).map(y => y.surum + ':' + y.ucret + ':' + y.c + (y.g === m ? '' : ' eksik')) }; } catch (e) { const m = String(e.message).slice(0, 160); if (/beklenenden farklı/.test(m)) return { farkli: m }; if (n > 2) return { yok: m }; await new Promise(t => setTimeout(t, 2500)); } }, [nere, tok]);
+            if (o.yok) console.log(`⚠️ ${nere}: Al / Sat ağda sınanamadı: ${o.yok}`); else { console.log(`   ${nere}: ${JSON.stringify(o)}`); bak(`${nere}: Al / Sat gerçek borsa kontratlarıyla fiyat okuyor`, !o.farkli && o.v2 && o.v3 && (!tok || o.al.length > 0), JSON.stringify(o)); }
+          }
+          const j = await s.evaluate(async () => { try { const x = await window.tpAlSat.sina('bsc-main'), y = await x.jup('order?inputMint=So11111111111111111111111111111111111111112&outputMint=EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v&amount=10000000&slippageBps=200'); return { al: String(y.outAmount || '') }; } catch (e) { return { yok: String(e.message).slice(0, 160) }; } });
+          if (j.yok) console.log('⚠️ Solana: Jupiter tarayıcıdan sınanamadı: ' + j.yok); else bak('Solana: Jupiter anahtarsız fiyat veriyor', /^\d+$/.test(j.al) && j.al !== '0', JSON.stringify(j));
+          await s.unroute(acik, gec);
+        }
         bak(`${ag}: İzleme menüsü yok, işi Tokenlerim'de`, !await s.locator('#izlemeNav').count());
         if (ag !== 'sol-devnet') for (const [h, k] of [['solo', 'tekKisilik']]) {
           await s.locator(`nav a[href="#${h}"]`).first().click(); await s.waitForTimeout(500);

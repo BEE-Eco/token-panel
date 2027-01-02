@@ -454,7 +454,7 @@ async function ac(adr) {                     // adr: Tokenlerim'den gelindiyse o
 }
 // Diğer ekranların belge dinleyicilerinden sonra çalışır, onlar kendini kapatmış olur. Başka satıra basılınca kolay-uret.js kapat() çağırır
 document.addEventListener('click', e => { const a = e.target.closest?.('nav a'); if (a?.getAttribute('href') !== '#havuz' || !bizim()) return; e.preventDefault(); e.stopImmediatePropagation(); ac(); }, true);
-const ESKI = /^Bu bölüm bu ağda henüz yok\. Tron'da şimdilik/, YENI = 'Bu bölüm bu ağda henüz yok. Tron\'da Token Üret, Kolay Üret, Tokenlerim, Token Transfer, Toplu Gönderim, Tek Kişilik Lansman, Eğrili Lansman, Karşılık ve Adres Üret çalışıyor. Havuz Planlayıcı Tron\'un deneme ağında açık.';
+const ESKI = /^Bu bölüm bu ağda henüz yok\. Tron'da şimdilik/, YENI = 'Bu bölüm bu ağda henüz yok. Tron\'da Token Üret, Kolay Üret, Tokenlerim, Token Transfer, Toplu Gönderim, Tek Kişilik Lansman, Eğrili Lansman, Karşılık ve Adres Üret çalışıyor. Havuz Planlayıcı da açık.';
 function esitle() {
   const b = satir(), v = bizim(), ag = agAnahtar(); if (b) { for (const c of b.querySelectorAll('*')) if (/^yakında$/i.test(c.textContent.trim())) c.classList.add('havuz-yakinda'); b.toggleAttribute('data-havuz-satir', v); }
   if (v) for (const p of ana.querySelectorAll('p')) if (ESKI.test(p.textContent.trim().replace(/’/g, '\''))) p.textContent = YENI;
@@ -471,5 +471,8 @@ async function havuzFiyat(k) {
   await hazirla(); await TK.hazirla(); const A = AG[k.ag], su = k.surum || 'V2', B = { ...await borsa(k.ag, su), kanca: k.kanca }, para = k.para === 'USDT' ? B.usdt : su === 'V4' ? SIFIR : B.wtrx;
   const h = await havuzBak(A, B, { adr: k.adr, hane: Number(await oku(A, k.adr, 'decimals')) }, para, k.ucret); return h.dolu && h.fiyat ? oran(h.fiyat) : '';
 }
-window.tpTronHavuz = { ac, havuzlarim, fiyat: havuzFiyat, kapat: () => goz(false), YER, kokOran, adim, hesapla, hesaplaEgri };
+// Tokenlerim'deki Al / Sat: panelden kurulmuş, parası çekilmemiş V4 havuzu
+const acikHavuz = (ag, adr) => { let a; try { a = kucuk(/^T/.test(adr) ? tCoz(adr) : adr); } catch { return null; } return havuzlarim(ag).find(k => k.pozlar && k.ar && !k.cekildi && k.adr === a) || null; };
+const alSat = async (adr, ne) => { const k = acikHavuz(agAnahtar(), adr); if (!k) return; await ac(adr); await calis(() => takasAc(k, ne)); };
+window.tpTronHavuz = { ac, acikHavuz, alSat, havuzlarim, fiyat: havuzFiyat, kapat: () => goz(false), YER, kokOran, adim, hesapla, hesaplaEgri };
 })();

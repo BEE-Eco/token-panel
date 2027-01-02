@@ -25,6 +25,7 @@ Tarayıcıda çalışan token üretme ve yönetme paneli. Solana, Ethereum, Base
 | `kapi.js` | Menüdeki Kapalı Satış: token oluşturma ve alım satımı kapalı bekleyen, sonra kalıcı açılan havuz. Kapalıyken yalnızca muaf cüzdanlar alıp satar: kuran baştan muaftır, diğerlerini listeyi yöneten cüzdan ekler ve çıkarır. Muaf olmayan, açılıştan sonra da yalnızca havuzdan aldığı kadarını ve yöneticinin verdiği satış payını satabilir. Yönetim başka cüzdana devredilebilir. Al / Sat düğmeleri PancakeSwap Universal Router'ı kullanır. BNB Chain ve BNB deneme ağında çalışır. Kontrat denetlenmedi: gerçek ağda ekran bunu yazar ve onay ister |
 | `acik-havuz.js` | Menüdeki Açık Havuz: herkesin alıp satabildiği token ve PancakeSwap V2 havuzu. Havuzun parası BNB ya da USDT'dir, USDT'de ilk fiyat tek düğmeyle 1 token = 1 USDT yapılabilir. Hediye token havuza satılamaz, kuran küçük bir satış payı verebilir. Payların toplam yüzdesi (0-20) token kurulmadan önce seçilir. BNB Chain ve BNB deneme ağında çalışır. Kontrat denetlenmedi: gerçek ağda ekran bunu yazar ve onay ister |
 | `tron-havuz.js` | Havuz Planlayıcı'nın Tron ekranı: cüzdandaki hazır tokena SunSwap V2, V3 ya da V4 havuzu (TRX ya da USDT ile; V3 ve V4'te yalnızca tokenla da; V4'te dilimli eğri ve topluca geri çekme, al / sat). Nile deneme ağında hepsi açıktır. Gerçek ağda yalnızca hediye kuralsız V4 açıktır ve bir havuza en çok 100 USDT ya da 300 TRX konur; sınırlar dosyadaki `YER` içindedir |
+| `al-sat.js` | Tokenlerim'deki Al / Sat: Ethereum, Base, BNB ve Tron'da ağın borsasındaki V2 ve V3 havuzlarının en iyi fiyatı, Solana'da Jupiter. Tron'da panelden kurulan V4 havuzu Havuz Planlayıcı'da açılır |
 | `sol-referans.js` | Solana Token Üret'te referans tokenın özelliklerini forma doldurma |
 | `transfer.js`, `toplu.js` | Token transferi ve toplu gönderim |
 | `yak.js`, `basim.js`, `isim.js`, `kolaylik.js` | Yakma, sonradan basma, isim değiştirme, kolaylıklı tokenların yönetimi |
@@ -58,6 +59,7 @@ Kaynak kod ve derlenmiş hali aynı JSON dosyasındadır. Kaynak `girdi.sources`
 | `satis-kapisi-kontrat.json` | Kapalı Satış'ın kilidi (PancakeSwap Infinity hook'u) |
 | `acik-havuz-kontrat.json` | Açık Havuz tokenı |
 | `hediye-kapisi-kontrat.json` | Tron Havuz Planlayıcı'nın hediye kuralı (SunSwap V4 hook'u). Kuran muaftır. Denetlenmedi |
+| `fiyat-sor.sol` | Ağa kurulmaz, Al / Sat'ın fiyatını deneme çağrısıyla sorar |
 | `havuz-kontrol.sol` | Ağa kurulmaz, havuzu deneme çağrısıyla sınar |
 
 ## Kayıtlar ve yedek
