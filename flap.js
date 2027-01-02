@@ -16,13 +16,16 @@ const PAY = { mkt: 'Cüzdanıma gelsin', div: 'Token sahiplerine dağıtılsın'
 const HATA = { '0xac5f6092': 'Flap bu tür token oluşturmayı şu an kapatmış. Token oluşturulmadı.', '0x77146b42': 'Flap kurallarını değiştirmiş, bu ekranın güncellenmesi gerekiyor. Token oluşturulmadı.' };
 let E, acikAg = '', mesgul = false, bagli = '', plan = null;
 const el = (t, o = {}, ...c) => { const e = Object.assign(document.createElement(t), o); e.append(...c); return e; };
-const kutu = el('section', { id: 'flapLansman', hidden: true }); kutu.setAttribute('aria-label', 'Flap Lansman');
+// Aynı ekranın üç bölümü, her birinin menüde kendi satırı var: Flap, Açık Havuz (acik-havuz.js) ve Kapalı Satış (kapi.js)
+const BOLUM = { flap: ['flapNav', 'Flap Lansman'], acik: ['acikNav', 'Açık Havuz'], kapali: ['kapaliNav', 'Kapalı Satış'] }; let bolum = 'flap';
+const kutu = el('section', { id: 'flapLansman', hidden: true }); kutu.dataset.bolum = bolum; kutu.setAttribute('aria-label', 'Flap Lansman');
 const kok = kutu.attachShadow({ mode: 'open' }), sec = (i, l) => `<select id="${i}">${l.map(([v, m]) => `<option value="${v}">${m}</option>`).join('')}</select>`, ORAN = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => [n * 100, '%' + n]);
 kok.innerHTML = `<style>${T.stil}select{width:100%;min-height:48px;font:inherit;border:1px solid light-dark(#d0d8e8,#33457a);border-radius:10px;padding:8px 12px;background:light-dark(#fff,#0b1533);color:inherit}
 .ana{width:100%;min-height:54px;justify-content:center;margin-top:18px;background:#e0115f;border-color:#e0115f;color:#fff;font-size:18px}.esit{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}@media(max-width:520px){.esit{grid-template-columns:1fr}}
-#oz{margin-top:16px;padding:16px;border-radius:12px;border:2px solid #e0115f;font-size:18px}#oz p{margin:8px 0;overflow-wrap:anywhere}#oz img{width:72px;height:72px;border-radius:50%;object-fit:cover}</style>
-<div class="k"><p style="margin:0 0 6px"><span id="gercek"></span></p><h2 id="b">Flap Lansman</h2>
-<div id="yok" hidden><p>Flap, panelde BNB Chain'de çalışır. Üstteki ağı değiştir.</p><div class="r"><button type="button" id="ygG">BNB Chain'e geç</button><button type="button" id="ygT">Önce deneme ağında dene</button></div></div>
+#oz{margin-top:16px;padding:16px;border-radius:12px;border:2px solid #e0115f;font-size:18px}#oz p{margin:8px 0;overflow-wrap:anywhere}#oz img{width:72px;height:72px;border-radius:50%;object-fit:cover}
+:host(:not([data-bolum=flap])) #lk,:host(:not([data-bolum=flap])[data-bnb]) #flK,:host(:not([data-bolum=acik])) #acikHavuz,:host(:not([data-bolum=kapali])) #kapaliSatis{display:none!important}</style>
+<div class="k" id="flK"><p style="margin:0 0 6px"><span id="gercek"></span></p><h2 id="b">Flap Lansman</h2>
+<div id="yok" hidden><p id="yokN"></p><div class="r"><button type="button" id="ygG">BNB Chain'e geç</button><button type="button" id="ygT">Önce deneme ağında dene</button></div></div>
 <div id="ic"><p class="s">Token flap.sh üzerinde oluşur ve hemen alınıp satılabilir. Havuza para koyman gerekmez. Arz her zaman 1 milyardır.</p>
 <div class="r"><span id="cuY" style="align-self:center"></span><button type="button" id="cuB">Cüzdanı bağla</button><button type="button" id="cuD" hidden>Cüzdanı değiştir</button></div>
 <form id="f" novalidate><div class="esit"><div><label for="ad">Token adı</label><input id="ad" maxlength="32" autocomplete="off" placeholder="örnek: Mavi Token"></div><div><label for="se">Sembol</label><input id="se" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="MAVI"></div></div>
@@ -178,22 +181,22 @@ const agSec = ag => { const o = [...net.options].find(x => agAnahtar(x.textConte
 $('ygG').onclick = () => agSec('bsc-main'); $('ygT').onclick = () => agSec('bsc-testnet');
 
 /* ---------- ekran ve menü ---------- */
-document.head.append(el('style', { textContent: 'nav[data-flap] a:not(#flapNav){background:transparent!important;color:inherit!important}' }));
+document.head.append(el('style', { textContent: 'nav[data-flap] a:not([data-flap-sec]){background:transparent!important;color:inherit!important}' }));
 function agYaz() {
-  const A = FLAP[acikAg] && AG[acikAg]; bagli = ''; ozetKapat(); yaz(''); $('yok').hidden = !!A; $('ic').hidden = !A; $('gercek').hidden = !A; $('lk').hidden = true;
-  $('b').textContent = A ? `Flap Lansman · ${A.ad}` : 'Flap Lansman'; if (!A) return;
+  const A = FLAP[acikAg] && AG[acikAg]; kutu.toggleAttribute('data-bnb', !!A); $('yokN').textContent = `${BOLUM[bolum][1]}, panelde BNB Chain'de çalışır. Üstteki ağı değiştir.`; bagli = ''; ozetKapat(); yaz(''); $('yok').hidden = !!A; $('ic').hidden = !A; $('gercek').hidden = !A; $('lk').hidden = true;
+  $('b').textContent = A ? `Flap Lansman · ${A.ad}` : BOLUM[bolum][1]; if (!A) return;
   $('ka').replaceChildren(new Option(A.para, 'yerel'), new Option(FLAP[acikAg].usdAd + ' (dolarla ölçülür)', 'usd')); paraYaz();
   $('gercek').textContent = A.test ? 'Deneme ağı' : 'Gerçek ağ'; $('gercek').className = A.test ? 't' : ''; cuzYaz(); ciz();
   for (const k of liste().filter(x => x.ag === acikAg && x.durum === 'bekliyor')) sonucla(k, 1).then(ciz).catch(() => {});
 }
 const goz = a => {
   if (!a && kutu.hidden) return; kutu.hidden = !a; ana.style.display = a ? 'none' : ''; document.querySelector('nav')?.toggleAttribute('data-flap', a);
-  const b = document.getElementById('flapNav'); if (b) b.style.cssText = a ? 'background:#0b1f4b;color:#fff' : '';
+  for (const k in BOLUM) { const b = document.getElementById(BOLUM[k][0]), s = a && k === bolum; if (b) { b.style.cssText = s ? 'background:#0b1f4b;color:#fff' : ''; b.toggleAttribute('data-flap-sec', s); } }
 };
-const ac = async () => { goz(true); try { E ||= await T.ethers(); } catch (e) { hataYaz(e); return; } acikAg = agAnahtar(); agYaz(); };
+const ac = async (k = 'flap') => { bolum = k; kutu.dataset.bolum = k; kutu.setAttribute('aria-label', BOLUM[k][1]); goz(true); try { E ||= await T.ethers(); } catch (e) { hataYaz(e); return; } acikAg = agAnahtar(); agYaz(); };
 const esitle = () => {
   const n = document.querySelector('nav'); if (!n) return;
-  if (!document.getElementById('flapNav')) { const b = el('a', { id: 'flapNav', href: '#flap', textContent: 'Flap Lansman' }); b.onclick = e => { e.preventDefault(); e.stopPropagation(); if (!mesgul) ac(); }; const t = n.querySelector('a[href="#solo"]'); if (t) t.after(b); else n.append(b); if (!kutu.hidden) goz(true); }
+  if (!document.getElementById('flapNav')) { let t = n.querySelector('a[href="#solo"]'); for (const k in BOLUM) { const b = el('a', { id: BOLUM[k][0], href: '#' + k, textContent: BOLUM[k][1] }); b.onclick = e => { e.preventDefault(); e.stopPropagation(); if (!mesgul) ac(k); }; if (t) t.after(b); else n.append(b); t = b; } if (!kutu.hidden) goz(true); }
   const ag = agAnahtar(); if (!kutu.hidden && E && !mesgul && ag !== acikAg) { acikAg = ag; agYaz(); }
 };
 net.addEventListener('change', () => setTimeout(esitle, 0)); setInterval(esitle, 400); esitle();
