@@ -239,7 +239,7 @@ async function listeCiz() {
   const l = liste(), no = ++cizNo; $('lk').hidden = !l.length;
   if (!l.length) return;
   try { await hazirla(); } catch { return; }
-  if (no === cizNo) $('l').replaceChildren(...l.map(k => satirCiz(k, no)));
+  if (no === cizNo) $('l').replaceChildren(...T.listeSuz('egri-lansman', l, $('l'), listeCiz).map(k => satirCiz(k, no)));
 }
 const hataYaz = e => {
   const m = e?.shortMessage || e?.message || String(e); if (e?.pin) $('pk').hidden = false;

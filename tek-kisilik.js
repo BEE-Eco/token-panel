@@ -770,7 +770,7 @@ async function sureliBak() {
 }
 setInterval(() => sureliBak().catch(() => {}), 60000); setTimeout(() => sureliBak().catch(() => {}), 5000);
 async function listeCiz() {
-  const l = liste().filter(k => AG[k.ag]), no = ++cizNo; $('yen').hidden = !l.length; if (!l.length) { $('l').replaceChildren(); return; }
+  const no = ++cizNo, l = T.listeSuz('tek-kisilik', liste().filter(k => AG[k.ag]), $('l'), listeCiz); $('yen').hidden = !l.length; if (!l.length) { $('l').replaceChildren(); return; }
   try { await hazirla(); } catch { return; }
   if (no !== cizNo) return;
   $('l').replaceChildren(...l.map(k => {
